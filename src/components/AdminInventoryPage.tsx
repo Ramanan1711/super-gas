@@ -427,6 +427,17 @@ export default function AdminInventoryPage() {
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerTotalPages, setLedgerTotalPages] = useState(1);
   const [ledgerTotalCount, setLedgerTotalCount] = useState(0);
+  const [ledgerPartnerId, setLedgerPartnerId] = useState('');
+  const [currentUser, setCurrentUser] = useState<{ name: string; roleLabel: string }>({
+    name: 'Agency Admin',
+    roleLabel: 'HQ Branch',
+  });
+  const [depotInfo, setDepotInfo] = useState<{ name: string; city: string; code: string }>({
+    name: 'Central Depot',
+    city: 'Madurai',
+    code: 'MDU-HQ',
+  });
+  const [physicalAuditInput, setPhysicalAuditInput] = useState<string>('');
   const [ledgerCounts, setLedgerCounts] = useState({
     All: 0,
     Issues: 0,
@@ -438,6 +449,7 @@ export default function AdminInventoryPage() {
   const fetchLedgerData = async (
     filter: string,
     page: number,
+    partnerId: string,
     isCancelled?: () => boolean
   ) => {
     try {
@@ -447,6 +459,9 @@ export default function AdminInventoryPage() {
         page: String(page),
         limit: '10',
       });
+      if (partnerId) {
+        params.set('partnerId', partnerId);
+      }
       const res = await fetch(`/api/inventory/ledger?${params.toString()}`);
       if (!res.ok) return;
       const json = await res.json();
@@ -467,9 +482,33 @@ export default function AdminInventoryPage() {
 
   const refreshInventoryData = async (isCancelled?: () => boolean) => {
     try {
+      const meRes = await fetch('/api/auth/me');
+      if (meRes.ok) {
+        const meJson = await meRes.json();
+        const u = meJson?.data?.user;
+        if (!isCancelled?.() && u) {
+          setCurrentUser({
+            name: u.name || 'Agency Admin',
+            roleLabel:
+              u.role === 'SUPER_ADMIN'
+                ? 'Super Admin'
+                : u.role === 'ADMIN'
+                ? 'Depot Admin'
+                : 'HQ Branch',
+          });
+        }
+      }
+
       const depotRes = await fetch('/api/inventory/depot?depotCode=MDU-HQ');
       if (depotRes.ok) {
         const json = await depotRes.json();
+        if (!isCancelled?.() && json.success && json.data?.depot) {
+          setDepotInfo({
+            name: json.data.depot.name || 'Central Depot',
+            city: json.data.depot.city || 'Madurai',
+            code: json.data.depot.code || 'MDU-HQ',
+          });
+        }
         if (!isCancelled?.() && json.success && Array.isArray(json.data?.inventory)) {
           const mappedStock: StockItem[] = [];
           const productsList: Array<{
@@ -604,24 +643,24 @@ export default function AdminInventoryPage() {
           }
         }
       }
-      await fetchLedgerData(auditFilter, ledgerPage, isCancelled);
+      await fetchLedgerData(auditFilter, ledgerPage, ledgerPartnerId, isCancelled);
     } catch (err) {
       console.warn('Could not load inventory data from database:', err);
     }
   };
 
-  // Re-fetch audit ledger when filter or page changes
+  // Re-fetch audit ledger when filter, partner, or page changes
   useEffect(() => {
     let ignore = false;
     void Promise.resolve().then(() => {
       if (!ignore) {
-        return fetchLedgerData(auditFilter, ledgerPage, () => ignore);
+        return fetchLedgerData(auditFilter, ledgerPage, ledgerPartnerId, () => ignore);
       }
     });
     return () => {
       ignore = true;
     };
-  }, [auditFilter, ledgerPage]);
+  }, [auditFilter, ledgerPage, ledgerPartnerId]);
 
   // Fetch live depot inventory & partner movements from database on mount
   useEffect(() => {
@@ -992,8 +1031,12 @@ export default function AdminInventoryPage() {
                 <User className="w-4 h-4 stroke-[2.2]" />
               </div>
               <div className="hidden sm:block text-left">
-                <p className="text-xs font-extrabold text-slate-900 leading-tight">Agency Admin</p>
-                <p className="text-[10px] text-slate-400 font-medium leading-tight">HQ Branch</p>
+                <p className="text-xs font-extrabold text-slate-900 leading-tight">
+                  {currentUser.name}
+                </p>
+                <p className="text-[10px] text-slate-400 font-medium leading-tight">
+                  {currentUser.roleLabel}
+                </p>
               </div>
             </div>
           </div>
@@ -1010,7 +1053,9 @@ export default function AdminInventoryPage() {
                 </h1>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-800 text-xs font-semibold border border-blue-100">
                   <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>Depot Location: Central Depot, Madurai (Auth Depot 2026-HQ)</span>
+                  <span>
+                    Depot Location: {depotInfo.name}, {depotInfo.city} ({depotInfo.code})
+                  </span>
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-3xl">
@@ -1288,7 +1333,11 @@ export default function AdminInventoryPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => triggerToast('Viewing live custody summary')}
+                  onClick={() =>
+                    document
+                      .getElementById('partner-custody-matrix')
+                      ?.scrollIntoView({ behavior: 'smooth' })
+                  }
                   className="text-xs font-bold text-red-700 hover:text-red-900 hover:underline cursor-pointer shrink-0"
                 >
                   Live Custody Summary &gt;
@@ -1502,7 +1551,9 @@ export default function AdminInventoryPage() {
               <div>
                 <div className="border-b border-slate-200/80 my-4" />
                 <div className="flex items-center justify-between text-xs sm:text-[13px] pt-0.5">
-                  <span className="text-slate-500 font-medium">Authorized Officer: Agency Admin</span>
+                  <span className="text-slate-500 font-medium">
+                    Authorized Officer: {currentUser.name}
+                  </span>
                   <span className="text-[#047857] font-bold">Strict Filled Issue Only</span>
                 </div>
               </div>
@@ -1519,7 +1570,7 @@ export default function AdminInventoryPage() {
                 </p>
               </div>
               <span className="text-xs text-slate-400 font-bold">
-                Viewing 5 of 5 Active Delivery Partners
+                Viewing {movements.length} Active Delivery Partner{movements.length === 1 ? '' : 's'}
               </span>
             </div>
 
@@ -1589,7 +1640,14 @@ export default function AdminInventoryPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => setViewPartnerDetails(m)}
+                              onClick={() => {
+                                setLedgerPartnerId(m.id);
+                                setAuditFilter('All');
+                                setLedgerPage(1);
+                                document
+                                  .getElementById('audit-ledger-section')
+                                  ?.scrollIntoView({ behavior: 'smooth' });
+                              }}
                               className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer"
                             >
                               History
@@ -1720,7 +1778,20 @@ export default function AdminInventoryPage() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => triggerToast(`Dispatch to plant initiated for ${s.type}`)}
+                            onClick={() => {
+                              const matchedProd = depotProducts.find((p) => p.label === s.type);
+                              setMovementCategory('Dispatch Empty Cylinders to Plant');
+                              setCylinderItems([
+                                {
+                                  id: 'c-plant-1',
+                                  size: matchedProd?.productId || '',
+                                  state: 'Empty (Awaiting Refill)',
+                                  quantity: String(Math.max(1, s.availableQuantity)),
+                                  price: '',
+                                },
+                              ]);
+                              setShowStockMovementModal(true);
+                            }}
                             className="text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition cursor-pointer"
                           >
                             Dispatch to Plant
@@ -1747,7 +1818,10 @@ export default function AdminInventoryPage() {
           {/* Two Cards Section: Left (Partner Custody Matrix) vs Right (Record Empty Cylinder Return) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left: Partner Custody Matrix */}
-            <div className="lg:col-span-6 bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-4">
+            <div
+              id="partner-custody-matrix"
+              className="lg:col-span-6 bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-4"
+            >
               <div className="flex items-start justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-red-100 text-[#BC0118] flex items-center justify-center font-bold">
@@ -1819,8 +1893,15 @@ export default function AdminInventoryPage() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => triggerToast('Shift handover logs downloaded')}
-                  className="text-xs font-bold text-red-700 hover:underline shrink-0 ml-2"
+                  onClick={() => {
+                    setAuditFilter('Issues');
+                    setLedgerPartnerId('');
+                    setLedgerPage(1);
+                    document
+                      .getElementById('audit-ledger-section')
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="text-xs font-bold text-red-700 hover:underline shrink-0 ml-2 cursor-pointer"
                 >
                   Handover Logs by Shift &gt;
                 </button>
@@ -2002,7 +2083,10 @@ export default function AdminInventoryPage() {
           </div>
 
           {/* Stock Movement History (Audit Ledger) Table Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+          <div
+            id="audit-ledger-section"
+            className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden"
+          >
             <div className="p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">
@@ -2098,11 +2182,28 @@ export default function AdminInventoryPage() {
 
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-slate-500 bg-white border border-slate-200/90 px-3 py-1.5 rounded-xl shadow-2xs">
-                  Today, 16 Oct
+                  {new Date().toLocaleDateString('en-GB', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
                 </span>
-                <span className="text-xs font-bold text-slate-500 bg-white border border-slate-200/90 px-3 py-1.5 rounded-xl shadow-2xs">
-                  All partners
-                </span>
+                <select
+                  value={ledgerPartnerId}
+                  onChange={(e) => {
+                    setLedgerPartnerId(e.target.value);
+                    setLedgerPage(1);
+                  }}
+                  aria-label="Filter ledger by delivery partner"
+                  className="text-xs font-bold text-slate-700 bg-white border border-slate-200/90 px-3 py-1.5 rounded-xl shadow-2xs focus:outline-none cursor-pointer"
+                >
+                  <option value="">All partners</option>
+                  {movements.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.code})
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -2194,40 +2295,90 @@ export default function AdminInventoryPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">
-                  System Computed Log
-                </span>
-                <span className="text-2xl font-black text-slate-900 block">180 Domestic Filled</span>
-                <span className="text-xs text-slate-500 font-medium block">
-                  Continuous transaction balance
-                </span>
-              </div>
+            {(() => {
+              const computedTotal = inventoryStats.totalFilled;
+              const physicalCount =
+                physicalAuditInput.trim() === ''
+                  ? computedTotal
+                  : Math.max(0, parseInt(physicalAuditInput, 10) || 0);
+              const variance = physicalCount - computedTotal;
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">
+                      System Computed Log
+                    </span>
+                    <span className="text-2xl font-black text-slate-900 block">
+                      {computedTotal} Filled Units
+                    </span>
+                    <span className="text-xs text-slate-500 font-medium block">
+                      Plus {inventoryStats.totalEmpty} empty &amp; {inventoryStats.totalPartnerTransit} in transit
+                    </span>
+                  </div>
 
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">
-                  Physical Audit Count
-                </span>
-                <span className="text-2xl font-black text-slate-900 block">180 Cylinders Counted</span>
-                <span className="text-xs text-slate-500 font-medium block">
-                  Logged 06:00 AM by Shift Officer
-                </span>
-              </div>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">
+                      Physical Audit Count
+                    </span>
+                    <div className="flex items-baseline gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        value={physicalAuditInput === '' ? String(computedTotal) : physicalAuditInput}
+                        onChange={(e) => setPhysicalAuditInput(e.target.value)}
+                        aria-label="Physical Audit Count"
+                        className="w-28 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-xl font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+                      />
+                      <span className="text-sm font-bold text-slate-600">Cylinders Counted</span>
+                    </div>
+                    <span className="text-xs text-slate-500 font-medium block">
+                      Verified by {currentUser.name}
+                    </span>
+                  </div>
 
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200/80 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase text-emerald-800 tracking-wider">
-                    Tally Variance
-                  </span>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
+                  <div
+                    className={`p-4 rounded-xl border space-y-1 ${
+                      variance === 0
+                        ? 'bg-emerald-50 border-emerald-200/80'
+                        : 'bg-amber-50 border-amber-200/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider ${
+                          variance === 0 ? 'text-emerald-800' : 'text-amber-800'
+                        }`}
+                      >
+                        Tally Variance
+                      </span>
+                      {variance === 0 ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
+                      ) : (
+                        <AlertTriangle className="w-4 h-4 text-amber-600 stroke-[2.5]" />
+                      )}
+                    </div>
+                    <span
+                      className={`text-2xl font-black block ${
+                        variance === 0 ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {variance === 0
+                        ? '0 units (Zero variance)'
+                        : `${variance > 0 ? `+${variance}` : variance} units variance`}
+                    </span>
+                    <span
+                      className={`text-xs font-medium block ${
+                        variance === 0 ? 'text-emerald-800' : 'text-amber-800'
+                      }`}
+                    >
+                      {variance === 0
+                        ? 'Zero discrepancy. Stock reconciled to warehouse floor.'
+                        : 'Physical count differs from computed depot balance.'}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-2xl font-black text-emerald-700 block">0 units (Zero variance)</span>
-                <span className="text-xs text-emerald-800 font-medium block">
-                  Zero discrepancy. Stock reconciled to warehouse floor.
-                </span>
-              </div>
-            </div>
+              );
+            })()}
           </div>
         </main>
       </div>
