@@ -328,99 +328,89 @@ async function main() {
 
   // 8. CUSTOMERS
   console.log("Seeding Customers...");
-  const c1 = await prisma.customer.upsert({
-    where: { phone: "+91 98402 33441" },
-    update: {},
-    create: {
-      customerCode: "CUS-00088",
-      name: "Sri Krishna Sweets",
-      businessName: "Sri Krishna Sweets",
-      contactPerson: "Mr. Sundaram",
-      phone: "+91 98402 33441",
-      address: "12, West Masi Street, Madurai",
-      customerType: "COMMERCIAL",
-      type: "Commercial",
-      creditDays: 15,
-      creditLimit: 50000,
-      currentBalance: 0,
-      route: "Commercial Hub & Madurai North",
-    },
+  async function upsertCustomer(data) {
+    const existing = await prisma.customer.findFirst({
+      where: {
+        OR: [{ customerCode: data.customerCode }, { phone: data.phone }],
+      },
+    });
+    if (existing) return existing;
+    return prisma.customer.create({ data });
+  }
+
+  const c1 = await upsertCustomer({
+    customerCode: "CUS-00088",
+    name: "Sri Krishna Sweets",
+    businessName: "Sri Krishna Sweets",
+    contactPerson: "Mr. Sundaram",
+    phone: "+91 98402 33441",
+    address: "12, West Masi Street, Madurai",
+    customerType: "COMMERCIAL",
+    type: "Commercial",
+    creditDays: 15,
+    creditLimit: 50000,
+    currentBalance: 0,
+    route: "Commercial Hub & Madurai North",
   });
 
-  const c2 = await prisma.customer.upsert({
-    where: { phone: "+91 99432 11223" },
-    update: {},
-    create: {
-      customerCode: "CUS-00042",
-      name: "Hotel Annapoorna",
-      businessName: "Hotel Annapoorna",
-      contactPerson: "Chef Murugan",
-      phone: "+91 99432 11223",
-      address: "88, Bypass Junction, Madurai",
-      customerType: "COMMERCIAL",
-      type: "Commercial",
-      creditDays: 7,
-      creditLimit: 40000,
-      currentBalance: 2550,
-      route: "Commercial Hub & Madurai North",
-    },
+  const c2 = await upsertCustomer({
+    customerCode: "CUS-00042",
+    name: "Hotel Annapoorna",
+    businessName: "Hotel Annapoorna",
+    contactPerson: "Chef Murugan",
+    phone: "+91 99432 11223",
+    address: "88, Bypass Junction, Madurai",
+    customerType: "COMMERCIAL",
+    type: "Commercial",
+    creditDays: 7,
+    creditLimit: 40000,
+    currentBalance: 2550,
+    route: "Commercial Hub & Madurai North",
   });
 
-  const c3 = await prisma.customer.upsert({
-    where: { phone: "+91 98765 43210" },
-    update: {},
-    create: {
-      customerCode: "CUS-00124",
-      name: "Rajesh Kumar",
-      businessName: "Rajesh Kumar Mess",
-      contactPerson: "Rajesh Kumar",
-      phone: "+91 98765 43210",
-      address: "4, North Veli Street, Madurai",
-      customerType: "COMMERCIAL",
-      type: "Commercial",
-      creditDays: 0,
-      creditLimit: 10000,
-      currentBalance: 0,
-      route: "Commercial Hub & Madurai North",
-    },
+  const c3 = await upsertCustomer({
+    customerCode: "CUS-00124",
+    name: "Rajesh Kumar",
+    businessName: "Rajesh Kumar Mess",
+    contactPerson: "Rajesh Kumar",
+    phone: "+91 98765 43210",
+    address: "4, North Veli Street, Madurai",
+    customerType: "COMMERCIAL",
+    type: "Commercial",
+    creditDays: 0,
+    creditLimit: 10000,
+    currentBalance: 0,
+    route: "Commercial Hub & Madurai North",
   });
 
-  const c4 = await prisma.customer.upsert({
-    where: { phone: "+91 98945 12345" },
-    update: {},
-    create: {
-      customerCode: "CUS-00126",
-      name: "Priya Stores",
-      businessName: "Priya Stores & Sweets",
-      contactPerson: "Mrs. Priya",
-      phone: "+91 98945 12345",
-      address: "77, South Gate Market, Madurai",
-      customerType: "COMMERCIAL",
-      type: "Commercial",
-      creditDays: 15,
-      creditLimit: 30000,
-      currentBalance: 2250,
-      route: "Commercial Hub & Madurai North",
-    },
+  const c4 = await upsertCustomer({
+    customerCode: "CUS-00126",
+    name: "Priya Stores",
+    businessName: "Priya Stores & Sweets",
+    contactPerson: "Mrs. Priya",
+    phone: "+91 98945 12345",
+    address: "77, South Gate Market, Madurai",
+    customerType: "COMMERCIAL",
+    type: "Commercial",
+    creditDays: 15,
+    creditLimit: 30000,
+    currentBalance: 2250,
+    route: "Commercial Hub & Madurai North",
   });
 
-  await prisma.customer.upsert({
-    where: { phone: "+91 98765 43211" },
-    update: {},
-    create: {
-      customerCode: "CUS-00015",
-      name: "Saravana Bhavan",
-      businessName: "Saravana Bhavan Madurai",
-      contactPerson: "Manager Selvam",
-      phone: "+91 98765 43211",
-      address: "No. 102, Main Bazaar, Madurai",
-      customerType: "COMMERCIAL",
-      type: "Commercial",
-      creditDays: 30,
-      creditLimit: 100000,
-      currentBalance: 0,
-      route: "Commercial Hub & Madurai North",
-    },
+  await upsertCustomer({
+    customerCode: "CUS-00015",
+    name: "Saravana Bhavan",
+    businessName: "Saravana Bhavan Madurai",
+    contactPerson: "Manager Selvam",
+    phone: "+91 98765 43211",
+    address: "No. 102, Main Bazaar, Madurai",
+    customerType: "COMMERCIAL",
+    type: "Commercial",
+    creditDays: 30,
+    creditLimit: 100000,
+    currentBalance: 0,
+    route: "Commercial Hub & Madurai North",
   });
 
   // 9. DELIVERY TRIP & TASKS
