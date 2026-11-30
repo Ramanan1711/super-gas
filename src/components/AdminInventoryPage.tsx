@@ -763,6 +763,11 @@ export default function AdminInventoryPage() {
       0
     );
     const totalPartnerTransit = partnerFilled + partnerEmpty;
+    const totalIssuedToday = movements.reduce(
+      (sum, m) => sum + (m.filledIssued || 0),
+      0
+    );
+    const partnersInField = movements.filter((m) => m.status === 'In Field').length;
 
     const lowStockCount = stockItems.filter(
       (s) => s.state === 'FILLED' && s.availableQuantity <= 10 && s.availableQuantity > 0
@@ -784,6 +789,8 @@ export default function AdminInventoryPage() {
       partnerFilled,
       partnerEmpty,
       totalPartnerTransit,
+      totalIssuedToday,
+      partnersInField,
       lowStockCount,
       safetyStatus,
       safetyColor,
@@ -1195,7 +1202,9 @@ export default function AdminInventoryPage() {
                     Total Issued Today
                   </span>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-xl font-black text-slate-900">78 units</span>
+                    <span className="text-xl font-black text-slate-900">
+                      {inventoryStats.totalIssuedToday} units
+                    </span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium block">
                     Dispatched with partners
@@ -1207,7 +1216,9 @@ export default function AdminInventoryPage() {
                     Partners in Field
                   </span>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-xl font-black text-slate-900">4 partners</span>
+                    <span className="text-xl font-black text-slate-900">
+                      {inventoryStats.partnersInField} partner{inventoryStats.partnersInField === 1 ? '' : 's'}
+                    </span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium block">
                     Currently active routes
@@ -1219,7 +1230,9 @@ export default function AdminInventoryPage() {
                     In Transit Inventory
                   </span>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-xl font-black text-slate-900">27 units</span>
+                    <span className="text-xl font-black text-slate-900">
+                      {inventoryStats.totalPartnerTransit} units
+                    </span>
                   </div>
                   <span className="text-[11px] text-slate-500 font-medium block">
                     Currently in partner vans
@@ -1232,32 +1245,32 @@ export default function AdminInventoryPage() {
                 <span className="text-xs font-bold text-slate-700 block">
                   Active Delivery Partners Status:
                 </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1 text-center">
-                    <span className="text-xs font-bold text-slate-900 block truncate">Rajesh Kumar</span>
-                    <span className="text-[11px] font-bold text-red-600 block">
-                      10 Filled <span className="text-blue-600">· 14 Empty</span>
-                    </span>
+                {movements.length === 0 ? (
+                  <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 text-center text-xs text-slate-500 font-medium">
+                    Loading active delivery partners...
                   </div>
-                  <div className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1 text-center">
-                    <span className="text-xs font-bold text-slate-900 block truncate">Mohamed Irfan</span>
-                    <span className="text-[11px] font-bold text-red-600 block">
-                      5 Filled <span className="text-blue-600">· 8 Empty</span>
-                    </span>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {movements.map((partner) => (
+                      <div
+                        key={partner.id}
+                        className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1 text-center"
+                      >
+                        <span className="text-xs font-bold text-slate-900 block truncate">
+                          {partner.name}
+                        </span>
+                        <span
+                          className={`text-[11px] font-bold block ${
+                            partner.currentFilled > 0 ? 'text-red-600' : 'text-slate-500'
+                          }`}
+                        >
+                          {partner.currentFilled} Filled{' '}
+                          <span className="text-blue-600">· {partner.currentEmpty} Empty</span>
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                  <div className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1 text-center">
-                    <span className="text-xs font-bold text-slate-900 block truncate">Suresh Babu</span>
-                    <span className="text-[11px] font-bold text-red-600 block">
-                      12 Filled <span className="text-blue-600">· 4 Empty</span>
-                    </span>
-                  </div>
-                  <div className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 space-y-1 text-center">
-                    <span className="text-xs font-bold text-slate-900 block truncate">Karthik Raja</span>
-                    <span className="text-[11px] font-bold text-slate-500 block">
-                      0 Filled <span className="text-blue-600">· 1 Empty</span>
-                    </span>
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Bottom Info Banner */}
