@@ -80,10 +80,6 @@ body {
   }
 }
 
-.login-scene[data-paused="true"] * {
-  animation-play-state: paused !important;
-}
-
 @keyframes login-truck-drive {
   from {
     translate: -340px 0;

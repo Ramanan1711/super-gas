@@ -1,23 +1,15 @@
-'use client';
-
-import React, { useState } from 'react';
-import { Pause, Play } from 'lucide-react';
+import React from 'react';
 
 /**
  * Animated night-highway background featuring a moving Super Gas LPG delivery truck.
- * Uses compositor-only CSS transforms, respects `prefers-reduced-motion`,
- * and provides a WCAG 2.2.2 compliant Pause/Play control.
+ * Uses compositor-only CSS transforms and respects `prefers-reduced-motion`.
  */
 export default function LoginTruckBackground() {
-  const [paused, setPaused] = useState(false);
-
   return (
-    <>
-      <div
-        className="login-scene pointer-events-none fixed inset-0 overflow-hidden select-none"
-        data-paused={paused ? 'true' : 'false'}
-        aria-hidden="true"
-      >
+    <div
+      className="login-scene pointer-events-none fixed inset-0 overflow-hidden select-none"
+      aria-hidden="true"
+    >
         {/* Ambient night sky gradients */}
         <div className="absolute -top-[18%] -left-[10%] h-[520px] w-[520px] rounded-full bg-red-600/15 blur-[130px]" />
         <div className="absolute top-[15%] right-[-10%] h-[420px] w-[420px] rounded-full bg-amber-500/10 blur-[120px]" />
@@ -223,25 +215,5 @@ export default function LoginTruckBackground() {
           </div>
         </div>
       </div>
-
-      {/* WCAG 2.2.2 Pause / Play control for persistent background motion */}
-      <button
-        type="button"
-        onClick={() => setPaused((prev) => !prev)}
-        className="fixed top-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-1.5 text-[11px] font-semibold text-slate-300 backdrop-blur-md transition-colors hover:border-slate-500 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 cursor-pointer"
-      >
-        {paused ? (
-          <>
-            <Play className="h-3 w-3 fill-current" />
-            <span>Play animation</span>
-          </>
-        ) : (
-          <>
-            <Pause className="h-3 w-3 fill-current" />
-            <span>Pause animation</span>
-          </>
-        )}
-      </button>
-    </>
   );
 }
