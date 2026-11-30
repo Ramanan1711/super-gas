@@ -70,6 +70,11 @@ interface AuditRecord {
 export default function AdminInventoryPage() {
   const [showAlertBanner, setShowAlertBanner] = useState(true);
   const [actionToast, setActionToast] = useState<string | null>(null);
+  const [depotProducts, setDepotProducts] = useState<
+    Array<{ productId: string; code: string; label: string; filled: number; empty: number }>
+  >([]);
+  const [issuingQuick, setIssuingQuick] = useState(false);
+  const [issuingModal, setIssuingModal] = useState(false);
 
   interface QuickIssueCylinderRow {
     id: string;
@@ -77,27 +82,23 @@ export default function AdminInventoryPage() {
     qty: number;
   }
 
-  // Quick Issue Form State (matching exact Figma design)
-  const [issuePartner, setIssuePartner] = useState('Rajesh Kumar (DP-001) · Anna Nagar Route');
+  // Quick Issue Form State
+  const [issuePartner, setIssuePartner] = useState('');
   const [quickIssueRows, setQuickIssueRows] = useState<QuickIssueCylinderRow[]>([
     {
       id: 'qi-1',
-      type: '14.2 kg Domestic (Red)',
-      qty: 10,
-    },
-    {
-      id: 'qi-2',
-      type: '14.2 kg Comme... (Red)',
+      type: '',
       qty: 10,
     },
   ]);
 
   const handleAddQuickIssueRow = () => {
+    const defaultProdId = depotProducts[0]?.productId || '19.5 kg Commercial (Red)';
     setQuickIssueRows((prev) => [
       ...prev,
       {
-        id: `qi-${prev.length + 1}`,
-        type: '19.5 kg Commercial (Red)',
+        id: `qi-${Date.now()}-${prev.length + 1}`,
+        type: defaultProdId,
         qty: 10,
       },
     ]);
@@ -294,9 +295,9 @@ export default function AdminInventoryPage() {
     setShowStockMovementModal(false);
   };
 
-  // Record Cylinder Issue Modal State (matching exact attached design)
+  // Record Cylinder Issue Modal State
   const [showRecordCylinderIssueModal, setShowRecordCylinderIssueModal] = useState(false);
-  const [modalSelectedPartner, setModalSelectedPartner] = useState('Rajesh Kumar (DP-001)');
+  const [modalSelectedPartner, setModalSelectedPartner] = useState('');
   const [gatePassNotes, setGatePassNotes] = useState('');
 
   interface IssueCylinderItem {
@@ -308,17 +309,18 @@ export default function AdminInventoryPage() {
   const [issueCylinderItems, setIssueCylinderItems] = useState<IssueCylinderItem[]>([
     {
       id: 'issue-1',
-      size: '14.2 Kg Domestic',
+      size: '',
       quantity: '10',
     },
   ]);
 
   const handleAddIssueCylinderSize = () => {
+    const defaultProdId = depotProducts[1]?.productId || depotProducts[0]?.productId || '19.2 Kg Commercial';
     setIssueCylinderItems((prev) => [
       ...prev,
       {
-        id: `issue-${prev.length + 1}`,
-        size: prev.length === 1 ? '19.2 Kg Commercial' : '14.2 Kg Domestic',
+        id: `issue-${Date.now()}-${prev.length + 1}`,
+        size: defaultProdId,
         quantity: '10',
       },
     ]);
@@ -340,135 +342,261 @@ export default function AdminInventoryPage() {
     setIssueCylinderItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleCommitCylinderIssue = (e: React.FormEvent) => {
-    e.preventDefault();
-    const totalQty = issueCylinderItems.reduce(
-      (sum, item) => sum + (parseInt(item.quantity, 10) || 0),
-      0
-    );
-    const newRef = `#MV-20261016-${(auditRecords.length + 1).toString().padStart(2, '0')}`;
-
-    setAuditRecords((prev) => [
-      {
-        id: `a-${prev.length + 1}`,
-        ref: newRef,
-        dateTime: 'Oct 16, Just Now',
-        type: 'Issue to Partner',
-        condition: 'FILLED',
-        quantity: `${totalQty} units`,
-        source: 'Depot Bay A',
-        destination: modalSelectedPartner,
-        recordedBy: 'Agency Admin',
-        status: 'COMPLETED',
-      },
-      ...prev,
-    ]);
-
-    setMovements((prev) =>
-      prev.map((p) => {
-        if (modalSelectedPartner.includes(p.name) || modalSelectedPartner.includes(p.code)) {
-          return {
-            ...p,
-            filledIssued: p.filledIssued + totalQty,
-            currentFilled: p.currentFilled + totalQty,
-            lastDispatch: 'Just Now',
-          };
-        }
-        return p;
-      })
-    );
-
-    triggerToast(`Gate pass issued: ${totalQty} filled cylinders dispatched to ${modalSelectedPartner}`);
-    setShowRecordCylinderIssueModal(false);
-  };
-
   // Datasets state
   const [movements, setMovements] = useState<PartnerMovement[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [auditRecords, setAuditRecords] = useState<AuditRecord[]>([]);
 
+  const refreshInventoryData = async (isCancelled?: () => boolean) => {
+    try {
+      const depotRes = await fetch('/api/inventory/depot?depotCode=MDU-HQ');
+      if (depotRes.ok) {
+        const json = await depotRes.json();
+        if (!isCancelled?.() && json.success && Array.isArray(json.data?.inventory)) {
+          const mappedStock: StockItem[] = [];
+          const productsList: Array<{
+            productId: string;
+            code: string;
+            label: string;
+            filled: number;
+            empty: number;
+          }> = [];
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          json.data.inventory.forEach((inv: any, idx: number) => {
+            const isDomestic = inv.code.includes('DOM') || inv.code.includes('14.2');
+            const isInd = inv.code.includes('IND') || inv.code.includes('47.5');
+            const category: StockItem['category'] = isDomestic
+              ? 'Domestic'
+              : isInd
+              ? 'Industrial'
+              : 'Commercial';
+
+            productsList.push({
+              productId: inv.productId,
+              code: inv.code,
+              label: inv.label,
+              filled: inv.filled,
+              empty: inv.empty,
+            });
+
+            mappedStock.push({
+              id: `stock-f-${idx}`,
+              type: inv.label,
+              category,
+              state: 'FILLED',
+              openingBalance: inv.filled,
+              stockReceived: inv.filled,
+              issuedToPartners: 0,
+              returnedByPartners: 0,
+              adjustments: 0,
+              availableQuantity: inv.filled,
+              minReserveLevel: '100 units',
+              status: inv.filled < 20 ? 'Low Stock' : 'Healthy',
+            });
+
+            mappedStock.push({
+              id: `stock-e-${idx}`,
+              type: inv.label,
+              category,
+              state: 'EMPTY',
+              openingBalance: inv.empty,
+              stockReceived: 0,
+              issuedToPartners: 0,
+              returnedByPartners: 0,
+              adjustments: 0,
+              availableQuantity: inv.empty,
+              minReserveLevel: 'Max 250',
+              status: 'Available',
+            });
+          });
+
+          setStockItems(mappedStock);
+          setDepotProducts(productsList);
+
+          if (productsList.length > 0) {
+            const validIds = new Set(productsList.map((p) => p.productId));
+            setQuickIssueRows((prev) =>
+              prev.map((row, idx) =>
+                validIds.has(row.type)
+                  ? row
+                  : { ...row, type: productsList[idx % productsList.length].productId }
+              )
+            );
+            setIssueCylinderItems((prev) =>
+              prev.map((item, idx) =>
+                validIds.has(item.size)
+                  ? item
+                  : { ...item, size: productsList[idx % productsList.length].productId }
+              )
+            );
+          }
+        }
+      }
+
+      const driversRes = await fetch('/api/drivers');
+      if (driversRes.ok) {
+        const dJson = await driversRes.json();
+        if (!isCancelled?.() && dJson.success && Array.isArray(dJson.data?.partners)) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const mappedMovements: PartnerMovement[] = dJson.data.partners.map((p: any, i: number) => ({
+            id: p.id || `pm-${i}`,
+            name: p.name,
+            code: p.code || p.partnerCode || `DP-00${i + 1}`,
+            route: p.address?.split(',')?.[0] || 'Central Route',
+            filledIssued: p.filledCylinders || 0,
+            filledReturned: 0,
+            emptyCollected: p.emptyCylinders || 0,
+            emptyDeposited: 0,
+            currentFilled: p.filledCylinders || 0,
+            currentEmpty: p.emptyCylinders || 0,
+            lastDispatch: '08:00 AM',
+            status: p.status === 'SUSPENDED' ? 'Not Started' : 'In Field',
+          }));
+          setMovements(mappedMovements);
+
+          if (mappedMovements.length > 0) {
+            const validPartnerIds = new Set(mappedMovements.map((m) => m.id));
+            setIssuePartner((prev) => (validPartnerIds.has(prev) ? prev : mappedMovements[0].id));
+            setModalSelectedPartner((prev) =>
+              validPartnerIds.has(prev) ? prev : mappedMovements[0].id
+            );
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Could not load inventory data from database:', err);
+    }
+  };
+
   // Fetch live depot inventory & partner movements from database on mount
   useEffect(() => {
     let ignore = false;
-    async function loadInventoryData() {
-      try {
-        const depotRes = await fetch('/api/inventory/depot?depotCode=MDU-HQ');
-        if (depotRes.ok) {
-          const json = await depotRes.json();
-          if (!ignore && json.success && Array.isArray(json.data?.inventory)) {
-            const mappedStock: StockItem[] = [];
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            json.data.inventory.forEach((inv: any, idx: number) => {
-              const isDomestic = inv.code.includes('DOM') || inv.code.includes('14.2');
-              const isInd = inv.code.includes('IND') || inv.code.includes('47.5');
-              const category: StockItem['category'] = isDomestic ? 'Domestic' : (isInd ? 'Industrial' : 'Commercial');
-
-              mappedStock.push({
-                id: `stock-f-${idx}`,
-                type: inv.label,
-                category,
-                state: 'FILLED',
-                openingBalance: inv.filled,
-                stockReceived: inv.filled,
-                issuedToPartners: 0,
-                returnedByPartners: 0,
-                adjustments: 0,
-                availableQuantity: inv.filled,
-                minReserveLevel: '100 units',
-                status: inv.filled < 20 ? 'Low Stock' : 'Healthy',
-              });
-
-              mappedStock.push({
-                id: `stock-e-${idx}`,
-                type: inv.label,
-                category,
-                state: 'EMPTY',
-                openingBalance: inv.empty,
-                stockReceived: 0,
-                issuedToPartners: 0,
-                returnedByPartners: 0,
-                adjustments: 0,
-                availableQuantity: inv.empty,
-                minReserveLevel: 'Max 250',
-                status: 'Available',
-              });
-            });
-
-            setStockItems(mappedStock);
-          }
-        }
-
-        const driversRes = await fetch('/api/drivers');
-        if (driversRes.ok) {
-          const dJson = await driversRes.json();
-          if (!ignore && dJson.success && Array.isArray(dJson.data?.partners)) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const mappedMovements: PartnerMovement[] = dJson.data.partners.map((p: any, i: number) => ({
-              id: p.id || `pm-${i}`,
-              name: p.name,
-              code: p.partnerCode || `DP-00${i + 1}`,
-              route: p.address?.split(',')?.[0] || 'Central Route',
-              filledIssued: p.filledCylinders || 0,
-              filledReturned: 0,
-              emptyCollected: p.emptyCylinders || 0,
-              emptyDeposited: 0,
-              currentFilled: p.filledCylinders || 0,
-              currentEmpty: p.emptyCylinders || 0,
-              lastDispatch: '08:00 AM',
-              status: p.status === 'SUSPENDED' ? 'Not Started' : 'In Field',
-            }));
-            setMovements(mappedMovements);
-          }
-        }
-      } catch (err) {
-        console.warn('Could not load inventory data from database:', err);
+    void Promise.resolve().then(() => {
+      if (!ignore) {
+        return refreshInventoryData(() => ignore);
       }
-    }
-    loadInventoryData();
+    });
     return () => {
       ignore = true;
     };
   }, []);
+
+  /**
+   * Shared helper to persist filled cylinder issuance (Quick Issue & Record Cylinder Issue modal)
+   * atomically via POST /api/inventory/handover and refresh live depot + partner custody state.
+   */
+  const executeIssueToPartner = async (
+    partnerIdOrLabel: string,
+    items: Array<{ productKey: string; qty: number }>,
+    notes?: string
+  ): Promise<boolean> => {
+    const selectedPartner =
+      movements.find((m) => m.id === partnerIdOrLabel) ||
+      movements.find(
+        (m) =>
+          partnerIdOrLabel.includes(m.name) || partnerIdOrLabel.includes(m.code)
+      );
+
+    if (!selectedPartner) {
+      triggerToast('Please select a valid delivery partner.');
+      return false;
+    }
+
+    const validItems = items
+      .filter((i) => i.qty > 0)
+      .map((i) => {
+        const matchedProduct =
+          depotProducts.find((p) => p.productId === i.productKey) ||
+          depotProducts.find(
+            (p) =>
+              p.label.toLowerCase() === i.productKey.toLowerCase() ||
+              p.code.toLowerCase() === i.productKey.toLowerCase()
+          );
+        return {
+          productId: matchedProduct?.productId || (i.productKey || undefined),
+          productCode: matchedProduct?.code || i.productKey,
+          filledQuantity: i.qty,
+          emptyQuantity: 0,
+        };
+      });
+
+    if (validItems.length === 0) {
+      triggerToast('Please specify at least 1 cylinder to issue.');
+      return false;
+    }
+
+    try {
+      const res = await fetch('/api/inventory/handover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          partnerId: selectedPartner.id,
+          partnerCode: selectedPartner.code,
+          transferType: 'LOAD_VEHICLE',
+          notes: notes?.trim() || 'Gate pass cylinder issue from depot',
+          items: validItems,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        triggerToast(data?.error?.message || data?.message || 'Failed to record cylinder issue.');
+        return false;
+      }
+
+      const totalIssued = validItems.reduce((sum, i) => sum + i.filledQuantity, 0);
+      const transferCode = data.data?.transfer?.transferCode || `#GP-${Date.now().toString().slice(-4)}`;
+
+      setAuditRecords((prev) => [
+        {
+          id: data.data?.transfer?.id || `a-${Date.now()}`,
+          ref: transferCode,
+          dateTime: 'Just Now',
+          type: 'Issue to Partner',
+          condition: 'FILLED',
+          quantity: `${totalIssued} units`,
+          source: 'Depot Bay A',
+          destination: `${selectedPartner.name} (${selectedPartner.code})`,
+          recordedBy: 'Agency Admin',
+          status: 'COMPLETED',
+        },
+        ...prev,
+      ]);
+
+      await refreshInventoryData();
+      triggerToast(
+        `Gate Pass ${transferCode} issued: ${totalIssued} filled cylinders dispatched to ${selectedPartner.name}.`
+      );
+      return true;
+    } catch (err) {
+      console.error('Error issuing cylinders:', err);
+      triggerToast('Network error while recording cylinder issue.');
+      return false;
+    }
+  };
+
+  const handleCommitCylinderIssue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (issuingModal) return;
+    setIssuingModal(true);
+    try {
+      const ok = await executeIssueToPartner(
+        modalSelectedPartner,
+        issueCylinderItems.map((item) => ({
+          productKey: item.size,
+          qty: parseInt(item.quantity, 10) || 0,
+        })),
+        gatePassNotes
+      );
+      if (ok) {
+        setGatePassNotes('');
+        setShowRecordCylinderIssueModal(false);
+      }
+    } finally {
+      setIssuingModal(false);
+    }
+  };
 
   const inventoryStats = useMemo(() => {
     const totalFilled = stockItems
@@ -537,48 +665,19 @@ export default function AdminInventoryPage() {
   }, [auditRecords, auditFilter]);
 
   // Quick Issue Submit
-  const handleQuickIssueSubmit = (e: React.FormEvent) => {
+  const handleQuickIssueSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const totalIssued = quickIssueRows.reduce((sum, r) => sum + r.qty, 0);
-    if (totalIssued === 0) {
-      triggerToast('Please select at least 1 cylinder to issue.');
-      return;
+    if (issuingQuick) return;
+    setIssuingQuick(true);
+    try {
+      await executeIssueToPartner(
+        issuePartner,
+        quickIssueRows.map((r) => ({ productKey: r.type, qty: r.qty })),
+        'Quick Issue Card gate transfer'
+      );
+    } finally {
+      setIssuingQuick(false);
     }
-
-    const partnerName = issuePartner.split(' (')[0];
-    setMovements((prev) =>
-      prev.map((p) => {
-        if (p.name.includes(partnerName)) {
-          return {
-            ...p,
-            filledIssued: p.filledIssued + totalIssued,
-            currentFilled: p.currentFilled + totalIssued,
-            lastDispatch: 'Just Now',
-            status: 'In Field',
-          };
-        }
-        return p;
-      })
-    );
-
-    const newRef = `#MV-20261016-${(auditRecords.length + 1).toString().padStart(2, '0')}`;
-    setAuditRecords((prev) => [
-      {
-        id: `a-${prev.length + 1}`,
-        ref: newRef,
-        dateTime: 'Oct 16, Just Now',
-        type: 'Issue to Partner',
-        condition: 'FILLED',
-        quantity: `${totalIssued} units`,
-        source: 'Depot Bay A',
-        destination: issuePartner,
-        recordedBy: 'Agency Admin',
-        status: 'COMPLETED',
-      },
-      ...prev,
-    ]);
-
-    triggerToast(`Gate Pass #GP-1095 issued for ${totalIssued} cylinders to ${partnerName}.`);
   };
 
   // Record Empty Return Submit
@@ -1037,11 +1136,15 @@ export default function AdminInventoryPage() {
                         onChange={(e) => setIssuePartner(e.target.value)}
                         className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                       >
-                        {movements.map((m) => (
-                          <option key={m.id} value={`${m.name} (${m.code}) · ${m.route}`}>
-                            {m.name} ({m.code}) · {m.route}
-                          </option>
-                        ))}
+                        {movements.length === 0 ? (
+                          <option value="">Loading partners...</option>
+                        ) : (
+                          movements.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} ({m.code}) · {m.route}
+                            </option>
+                          ))
+                        )}
                       </select>
                       <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
                     </div>
@@ -1089,11 +1192,19 @@ export default function AdminInventoryPage() {
                               onChange={(e) => handleUpdateQuickIssueRow(row.id, 'type', e.target.value)}
                               className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer truncate"
                             >
-                              <option value="14.2 kg Domestic (Red)">14.2 kg Domestic (Red)</option>
-                              <option value="14.2 kg Comme... (Red)">14.2 kg Comme... (Red)</option>
-                              <option value="19.5 kg Commercial (Red)">19.5 kg Commercial (Red)</option>
-                              <option value="47.5 kg Industrial (Blue)">47.5 kg Industrial (Blue)</option>
-                              <option value="5 kg Domestic (Red)">5 kg Domestic (Red)</option>
+                              {depotProducts.length > 0 ? (
+                                depotProducts.map((prod) => (
+                                  <option key={prod.productId} value={prod.productId}>
+                                    {prod.label} ({prod.filled} ready)
+                                  </option>
+                                ))
+                              ) : (
+                                <>
+                                  <option value="14.2 kg Domestic (Red)">14.2 kg Domestic (Red)</option>
+                                  <option value="19.5 kg Commercial (Red)">19.5 kg Commercial (Red)</option>
+                                  <option value="47.5 kg Industrial (Blue)">47.5 kg Industrial (Blue)</option>
+                                </>
+                              )}
                             </select>
                             <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
                           </div>
@@ -1157,10 +1268,11 @@ export default function AdminInventoryPage() {
                   {/* Confirm & Issue Gate Pass Button */}
                   <button
                     type="submit"
-                    className="w-full bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-sm sm:text-base py-4 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
+                    disabled={issuingQuick}
+                    className="w-full bg-[#BC0118] hover:bg-red-800 disabled:opacity-60 active:scale-98 text-white font-bold text-sm sm:text-base py-4 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
                   >
                     <Printer className="w-5 h-5 text-white stroke-[2.2]" />
-                    <span>Confirm &amp; Issue Gate Pass</span>
+                    <span>{issuingQuick ? 'Issuing Gate Pass...' : 'Confirm & Issue Gate Pass'}</span>
                   </button>
                 </form>
               </div>
@@ -1238,7 +1350,7 @@ export default function AdminInventoryPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setIssuePartner(`${m.name} (${m.code}) - ${m.route} Route`);
+                              setIssuePartner(m.id);
                               triggerToast(`Ready to issue cylinders to ${m.name}`);
                             }}
                             className="bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
@@ -2147,11 +2259,15 @@ export default function AdminInventoryPage() {
                     onChange={(e) => setModalSelectedPartner(e.target.value)}
                     className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                   >
-                    <option value="Rajesh Kumar (DP-001)">Rajesh Kumar (DP-001)</option>
-                    <option value="Mohamed Irfan (DP-002)">Mohamed Irfan (DP-002)</option>
-                    <option value="Suresh Babu (DP-003)">Suresh Babu (DP-003)</option>
-                    <option value="Karthik Raja (DP-004)">Karthik Raja (DP-004)</option>
-                    <option value="Vignesh V (DP-005)">Vignesh V (DP-005)</option>
+                    {movements.length === 0 ? (
+                      <option value="">Loading partners...</option>
+                    ) : (
+                      movements.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.code})
+                        </option>
+                      ))
+                    )}
                   </select>
                   <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
                 </div>
@@ -2193,11 +2309,21 @@ export default function AdminInventoryPage() {
                           }
                           className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                         >
-                          <option value="14.2 Kg Domestic">14.2 Kg Domestic</option>
-                          <option value="19.2 Kg Commercial">19.2 Kg Commercial</option>
-                          <option value="19.5 Kg Commercial">19.5 Kg Commercial</option>
-                          <option value="47.5 Kg Industrial">47.5 Kg Industrial</option>
-                          <option value="5 Kg Domestic">5 Kg Domestic</option>
+                          {depotProducts.length > 0 ? (
+                            depotProducts.map((prod) => (
+                              <option key={prod.productId} value={prod.productId}>
+                                {prod.label} ({prod.filled} ready)
+                              </option>
+                            ))
+                          ) : (
+                            <>
+                              <option value="14.2 Kg Domestic">14.2 Kg Domestic</option>
+                              <option value="19.2 Kg Commercial">19.2 Kg Commercial</option>
+                              <option value="19.5 Kg Commercial">19.5 Kg Commercial</option>
+                              <option value="47.5 Kg Industrial">47.5 Kg Industrial</option>
+                              <option value="5 Kg Domestic">5 Kg Domestic</option>
+                            </>
+                          )}
                         </select>
                         <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
                       </div>
@@ -2269,9 +2395,10 @@ export default function AdminInventoryPage() {
                 </button>
                 <button
                   type="submit"
-                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-sm px-7 py-3 rounded-2xl shadow-xs transition cursor-pointer"
+                  disabled={issuingModal}
+                  className="bg-[#BC0118] hover:bg-red-800 disabled:opacity-60 active:scale-98 text-white font-bold text-sm px-7 py-3 rounded-2xl shadow-xs transition cursor-pointer"
                 >
-                  Issue Cylinders &amp; Print Pass
+                  {issuingModal ? 'Issuing Cylinders...' : 'Issue Cylinders & Print Pass'}
                 </button>
               </div>
             </form>
