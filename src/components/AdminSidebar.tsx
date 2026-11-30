@@ -78,6 +78,9 @@ export default function AdminSidebar({
       if (pathname.startsWith('/admin/inventory')) {
         return 'Inventory';
       }
+      if (pathname.startsWith('/admin/dispatch')) {
+        return 'Dispatch & Trips';
+      }
       if (
         pathname.startsWith('/admin/delivery-partners') ||
         pathname.startsWith('/admin/delivery-partner')
@@ -121,6 +124,7 @@ export default function AdminSidebar({
   const navItems = [
     { name: 'Dashboard', icon: LayoutGrid, href: '/admin' },
     { name: 'Customers', icon: Users, href: '/admin/customers' },
+    { name: 'Dispatch & Trips', icon: Truck, href: '/admin/dispatch' },
     { name: 'Inventory', icon: Archive, href: '/admin/inventory' },
     { name: 'Delivery Partners', icon: Truck, href: '/admin/delivery-partners' },
     { name: 'Invoices & Payments', icon: ReceiptText, href: '/admin/invoices' },
