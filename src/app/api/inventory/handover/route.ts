@@ -40,52 +40,37 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     }
   }
 
-  // Resolve vehicle
-  let vehicleId = auth.user.role === 'DELIVERY_PARTNER' ? partner?.assignedVehicleId ?? undefined : body.vehicleId;
-  if (!vehicleId && partner?.assignedVehicleId) {
-    vehicleId = partner.assignedVehicleId;
+  // Resolve vehicle strictly (no hardcoded registration fallbacks or silent auto-provisioning)
+  let vehicleId: string | undefined =
+    auth.user.role === 'DELIVERY_PARTNER'
+      ? partner?.assignedVehicleId ?? undefined
+      : body.vehicleId || partner?.assignedVehicleId || undefined;
+
+  let resolvedVehicle = null;
+  if (vehicleId) {
+    resolvedVehicle = await prisma.vehicle.findUnique({
+      where: { id: vehicleId },
+      include: { depot: true },
+    });
+  } else if (auth.user.role !== 'DELIVERY_PARTNER' && body.vehicleReg) {
+    resolvedVehicle = await prisma.vehicle.findUnique({
+      where: { regNumber: body.vehicleReg },
+      include: { depot: true },
+    });
+    vehicleId = resolvedVehicle?.id;
   }
 
-  if (!vehicleId || vehicleId.startsWith('TN')) {
-    const reg = body.vehicleReg || (vehicleId?.startsWith('TN') ? vehicleId : 'TN 58 AX 4821');
-    let v = await prisma.vehicle.findFirst({
-      where: {
-        OR: [{ regNumber: reg }, { regNumber: 'TN-58-BZ-4412' }],
-      },
-    });
-
-    if (!v) {
-      // Auto-provision vehicle for partner
-      const defaultDepot = await prisma.depot.findFirst();
-      v = await prisma.vehicle.create({
-        data: {
-          regNumber: reg,
-          model: 'Delivery Three-Wheeler / Van',
-          capacity: 30,
-          depotId: defaultDepot?.id || null,
-        },
-      });
-    }
-
-    vehicleId = v.id;
-
-    if (partner && !partner.assignedVehicleId) {
-      await prisma.deliveryPartner.update({
-        where: { id: partner.id },
-        data: { assignedVehicleId: v.id },
-      });
-    }
+  if (!vehicleId || !resolvedVehicle) {
+    return badRequestResponse(
+      'A valid vehicleId or partner assigned vehicle is required for stock handover.'
+    );
   }
 
   // Resolve depot
   let depotId = body.depotId;
   if (!depotId) {
-    const v = await prisma.vehicle.findUnique({
-      where: { id: vehicleId },
-      include: { depot: true },
-    });
-    if (v?.depotId) {
-      depotId = v.depotId;
+    if (resolvedVehicle.depotId) {
+      depotId = resolvedVehicle.depotId;
     } else {
       const firstDepot = await prisma.depot.findFirst();
       if (!firstDepot) return notFoundResponse('Depot');
@@ -93,27 +78,26 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     }
   }
 
-  // Resolve item productIds if productCode given
+  // Resolve item productIds strictly by exact productId or exact productCode
   const resolvedItems = await Promise.all(
     body.items.map(async (item) => {
-      let prodId = item.productId;
-      if (!prodId && item.productCode) {
-        const prod = await prisma.cylinderProduct.findFirst({
-          where: {
-            OR: [
-              { code: item.productCode },
-              { label: { contains: item.productCode.split('_')[0] } },
-            ],
-          },
+      let prodId = '';
+      if (item.productId) {
+        const prod = await prisma.cylinderProduct.findUnique({
+          where: { id: item.productId },
+          select: { id: true },
+        });
+        if (prod) prodId = prod.id;
+      } else if (item.productCode) {
+        const prod = await prisma.cylinderProduct.findUnique({
+          where: { code: item.productCode },
+          select: { id: true },
         });
         if (prod) prodId = prod.id;
       }
-      if (!prodId) {
-        const firstProd = await prisma.cylinderProduct.findFirst();
-        if (firstProd) prodId = firstProd.id;
-      }
+
       return {
-        productId: prodId || '',
+        productId: prodId,
         filledQuantity: item.filledQuantity,
         emptyQuantity: item.emptyQuantity,
         damagedQuantity: item.damagedQuantity || 0,
