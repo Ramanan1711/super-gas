@@ -8,21 +8,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
   if (!auth.authorized) return auth.response;
 
-  // Ensure the table exists
-  try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS live_dispatch_alerts (
-        id text PRIMARY KEY,
-        title text NOT NULL,
-        severity text NOT NULL DEFAULT 'INFO',
-        created_at timestamptz NOT NULL DEFAULT now()
-      );
-    `);
-  } catch (err) {
-    console.warn('Could not verify live_dispatch_alerts table:', err);
-  }
-
-  const sealed = await getSealedLiveAlertsQuery();
+  const [sealed, alerts] = await Promise.all([
+    getSealedLiveAlertsQuery(),
+    prisma.liveDispatchAlert.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    }),
+  ]);
 
   if (!sealed) {
     return successResponse({
@@ -30,6 +22,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       message: 'NEON_REALTIME_SECRET is not configured.',
       sealedQuery: null,
       realtimeUrl: process.env.NEON_REALTIME_URL || null,
+      alerts,
     });
   }
 
@@ -37,6 +30,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     configured: true,
     sealedQuery: sealed,
     realtimeUrl: process.env.NEON_REALTIME_URL || null,
+    alerts,
   });
 });
 
@@ -51,19 +45,17 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return badRequestResponse('Title is required');
   }
 
-  const id = `alert_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-
-  await prisma.$executeRawUnsafe(
-    `INSERT INTO live_dispatch_alerts (id, title, severity, created_at) VALUES ($1, $2, $3, now())`,
-    id,
-    title,
-    severity
-  );
+  const alert = await prisma.liveDispatchAlert.create({
+    data: {
+      title: title.trim(),
+      severity: typeof severity === 'string' ? severity : 'INFO',
+    },
+  });
 
   return successResponse(
     {
       message: 'Alert dispatched successfully',
-      alert: { id, title, severity },
+      alert,
     },
     201
   );

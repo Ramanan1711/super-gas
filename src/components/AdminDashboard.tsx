@@ -42,6 +42,19 @@ export default function AdminDashboard() {
   const [overallEmpty, setOverallEmpty] = useState<number>(0);
   const [isSyncing, setIsSyncing] = useState(false);
 
+  type MovementPoint = { label: string; filled: number; empty: number };
+  type CollectionPoint = { label: string; expected: number; actual: number };
+  const [movementCharts, setMovementCharts] = useState<Record<'Today' | '7 Days' | '30 Days', MovementPoint[]>>({
+    Today: [],
+    '7 Days': [],
+    '30 Days': [],
+  });
+  const [collectionCharts, setCollectionCharts] = useState<Record<'Today' | '7 Days' | '30 Days', CollectionPoint[]>>({
+    Today: [],
+    '7 Days': [],
+    '30 Days': [],
+  });
+
   // Quick Issue Card / New Dispatch Modal State
   const [showNewDispatchModal, setShowNewDispatchModal] = useState(false);
   const [dispatchDrivers, setDispatchDrivers] = useState<
@@ -151,6 +164,13 @@ export default function AdminDashboard() {
           setOverallEmpty(d.inventory.customerHolding);
         } else {
           setOverallEmpty(0);
+        }
+
+        if (d.charts?.movement) {
+          setMovementCharts(d.charts.movement);
+        }
+        if (d.charts?.collection) {
+          setCollectionCharts(d.charts.collection);
         }
       }
     } catch (err) {
@@ -427,7 +447,7 @@ export default function AdminDashboard() {
                       Cylinder Movement & Stock Trend
                     </h4>
                     <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                      Illustrative preview — Filled delivered vs Empty collected
+                      Live database telemetry — Filled delivered vs Empty collected
                     </p>
                   </div>
                   <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-100">
@@ -460,107 +480,106 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Chart Graphic (Exact SVG Visualization matching mockup) */}
+                {/* Live SVG Line Chart */}
                 <div className="relative pt-2 pb-1">
-                  <svg className="w-full h-44 overflow-visible" viewBox="0 0 500 160">
-                    {/* Horizontal Grid lines */}
-                    {[0, 20, 40, 60, 80, 100].map((val) => {
-                      const y = 140 - (val / 100) * 120;
-                      return (
-                        <g key={val}>
-                          <line
-                            x1="30"
-                            y1={y}
-                            x2="480"
-                            y2={y}
-                            stroke="#F1F5F9"
-                            strokeWidth="1"
-                          />
-                          <text
-                            x="20"
-                            y={y + 3}
-                            textAnchor="end"
-                            fontSize="9"
-                            fill="#94A3B8"
-                            fontWeight="500"
-                          >
-                            {val}
-                          </text>
-                        </g>
-                      );
-                    })}
+                  {(() => {
+                    const series = movementCharts[chart1Period] || [];
+                    const maxVal = Math.max(
+                      10,
+                      ...series.map((s) => Math.max(s.filled, s.empty))
+                    );
+                    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(maxVal * r));
+                    const count = Math.max(series.length, 2);
+                    const getX = (idx: number) =>
+                      series.length <= 1 ? 255 : 50 + (idx / (count - 1)) * 410;
+                    const getY = (val: number) => 140 - (val / maxVal) * 120;
 
-                    {/* Filled Delivered Line (Black) */}
-                    <path
-                      d="M 50 120 C 100 110, 140 80, 190 75 C 240 70, 280 55, 340 45 C 390 35, 430 40, 460 30"
-                      fill="none"
-                      stroke="#0F172A"
-                      strokeWidth="2.5"
-                    />
+                    const filledPoints = series.map((s, idx) => ({
+                      x: getX(idx),
+                      y: getY(s.filled),
+                      val: s.filled,
+                      label: s.label,
+                    }));
+                    const emptyPoints = series.map((s, idx) => ({
+                      x: getX(idx),
+                      y: getY(s.empty),
+                      val: s.empty,
+                    }));
 
-                    {/* Empty Collected Line (Dotted Grey) */}
-                    <path
-                      d="M 50 135 C 100 125, 140 100, 190 95 C 240 90, 280 75, 340 65 C 390 55, 430 60, 460 50"
-                      fill="none"
-                      stroke="#94A3B8"
-                      strokeWidth="2"
-                      strokeDasharray="4 3"
-                    />
+                    const filledPath = filledPoints
+                      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                      .join(' ');
+                    const emptyPath = emptyPoints
+                      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                      .join(' ');
+                    const totalFilledPeriod = series.reduce((sum, s) => sum + s.filled, 0);
+                    const totalEmptyPeriod = series.reduce((sum, s) => sum + s.empty, 0);
 
-                    {/* Points on Line */}
-                    {[
-                      { x: 50, y: 120 },
-                      { x: 120, y: 100 },
-                      { x: 190, y: 75 },
-                      { x: 260, y: 65 },
-                      { x: 340, y: 45 },
-                      { x: 410, y: 35 },
-                      { x: 460, y: 30 },
-                    ].map((pt, i) => (
-                      <circle
-                        key={i}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r="3.5"
-                        fill="#0F172A"
-                        stroke="#FFFFFF"
-                        strokeWidth="1.5"
-                      />
-                    ))}
+                    return (
+                      <>
+                        <svg className="w-full h-44 overflow-visible" viewBox="0 0 500 160">
+                          {yTicks.map((val) => {
+                            const y = getY(val);
+                            return (
+                              <g key={val}>
+                                <line x1="30" y1={y} x2="480" y2={y} stroke="#F1F5F9" strokeWidth="1" />
+                                <text x="24" y={y + 3} textAnchor="end" fontSize="9" fill="#94A3B8" fontWeight="500">
+                                  {val}
+                                </text>
+                              </g>
+                            );
+                          })}
 
-                    {/* X-axis Labels */}
-                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(
-                      (day, idx) => {
-                        const x = 50 + idx * 68;
-                        return (
-                          <text
-                            key={day}
-                            x={x}
-                            y="155"
-                            textAnchor="middle"
-                            fontSize="10"
-                            fill="#64748B"
-                            fontWeight="500"
-                          >
-                            {day}
-                          </text>
-                        );
-                      }
-                    )}
-                  </svg>
+                          {filledPoints.length > 1 && (
+                            <path d={filledPath} fill="none" stroke="#0F172A" strokeWidth="2.5" />
+                          )}
+                          {emptyPoints.length > 1 && (
+                            <path
+                              d={emptyPath}
+                              fill="none"
+                              stroke="#94A3B8"
+                              strokeWidth="2"
+                              strokeDasharray="4 3"
+                            />
+                          )}
 
-                  {/* Interactive Tooltip Card pinned near Friday */}
-                  <div className="absolute top-6 left-[56%] bg-white border border-slate-200/90 rounded-xl p-2.5 shadow-md text-xs space-y-1 pointer-events-none">
-                    <p className="font-extrabold text-slate-800 text-[11px]">Today</p>
-                    <div className="flex items-center gap-1.5 text-slate-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-red-600"></span>
-                      <span>Filled: 78</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-slate-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-900"></span>
-                      <span>Empty: 65</span>
-                    </div>
-                  </div>
+                          {filledPoints.map((pt, i) => (
+                            <g key={i}>
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r="3.5"
+                                fill="#0F172A"
+                                stroke="#FFFFFF"
+                                strokeWidth="1.5"
+                              />
+                              <text
+                                x={pt.x}
+                                y="155"
+                                textAnchor="middle"
+                                fontSize="10"
+                                fill="#64748B"
+                                fontWeight="500"
+                              >
+                                {pt.label}
+                              </text>
+                            </g>
+                          ))}
+                        </svg>
+
+                        <div className="mt-2 flex items-center justify-end gap-4 text-[11px] font-semibold text-slate-600">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-900" />
+                            Total Filled ({chart1Period}): <strong className="text-slate-900">{totalFilledPeriod}</strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                            Total Empty ({chart1Period}): <strong className="text-slate-900">{totalEmptyPeriod}</strong>
+                          </span>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -572,7 +591,7 @@ export default function AdminDashboard() {
                       Collection & Reconciliation
                     </h4>
                     <p className="text-[11px] text-slate-400 font-medium mt-0.5">
-                      Illustrative preview — Expected vs Actual collection
+                      Live database telemetry — Expected vs Actual collection
                     </p>
                   </div>
                   <div className="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-100">
@@ -605,101 +624,72 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* Chart Graphic (Clustered Bar Chart) */}
+                {/* Live Clustered Bar Chart */}
                 <div className="relative pt-2 pb-1">
-                  <svg className="w-full h-44 overflow-visible" viewBox="0 0 500 160">
-                    {/* Horizontal Grid lines */}
-                    {[0, 20, 40, 60, 80].map((val) => {
-                      const y = 140 - (val / 80) * 120;
-                      return (
-                        <g key={val}>
-                          <line
-                            x1="30"
-                            y1={y}
-                            x2="480"
-                            y2={y}
-                            stroke="#F1F5F9"
-                            strokeWidth="1"
-                          />
-                          <text
-                            x="20"
-                            y={y + 3}
-                            textAnchor="end"
-                            fontSize="9"
-                            fill="#94A3B8"
-                            fontWeight="500"
-                          >
-                            {val}
-                          </text>
-                        </g>
-                      );
-                    })}
+                  {(() => {
+                    const series = collectionCharts[chart2Period] || [];
+                    const maxVal = Math.max(
+                      1000,
+                      ...series.map((s) => Math.max(s.expected, s.actual))
+                    );
+                    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(maxVal * r));
+                    const count = Math.max(series.length, 1);
+                    const step = count <= 1 ? 0 : 390 / (count - 1);
+                    const totalExpected = series.reduce((sum, s) => sum + s.expected, 0);
+                    const totalActual = series.reduce((sum, s) => sum + s.actual, 0);
 
-                    {/* Bars for Mon - Sun */}
-                    {[
-                      { day: 'Mon', exp: 35, act: 32 },
-                      { day: 'Tue', exp: 45, act: 42 },
-                      { day: 'Wed', exp: 50, act: 48 },
-                      { day: 'Thu', exp: 40, act: 38 },
-                      { day: 'Fri', exp: 65, act: 60 },
-                      { day: 'Sat', exp: 55, act: 52 },
-                      { day: 'Sun', exp: 58, act: 54 },
-                    ].map((item, idx) => {
-                      const groupX = 50 + idx * 64;
-                      const expH = (item.exp / 80) * 120;
-                      const actH = (item.act / 80) * 120;
-                      return (
-                        <g key={item.day}>
-                          {/* Expected Bar (Black) */}
-                          <rect
-                            x={groupX}
-                            y={140 - expH}
-                            width="11"
-                            height={expH}
-                            rx="2"
-                            fill="#0F172A"
-                          />
-                          {/* Actual Bar (Red) */}
-                          <rect
-                            x={groupX + 13}
-                            y={140 - actH}
-                            width="11"
-                            height={actH}
-                            rx="2"
-                            fill="#E81B24"
-                          />
-                          {/* Label */}
-                          <text
-                            x={groupX + 12}
-                            y="155"
-                            textAnchor="middle"
-                            fontSize="10"
-                            fill="#64748B"
-                            fontWeight="500"
-                          >
-                            {item.day}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
+                    return (
+                      <>
+                        <svg className="w-full h-44 overflow-visible" viewBox="0 0 500 160">
+                          {yTicks.map((val) => {
+                            const y = 140 - (val / maxVal) * 120;
+                            const label = val >= 1000 ? `${(val / 1000).toFixed(0)}k` : String(val);
+                            return (
+                              <g key={val}>
+                                <line x1="34" y1={y} x2="480" y2={y} stroke="#F1F5F9" strokeWidth="1" />
+                                <text x="28" y={y + 3} textAnchor="end" fontSize="9" fill="#94A3B8" fontWeight="500">
+                                  {label}
+                                </text>
+                              </g>
+                            );
+                          })}
 
-                  {/* Tooltip Card on Friday */}
-                  <div className="absolute top-2 left-[54%] bg-white border border-slate-200/90 rounded-xl p-2.5 shadow-md text-xs space-y-1 pointer-events-none">
-                    <p className="font-extrabold text-slate-800 text-[11px]">Today</p>
-                    <div className="flex items-center gap-1.5 text-slate-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-900"></span>
-                      <span>Expected: ₹45,000</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-slate-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-red-600"></span>
-                      <span>Actual: ₹43,000</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 text-red-600 font-bold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-red-600"></span>
-                      <span>Variance: -₹2,000</span>
-                    </div>
-                  </div>
+                          {series.map((item, idx) => {
+                            const groupX = count <= 1 ? 240 : 50 + idx * step;
+                            const expH = (item.expected / maxVal) * 120;
+                            const actH = (item.actual / maxVal) * 120;
+                            return (
+                              <g key={`${item.label}-${idx}`}>
+                                <rect x={groupX} y={140 - expH} width="11" height={expH} rx="2" fill="#0F172A" />
+                                <rect x={groupX + 13} y={140 - actH} width="11" height={actH} rx="2" fill="#E81B24" />
+                                <text
+                                  x={groupX + 12}
+                                  y="155"
+                                  textAnchor="middle"
+                                  fontSize="10"
+                                  fill="#64748B"
+                                  fontWeight="500"
+                                >
+                                  {item.label}
+                                </text>
+                              </g>
+                            );
+                          })}
+                        </svg>
+
+                        <div className="mt-2 flex items-center justify-end gap-4 text-[11px] font-semibold text-slate-600">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-slate-900" />
+                            Expected: <strong className="text-slate-900">₹{totalExpected.toLocaleString('en-IN')}</strong>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#E81B24]" />
+                            Actual: <strong className="text-slate-900">₹{totalActual.toLocaleString('en-IN')}</strong>
+                          </span>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
