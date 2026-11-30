@@ -1,26 +1,40 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
-  const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
 
-  let partner = await prisma.deliveryPartner.findUnique({
-    where: { partnerCode },
-    include: {
-      depot: true,
-    },
-  });
+  let partner = null;
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const ownPartner = await getPartnerForUser(auth.user.id);
+    if (ownPartner) {
+      partner = await prisma.deliveryPartner.findUnique({
+        where: { id: ownPartner.id },
+        include: { depot: true },
+      });
+    }
+  } else {
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
 
-  if (!partner) {
-    partner = await prisma.deliveryPartner.findFirst({
-      where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+    partner = await prisma.deliveryPartner.findUnique({
+      where: { partnerCode },
       include: {
         depot: true,
       },
-      orderBy: { createdAt: 'desc' },
     });
+
+    if (!partner) {
+      partner = await prisma.deliveryPartner.findFirst({
+        where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+        include: {
+          depot: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    }
   }
 
   if (!partner) {

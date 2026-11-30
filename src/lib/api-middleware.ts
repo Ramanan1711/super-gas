@@ -56,6 +56,43 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<AuthUser |
 }
 
 /**
+ * Guard ensuring the caller is authenticated (any active role).
+ */
+export async function requireAuth(req: NextRequest): Promise<
+  { authorized: true; user: AuthUser } | { authorized: false; response: NextResponse }
+> {
+  const user = await getAuthenticatedUser(req);
+
+  if (!user || !user.isActive) {
+    return {
+      authorized: false,
+      response: unauthorizedResponse('Authentication required. Please sign in.'),
+    };
+  }
+
+  return { authorized: true, user };
+}
+
+/**
+ * Resolves the DeliveryPartner profile linked to an authenticated user.
+ */
+export async function getPartnerForUser(userId: string) {
+  return prisma.deliveryPartner.findUnique({
+    where: { userId },
+    select: {
+      id: true,
+      partnerCode: true,
+      name: true,
+      assignedVehicleId: true,
+      depotId: true,
+      assignedVehicle: {
+        select: { id: true, regNumber: true, model: true },
+      },
+    },
+  });
+}
+
+/**
  * Guard ensuring the caller is authenticated and possesses ADMIN or SUPER_ADMIN role.
  */
 export async function requireAdmin(req: NextRequest): Promise<

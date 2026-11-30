@@ -1,10 +1,13 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse } from '@/lib/api-response';
 import { getSealedLiveAlertsQuery } from '@/lib/realtime';
 
-export const GET = withApiHandler(async () => {
+export const GET = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   // Ensure the table exists
   try {
     await prisma.$executeRawUnsafe(`
@@ -38,6 +41,9 @@ export const GET = withApiHandler(async () => {
 });
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAdmin(req);
+  if (!auth.authorized) return auth.response;
+
   const body = await req.json().catch(() => ({}));
   const { title, severity = 'INFO' } = body;
 

@@ -1,21 +1,32 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
-  const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
 
-  const partner = await prisma.deliveryPartner.findUnique({
-    where: { partnerCode },
-  });
+  let partnerId: string | undefined;
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const ownPartner = await getPartnerForUser(auth.user.id);
+    if (!ownPartner) return notFoundResponse('Delivery partner');
+    partnerId = ownPartner.id;
+  } else {
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+    const partner = await prisma.deliveryPartner.findUnique({
+      where: { partnerCode },
+      select: { id: true },
+    });
+    partnerId = partner?.id;
+  }
 
-  if (!partner) {
+  if (!partnerId) {
     return notFoundResponse('Delivery partner');
   }
 
   const documents = await prisma.partnerDocument.findMany({
-    where: { partnerId: partner.id },
+    where: { partnerId },
     orderBy: { createdAt: 'asc' },
   });
 

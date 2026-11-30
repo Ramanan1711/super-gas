@@ -1,17 +1,25 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { updateDocumentPucSchema } from '@/lib/validations/auth.schema';
 
 const handlePucUpdate = async (req: NextRequest) => {
-  const body = await validateBody(req, updateDocumentPucSchema);
-  const partnerCode =
-    req.nextUrl.searchParams.get('partnerCode') || body.partnerCode || 'DP-003';
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
 
-  const partner = await prisma.deliveryPartner.findUnique({
-    where: { partnerCode },
-  });
+  const body = await validateBody(req, updateDocumentPucSchema);
+
+  let partner;
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    partner = await getPartnerForUser(auth.user.id);
+  } else {
+    const partnerCode =
+      req.nextUrl.searchParams.get('partnerCode') || body.partnerCode || 'DP-003';
+    partner = await prisma.deliveryPartner.findUnique({
+      where: { partnerCode },
+    });
+  }
 
   if (!partner) {
     return notFoundResponse('Delivery partner');

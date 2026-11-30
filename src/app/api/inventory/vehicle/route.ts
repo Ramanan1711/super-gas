@@ -1,25 +1,25 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, getAuthenticatedUser } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
-  let queryParam =
-    req.nextUrl.searchParams.get('regNumber') ||
-    req.nextUrl.searchParams.get('vehicleReg') ||
-    req.nextUrl.searchParams.get('vehicleId');
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
 
-  if (!queryParam) {
-    const authUser = await getAuthenticatedUser(req);
-    if (authUser) {
-      const partner = await prisma.deliveryPartner.findUnique({
-        where: { userId: authUser.id },
-        include: { assignedVehicle: true },
-      });
-      if (partner?.assignedVehicle?.regNumber) {
-        queryParam = partner.assignedVehicle.regNumber;
-      }
+  let queryParam: string | null = null;
+
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const partner = await getPartnerForUser(auth.user.id);
+    if (!partner?.assignedVehicle) {
+      return notFoundResponse('Assigned vehicle');
     }
+    queryParam = partner.assignedVehicle.id;
+  } else {
+    queryParam =
+      req.nextUrl.searchParams.get('regNumber') ||
+      req.nextUrl.searchParams.get('vehicleReg') ||
+      req.nextUrl.searchParams.get('vehicleId');
   }
 
   if (!queryParam) {

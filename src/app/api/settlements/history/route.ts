@@ -1,16 +1,25 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const partnerCode = req.nextUrl.searchParams.get('partnerCode');
   const filter = req.nextUrl.searchParams.get('filter') || 'All';
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const where: any = {};
 
-  if (partnerCode && partnerCode !== 'ALL' && partnerCode !== 'all') {
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const ownPartner = await getPartnerForUser(auth.user.id);
+    if (!ownPartner) {
+      return successResponse({ settlements: [], count: 0 });
+    }
+    where.partnerId = ownPartner.id;
+  } else if (partnerCode && partnerCode !== 'ALL' && partnerCode !== 'all') {
     let partner = await prisma.deliveryPartner.findUnique({
       where: { partnerCode },
     });

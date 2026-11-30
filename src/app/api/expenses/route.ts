@@ -1,17 +1,29 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { createExpenseSchema } from '@/lib/validations/expense.schema';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const partnerCode = req.nextUrl.searchParams.get('partnerCode');
   const status = req.nextUrl.searchParams.get('status');
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const where: any = {};
 
-  if (partnerCode && partnerCode !== 'ALL' && partnerCode !== 'all') {
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const ownPartner = await getPartnerForUser(auth.user.id);
+    if (!ownPartner) {
+      return successResponse({
+        metrics: { totalSubmitted: 0, totalApproved: 0, totalPending: 0, totalRejected: 0, entryCount: 0 },
+        claims: [],
+      });
+    }
+    where.partnerId = ownPartner.id;
+  } else if (partnerCode && partnerCode !== 'ALL' && partnerCode !== 'all') {
     let partner = await prisma.deliveryPartner.findUnique({
       where: { partnerCode },
     });
@@ -70,32 +82,39 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 });
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const body = await validateBody(req, createExpenseSchema);
 
-  // Resolve partner
+  // Resolve partner (DELIVERY_PARTNER is locked to their own profile)
   let partnerId = body.partnerId;
-  const partnerCode = body.partnerCode || (partnerId && partnerId.startsWith('DP-') ? partnerId : 'DP-003');
-
-  let partner = await prisma.deliveryPartner.findFirst({
-    where: {
-      OR: [
-        ...(partnerId && !partnerId.startsWith('DP-') ? [{ id: partnerId }] : []),
-        { partnerCode },
-      ],
-    },
-    include: {
-      assignedVehicle: true,
-    },
-  });
-
-  if (!partner) {
+  let partner;
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    partner = await getPartnerForUser(auth.user.id);
+  } else {
+    const partnerCode = body.partnerCode || (partnerId && partnerId.startsWith('DP-') ? partnerId : 'DP-003');
     partner = await prisma.deliveryPartner.findFirst({
-      where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+      where: {
+        OR: [
+          ...(partnerId && !partnerId.startsWith('DP-') ? [{ id: partnerId }] : []),
+          { partnerCode },
+        ],
+      },
       include: {
         assignedVehicle: true,
       },
-      orderBy: { createdAt: 'desc' },
     });
+
+    if (!partner) {
+      partner = await prisma.deliveryPartner.findFirst({
+        where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+        include: {
+          assignedVehicle: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    }
   }
 
   if (!partner) {

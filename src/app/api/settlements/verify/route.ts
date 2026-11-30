@@ -1,9 +1,12 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAdmin(req);
+  if (!auth.authorized) return auth.response;
+
   const body = await req.json().catch(() => ({}));
   const { settlementId, handoverCode, handoverId, auditRemarks } = body;
 

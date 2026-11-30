@@ -1,17 +1,32 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const search = req.nextUrl.searchParams.get('search')?.toLowerCase().trim() || '';
   const filter = req.nextUrl.searchParams.get('filter') || 'Today';
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const whereClause: any = { status: 'COMPLETED' };
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const partner = await getPartnerForUser(auth.user.id);
+    if (!partner) {
+      return successResponse({
+        summary: { totalDeliveries: 0, totalCylindersGiven: 0, totalEmptyReturned: 0 },
+        records: [],
+        filter,
+      });
+    }
+    whereClause.trip = { partnerId: partner.id };
+  }
+
   // Fetch completed tasks and invoices
   const tasks = await prisma.deliveryTask.findMany({
-    where: {
-      status: 'COMPLETED',
-    },
+    where: whereClause,
     include: {
       customer: true,
       items: {

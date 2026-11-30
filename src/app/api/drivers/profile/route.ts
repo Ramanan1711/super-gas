@@ -1,14 +1,25 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { updateProfileSchema } from '@/lib/validations/auth.schema';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
-  const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
+  let partnerWhere: { id: string } | { partnerCode: string };
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const ownPartner = await getPartnerForUser(auth.user.id);
+    if (!ownPartner) return notFoundResponse('Delivery partner');
+    partnerWhere = { id: ownPartner.id };
+  } else {
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+    partnerWhere = { partnerCode };
+  }
 
   const partner = await prisma.deliveryPartner.findUnique({
-    where: { partnerCode },
+    where: partnerWhere,
     include: {
       depot: true,
       assignedVehicle: true,
@@ -33,11 +44,23 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 });
 
 export const PATCH = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const body = await validateBody(req, updateProfileSchema);
-  const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+
+  let partnerWhere: { id: string } | { partnerCode: string };
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const ownPartner = await getPartnerForUser(auth.user.id);
+    if (!ownPartner) return notFoundResponse('Delivery partner');
+    partnerWhere = { id: ownPartner.id };
+  } else {
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+    partnerWhere = { partnerCode };
+  }
 
   const partner = await prisma.deliveryPartner.findUnique({
-    where: { partnerCode },
+    where: partnerWhere,
   });
 
   if (!partner) {

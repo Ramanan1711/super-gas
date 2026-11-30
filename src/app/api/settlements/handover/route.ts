@@ -1,47 +1,47 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody, getAuthenticatedUser } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { createHandoverEventSchema } from '@/lib/validations/settlement.schema';
 import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const body = await validateBody(req, createHandoverEventSchema);
 
-  let partnerId = body.partnerId;
+  let partnerId: string | undefined;
 
-  // Resolve partnerId from authenticated session if not explicitly passed
-  if (!partnerId) {
-    const authUser = await getAuthenticatedUser(req);
-    if (authUser) {
-      const partner = await prisma.deliveryPartner.findUnique({
-        where: { userId: authUser.id },
-      });
-      if (partner) {
-        partnerId = partner.id;
-      }
-    }
-  }
-
-  if (!partnerId || partnerId.startsWith('DP-')) {
-    let partner = await prisma.deliveryPartner.findUnique({
-      where: { partnerCode: partnerId || body.partnerCode || 'DP-003' },
-    });
-    if (!partner && body.partnerCode) {
-      partner = await prisma.deliveryPartner.findUnique({
-        where: { partnerCode: body.partnerCode },
-      });
-    }
-    if (!partner) {
-      partner = await prisma.deliveryPartner.findFirst({
-        where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
-        orderBy: { createdAt: 'desc' },
-      });
-    }
-    if (!partner) {
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const ownPartner = await getPartnerForUser(auth.user.id);
+    if (!ownPartner) {
       return notFoundResponse('Delivery partner');
     }
-    partnerId = partner.id;
+    partnerId = ownPartner.id;
+  } else {
+    partnerId = body.partnerId;
+
+    if (!partnerId || partnerId.startsWith('DP-')) {
+      let partner = await prisma.deliveryPartner.findUnique({
+        where: { partnerCode: partnerId || body.partnerCode || 'DP-003' },
+      });
+      if (!partner && body.partnerCode) {
+        partner = await prisma.deliveryPartner.findUnique({
+          where: { partnerCode: body.partnerCode },
+        });
+      }
+      if (!partner) {
+        partner = await prisma.deliveryPartner.findFirst({
+          where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+          orderBy: { createdAt: 'desc' },
+        });
+      }
+      if (!partner) {
+        return notFoundResponse('Delivery partner');
+      }
+      partnerId = partner.id;
+    }
   }
 
   const result = await DeliveryTransactionService.recordCashHandover({

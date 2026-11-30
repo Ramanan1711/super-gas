@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import type { Delivery } from '@/components/DeliveryScreen';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth(req);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = req.nextUrl;
     const driverCode = searchParams.get('driverCode') || searchParams.get('partnerCode');
     const dateParam = searchParams.get('date');
@@ -12,7 +16,25 @@ export async function GET(req: NextRequest) {
     // 1. Try querying realistic DeliveryTask records
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const taskWhere: any = {};
-    if (driverCode) {
+    if (auth.user.role === 'DELIVERY_PARTNER') {
+      const partner = await getPartnerForUser(auth.user.id);
+      if (!partner) {
+        return NextResponse.json({
+          stats: {
+            totalDeliveries: 0,
+            completedDeliveries: 0,
+            pendingDeliveries: 0,
+            cancelledDeliveries: 0,
+            emptyCylindersCollected: 0,
+            totalCollected: 0,
+            cashInHand: 0,
+            onlineCollected: 0,
+          },
+          deliveries: [],
+        });
+      }
+      taskWhere.trip = { partnerId: partner.id };
+    } else if (driverCode) {
       taskWhere.trip = {
         partner: {
           partnerCode: driverCode,

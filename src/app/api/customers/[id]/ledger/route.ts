@@ -1,12 +1,15 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (
-  _req: NextRequest,
+  req: NextRequest,
   context?: { params?: Promise<Record<string, string | string[]>> }
 ) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const params = await context?.params;
   const id = Array.isArray(params?.id) ? params?.id[0] : params?.id;
 

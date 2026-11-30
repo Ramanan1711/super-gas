@@ -1,11 +1,14 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 import { stockTransferSchema } from '@/lib/validations/inventory.schema';
 import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const body = await validateBody(req, stockTransferSchema);
 
   // Normalize transferType
@@ -17,10 +20,14 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       ? 'UNLOAD_VEHICLE'
       : rawType;
 
-  // Resolve partner
+  // Resolve partner (DELIVERY_PARTNER is locked to their own partner & vehicle)
   let partnerId = body.partnerId;
   let partner = null;
-  if (body.partnerCode || body.partnerId) {
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    partner = await getPartnerForUser(auth.user.id);
+    if (!partner) return notFoundResponse('Delivery partner');
+    partnerId = partner.id;
+  } else if (body.partnerCode || body.partnerId) {
     partner = await prisma.deliveryPartner.findFirst({
       where: body.partnerId ? { id: body.partnerId } : { partnerCode: body.partnerCode },
       include: { assignedVehicle: true },
@@ -31,7 +38,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   }
 
   // Resolve vehicle
-  let vehicleId = body.vehicleId;
+  let vehicleId = auth.user.role === 'DELIVERY_PARTNER' ? partner?.assignedVehicleId ?? undefined : body.vehicleId;
   if (!vehicleId && partner?.assignedVehicleId) {
     vehicleId = partner.assignedVehicleId;
   }

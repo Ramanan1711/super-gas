@@ -1,10 +1,13 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAuth, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, conflictResponse } from '@/lib/api-response';
 import { createCustomerSchema } from '@/lib/validations/customer.schema';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const search = req.nextUrl.searchParams.get('search')?.trim() || '';
   const route = req.nextUrl.searchParams.get('route') || '';
   const page = Math.max(1, parseInt(req.nextUrl.searchParams.get('page') || '1', 10));
@@ -65,6 +68,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 });
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAdmin(req);
+  if (!auth.authorized) return auth.response;
+
   const body = await validateBody(req, createCustomerSchema);
 
   const normalizedPhone = body.phone.trim();

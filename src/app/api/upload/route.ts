@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import path from 'path';
 import fs from 'fs/promises';
 import crypto from 'crypto';
-import { withApiHandler } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse } from '@/lib/api-response';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB in bytes
@@ -15,6 +15,9 @@ const ALLOWED_MIME_TYPES = new Map<string, string>([
 ]);
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const contentType = req.headers.get('content-type') || '';
   if (!contentType.includes('multipart/form-data')) {
     return badRequestResponse('Content-Type must be multipart/form-data');

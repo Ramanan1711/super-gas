@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler } from '@/lib/api-middleware';
-import { successResponse, badRequestResponse, notFoundResponse } from '@/lib/api-response';
+import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
+import { successResponse, badRequestResponse, notFoundResponse, forbiddenResponse } from '@/lib/api-response';
 import { completeDeliverySchema } from '@/lib/validations/delivery.schema';
 import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
 
@@ -9,6 +9,9 @@ export const POST = withApiHandler(async (
   req: NextRequest,
   context?: { params?: Promise<Record<string, string | string[]>> }
 ) => {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const params = await context?.params;
   const id = Array.isArray(params?.id) ? params?.id[0] : params?.id;
 
@@ -27,12 +30,19 @@ export const POST = withApiHandler(async (
     where: { id },
     include: {
       customer: true,
+      trip: true,
       items: { include: { product: true } },
       invoice: { include: { payments: true } },
     },
   });
 
   if (task) {
+    if (auth.user.role === 'DELIVERY_PARTNER') {
+      const partner = await getPartnerForUser(auth.user.id);
+      if (!partner || task.trip.partnerId !== partner.id) {
+        return forbiddenResponse('You can only complete deliveries assigned to your own trips.');
+      }
+    }
     if (task.status === 'COMPLETED') {
       return successResponse({
         message: 'Delivery was already completed.',
