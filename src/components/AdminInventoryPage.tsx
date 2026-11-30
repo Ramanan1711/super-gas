@@ -418,6 +418,46 @@ export default function AdminInventoryPage() {
   const [movements, setMovements] = useState<PartnerMovement[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [auditRecords, setAuditRecords] = useState<AuditRecord[]>([]);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [ledgerTotalPages, setLedgerTotalPages] = useState(1);
+  const [ledgerTotalCount, setLedgerTotalCount] = useState(0);
+  const [ledgerCounts, setLedgerCounts] = useState({
+    All: 0,
+    Issues: 0,
+    Returns: 0,
+    Plant: 0,
+    Refills: 0,
+  });
+
+  const fetchLedgerData = async (
+    filter: string,
+    page: number,
+    isCancelled?: () => boolean
+  ) => {
+    try {
+      const params = new URLSearchParams({
+        depotCode: 'MDU-HQ',
+        type: filter,
+        page: String(page),
+        limit: '10',
+      });
+      const res = await fetch(`/api/inventory/ledger?${params.toString()}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      if (!isCancelled?.() && json.success && Array.isArray(json.data?.records)) {
+        setAuditRecords(json.data.records);
+        if (json.data.pagination) {
+          setLedgerTotalPages(json.data.pagination.totalPages || 1);
+          setLedgerTotalCount(json.data.pagination.totalCount || 0);
+        }
+        if (json.data.counts) {
+          setLedgerCounts(json.data.counts);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not load inventory audit ledger:', err);
+    }
+  };
 
   const refreshInventoryData = async (isCancelled?: () => boolean) => {
     try {
@@ -550,10 +590,24 @@ export default function AdminInventoryPage() {
           }
         }
       }
+      await fetchLedgerData(auditFilter, ledgerPage, isCancelled);
     } catch (err) {
       console.warn('Could not load inventory data from database:', err);
     }
   };
+
+  // Re-fetch audit ledger when filter or page changes
+  useEffect(() => {
+    let ignore = false;
+    void Promise.resolve().then(() => {
+      if (!ignore) {
+        return fetchLedgerData(auditFilter, ledgerPage, () => ignore);
+      }
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [auditFilter, ledgerPage]);
 
   // Fetch live depot inventory & partner movements from database on mount
   useEffect(() => {
@@ -1931,58 +1985,73 @@ export default function AdminInventoryPage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setAuditFilter('All')}
+                  onClick={() => {
+                    setAuditFilter('All');
+                    setLedgerPage(1);
+                  }}
                   className={`text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                     auditFilter === 'All'
                       ? 'bg-[#BC0118] text-white shadow-2xs'
                       : 'bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  All Movements (124)
+                  All Movements ({ledgerCounts.All})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuditFilter('Issues')}
+                  onClick={() => {
+                    setAuditFilter('Issues');
+                    setLedgerPage(1);
+                  }}
                   className={`text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                     auditFilter === 'Issues'
                       ? 'bg-[#BC0118] text-white shadow-2xs'
                       : 'bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Issues to Partners (78)
+                  Issues to Partners ({ledgerCounts.Issues})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuditFilter('Returns')}
+                  onClick={() => {
+                    setAuditFilter('Returns');
+                    setLedgerPage(1);
+                  }}
                   className={`text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                     auditFilter === 'Returns'
                       ? 'bg-[#BC0118] text-white shadow-2xs'
                       : 'bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Returns by Partners (29)
+                  Returns by Partners ({ledgerCounts.Returns})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuditFilter('Plant')}
+                  onClick={() => {
+                    setAuditFilter('Plant');
+                    setLedgerPage(1);
+                  }}
                   className={`text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                     auditFilter === 'Plant'
                       ? 'bg-[#BC0118] text-white shadow-2xs'
                       : 'bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Dispatches to Plant (0)
+                  Dispatches to Plant ({ledgerCounts.Plant})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAuditFilter('Refills')}
+                  onClick={() => {
+                    setAuditFilter('Refills');
+                    setLedgerPage(1);
+                  }}
                   className={`text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                     auditFilter === 'Refills'
                       ? 'bg-[#BC0118] text-white shadow-2xs'
                       : 'bg-white border border-slate-200/90 text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Primary Refills (20)
+                  Primary Refills ({ledgerCounts.Refills})
                 </button>
               </div>
 
@@ -2046,20 +2115,26 @@ export default function AdminInventoryPage() {
             </div>
 
             <div className="p-4 px-6 bg-slate-50/50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-medium">
-              <span>Displaying 4 of 124 stock movements for 16 October 2026</span>
+              <span>
+                Displaying {auditRecords.length} of {ledgerTotalCount} stock movements
+              </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  className="px-2.5 py-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  disabled={ledgerPage <= 1}
+                  onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 text-slate-500 hover:text-slate-800 disabled:opacity-40 cursor-pointer"
                 >
                   Previous
                 </button>
                 <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-900 font-bold">
-                  Page 1 of 6
+                  Page {ledgerPage} of {ledgerTotalPages}
                 </span>
                 <button
                   type="button"
-                  className="px-2.5 py-1 text-slate-700 hover:text-slate-900 cursor-pointer"
+                  disabled={ledgerPage >= ledgerTotalPages}
+                  onClick={() => setLedgerPage((p) => Math.min(ledgerTotalPages, p + 1))}
+                  className="px-2.5 py-1 text-slate-700 hover:text-slate-900 disabled:opacity-40 cursor-pointer"
                 >
                   Next
                 </button>
