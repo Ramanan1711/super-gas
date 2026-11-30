@@ -145,13 +145,15 @@ export default function AdminInventoryPage() {
     price: string;
   }
 
-  // Record Stock Movement Modal State (matching exact attached design)
+  // Record Stock Movement Modal State
   const [movementCategory, setMovementCategory] = useState('Receive Filled Cylinders');
+  const [movementPartnerId, setMovementPartnerId] = useState('');
   const [truckBillNumber, setTruckBillNumber] = useState('');
+  const [committingMovement, setCommittingMovement] = useState(false);
   const [cylinderItems, setCylinderItems] = useState<CylinderMovementItem[]>([
     {
       id: 'c-1',
-      size: '14.2 Kg Domestic',
+      size: '',
       state: 'Filled (Sealed & Checked)',
       quantity: '20',
       price: '',
@@ -159,11 +161,12 @@ export default function AdminInventoryPage() {
   ]);
 
   const handleAddCylinderCategory = () => {
+    const defaultProdId = depotProducts[0]?.productId || '';
     setCylinderItems((prev) => [
       ...prev,
       {
-        id: `c-${prev.length + 1}`,
-        size: '14.2 Kg Domestic',
+        id: `c-${Date.now()}-${prev.length + 1}`,
+        size: defaultProdId,
         state: 'Filled (Sealed & Checked)',
         quantity: '20',
         price: '',
@@ -189,110 +192,179 @@ export default function AdminInventoryPage() {
 
   const handleCommitMovementEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    const totalQty = cylinderItems.reduce(
-      (sum, item) => sum + (parseInt(item.quantity, 10) || 0),
-      0
-    );
-    const refNum = truckBillNumber.trim() || `TNO:${10000 + (auditRecords.length + 1) * 73}`;
-    const newRef = `#MV-${(auditRecords.length + 1).toString().padStart(6, '0')}`;
+    if (committingMovement) return;
 
-    const primaryState = cylinderItems[0]?.state || 'Filled (Sealed & Checked)';
-    const isFilled = primaryState.includes('Filled');
-    const recordType: AuditRecord['type'] =
-      movementCategory === 'Receive Filled Cylinders'
-        ? 'Refill Arrival'
-        : movementCategory === 'Issue to Delivery Partner'
-        ? 'Issue to Partner'
-        : 'Empty Return';
+    const isPartnerHandover =
+      movementCategory === 'Issue to Delivery Partner' ||
+      movementCategory === 'Receive Empty Cylinders';
 
-    // Persist to Neon DB
+    const parsedItems = cylinderItems
+      .map((ci) => {
+        const qty = parseInt(ci.quantity, 10) || 0;
+        const matchedProd =
+          depotProducts.find((p) => p.productId === ci.size) ||
+          depotProducts.find((p) => p.label.toLowerCase() === ci.size.toLowerCase());
+        const itemState: 'FILLED' | 'EMPTY' | 'DAMAGED' =
+          ci.state.includes('Damaged') || ci.state.includes('Defect')
+            ? 'DAMAGED'
+            : ci.state.includes('Empty')
+            ? 'EMPTY'
+            : 'FILLED';
+        return {
+          productId: matchedProd?.productId || ci.size,
+          productCode: matchedProd?.code,
+          state: itemState,
+          quantity: qty,
+        };
+      })
+      .filter((i) => i.productId && i.quantity !== 0);
+
+    if (parsedItems.length === 0) {
+      triggerToast('Please select a valid cylinder product and non-zero quantity.');
+      return;
+    }
+
+    if (movementCategory !== 'Stock Adjustment' && parsedItems.some((i) => i.quantity < 0)) {
+      triggerToast('Quantity must be positive for this movement category.');
+      return;
+    }
+
+    const totalQty = parsedItems.reduce((sum, i) => sum + Math.abs(i.quantity), 0);
+    const refNum = truckBillNumber.trim();
+
+    setCommittingMovement(true);
     try {
-      await fetch('/api/inventory/depot', {
+      if (isPartnerHandover) {
+        const selectedPartner = movements.find((m) => m.id === movementPartnerId);
+        if (!selectedPartner) {
+          triggerToast('Please select a valid delivery partner.');
+          return;
+        }
+
+        const isIssue = movementCategory === 'Issue to Delivery Partner';
+        const transferType = isIssue ? 'LOAD_VEHICLE' : 'UNLOAD_VEHICLE';
+
+        const res = await fetch('/api/inventory/handover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            partnerId: selectedPartner.id,
+            partnerCode: selectedPartner.code,
+            transferType,
+            notes: refNum ? `${movementCategory} (Ref: ${refNum})` : movementCategory,
+            items: parsedItems.map((pi) => ({
+              productId: pi.productId,
+              productCode: pi.productCode,
+              filledQuantity: isIssue ? Math.abs(pi.quantity) : 0,
+              emptyQuantity: !isIssue && pi.state !== 'DAMAGED' ? Math.abs(pi.quantity) : 0,
+              damagedQuantity: !isIssue && pi.state === 'DAMAGED' ? Math.abs(pi.quantity) : 0,
+            })),
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          triggerToast(
+            data?.error?.message || data?.message || 'Failed to record partner handover.'
+          );
+          return;
+        }
+
+        const transferCode =
+          data.data?.transfer?.transferCode ||
+          refNum ||
+          `#MV-${(auditRecords.length + 1).toString().padStart(6, '0')}`;
+
+        setAuditRecords((prev) => [
+          {
+            id: data.data?.transfer?.id || `a-${prev.length + 1}`,
+            ref: transferCode,
+            dateTime: 'Just Now',
+            type: isIssue ? 'Issue to Partner' : 'Empty Return',
+            condition: isIssue ? 'FILLED' : 'EMPTY',
+            quantity: isIssue ? `${totalQty} units` : `+${totalQty} units`,
+            source: isIssue ? 'Depot Yard Central' : `${selectedPartner.name} (${selectedPartner.code})`,
+            destination: isIssue ? `${selectedPartner.name} (${selectedPartner.code})` : 'Depot Yard Empties',
+            recordedBy: 'Agency Admin',
+            status: 'COMPLETED',
+          },
+          ...prev,
+        ]);
+
+        await refreshInventoryData();
+        triggerToast(`${movementCategory} saved (${transferCode}): ${totalQty} units.`);
+        setShowStockMovementModal(false);
+        return;
+      }
+
+      // Depot-level movement: DEPOT_REFILL, PLANT_DISPATCH, or STOCK_ADJUSTMENT
+      const movementType =
+        movementCategory === 'Dispatch Empty Cylinders to Plant'
+          ? 'PLANT_DISPATCH'
+          : movementCategory === 'Stock Adjustment'
+          ? 'STOCK_ADJUSTMENT'
+          : 'DEPOT_REFILL';
+
+      const res = await fetch('/api/inventory/depot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           depotCode: 'MDU-HQ',
-          items: cylinderItems.map((ci) => ({
-            size: ci.size,
-            quantity: ci.quantity,
-            isFilled,
+          movementType,
+          referenceNumber: refNum || undefined,
+          notes: `${movementCategory}${refNum ? ` (${refNum})` : ''}`,
+          items: parsedItems.map((pi) => ({
+            productId: pi.productId,
+            state: pi.state,
+            quantity: pi.quantity,
           })),
         }),
       });
-    } catch (err) {
-      console.warn('Could not persist inventory inward to database:', err);
-    }
 
-    setAuditRecords((prev) => [
-      {
-        id: `a-${Date.now()}`,
-        ref: newRef,
-        dateTime: 'Just Now',
-        type: recordType,
-        condition: isFilled ? 'FILLED' : 'EMPTY',
-        quantity: isFilled ? `${totalQty} units` : `+${totalQty} units`,
-        source: 'Plant Indent / External Truck',
-        destination: 'Depot Yard Central',
-        recordedBy: 'Agency Admin',
-        status: 'COMPLETED',
-      },
-      ...prev,
-    ]);
-
-    // Re-fetch live inventory from database
-    try {
-      const depotRes = await fetch('/api/inventory/depot?depotCode=MDU-HQ');
-      if (depotRes.ok) {
-        const json = await depotRes.json();
-        if (json.success && Array.isArray(json.data?.inventory)) {
-          const mappedStock: StockItem[] = [];
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          json.data.inventory.forEach((inv: any, idx: number) => {
-            const isDomestic = inv.code.includes('DOM') || inv.code.includes('14.2');
-            const isInd = inv.code.includes('IND') || inv.code.includes('47.5');
-            const category: StockItem['category'] = isDomestic ? 'Domestic' : (isInd ? 'Industrial' : 'Commercial');
-
-            mappedStock.push({
-              id: `stock-f-${idx}`,
-              type: inv.label,
-              category,
-              state: 'FILLED',
-              openingBalance: inv.filled,
-              stockReceived: inv.filled,
-              issuedToPartners: 0,
-              returnedByPartners: 0,
-              adjustments: 0,
-              availableQuantity: inv.filled,
-              minReserveLevel: '100 units',
-              status: inv.filled < 20 ? 'Low Stock' : 'Healthy',
-            });
-
-            mappedStock.push({
-              id: `stock-e-${idx}`,
-              type: inv.label,
-              category,
-              state: 'EMPTY',
-              openingBalance: inv.empty,
-              stockReceived: 0,
-              issuedToPartners: 0,
-              returnedByPartners: 0,
-              adjustments: 0,
-              availableQuantity: inv.empty,
-              minReserveLevel: 'Max 250',
-              status: 'Available',
-            });
-          });
-          setStockItems(mappedStock);
-        }
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        triggerToast(
+          data?.error?.message || data?.message || 'Failed to record depot stock movement.'
+        );
+        return;
       }
-    } catch {
-      // ignore
-    }
 
-    triggerToast(
-      `Inward movement saved: ${totalQty} units recorded under ref ${refNum}`
-    );
-    setShowStockMovementModal(false);
+      const transferCode =
+        data.data?.transfer?.transferCode ||
+        refNum ||
+        `#MV-${(auditRecords.length + 1).toString().padStart(6, '0')}`;
+      const firstState = parsedItems[0].state;
+      const auditType: AuditRecord['type'] =
+        movementType === 'PLANT_DISPATCH' ? 'Dispatch to Plant' : 'Refill Arrival';
+
+      setAuditRecords((prev) => [
+        {
+          id: data.data?.transfer?.id || `a-${prev.length + 1}`,
+          ref: transferCode,
+          dateTime: 'Just Now',
+          type: auditType,
+          condition: firstState === 'FILLED' ? 'FILLED' : 'EMPTY',
+          quantity:
+            movementType === 'PLANT_DISPATCH' ? `-${totalQty} units` : `+${totalQty} units`,
+          source:
+            movementType === 'PLANT_DISPATCH' ? 'Depot Yard Empties' : 'Plant Indent / External Truck',
+          destination:
+            movementType === 'PLANT_DISPATCH' ? 'Bottling Plant' : 'Depot Yard Central',
+          recordedBy: 'Agency Admin',
+          status: 'COMPLETED',
+        },
+        ...prev,
+      ]);
+
+      await refreshInventoryData();
+      triggerToast(`Depot movement saved under ref ${transferCode} (${totalQty} units).`);
+      setShowStockMovementModal(false);
+    } catch (err) {
+      console.error('Could not persist stock movement:', err);
+      triggerToast('Network error while saving stock movement.');
+    } finally {
+      setCommittingMovement(false);
+    }
   };
 
   // Record Cylinder Issue Modal State
@@ -431,6 +503,13 @@ export default function AdminInventoryPage() {
               )
             );
             setReturnProductId((prev) => (validIds.has(prev) ? prev : productsList[0].productId));
+            setCylinderItems((prev) =>
+              prev.map((item, idx) =>
+                validIds.has(item.size)
+                  ? item
+                  : { ...item, size: productsList[idx % productsList.length].productId }
+              )
+            );
           }
         }
       }
@@ -463,6 +542,9 @@ export default function AdminInventoryPage() {
               validPartnerIds.has(prev) ? prev : mappedMovements[0].id
             );
             setReturnPartner((prev) =>
+              validPartnerIds.has(prev) ? prev : mappedMovements[0].id
+            );
+            setMovementPartnerId((prev) =>
               validPartnerIds.has(prev) ? prev : mappedMovements[0].id
             );
           }
@@ -602,7 +684,7 @@ export default function AdminInventoryPage() {
     }
   };
 
-  const inventoryStats = useMemo(() => {
+  const inventoryStats = (() => {
     const totalFilled = stockItems
       .filter((s) => s.state === 'FILLED')
       .reduce((sum, s) => sum + (s.availableQuantity || 0), 0);
@@ -645,7 +727,7 @@ export default function AdminInventoryPage() {
       safetyStatus,
       safetyColor,
     };
-  }, [stockItems, movements]);
+  })();
 
   const triggerToast = (msg: string) => {
     setActionToast(msg);
@@ -659,14 +741,14 @@ export default function AdminInventoryPage() {
   }, [stockItems, stockCategoryFilter]);
 
   // Filtered Audit Records
-  const filteredAudit = useMemo(() => {
+  const filteredAudit = (() => {
     if (auditFilter === 'All') return auditRecords;
     if (auditFilter === 'Issues') return auditRecords.filter((a) => a.type === 'Issue to Partner');
     if (auditFilter === 'Returns') return auditRecords.filter((a) => a.type === 'Empty Return');
     if (auditFilter === 'Plant') return auditRecords.filter((a) => a.type === 'Dispatch to Plant');
     if (auditFilter === 'Refills') return auditRecords.filter((a) => a.type === 'Refill Arrival');
     return auditRecords;
-  }, [auditRecords, auditFilter]);
+  })();
 
   // Quick Issue Submit
   const handleQuickIssueSubmit = async (e: React.FormEvent) => {
@@ -740,11 +822,12 @@ export default function AdminInventoryPage() {
       }
 
       const transferCode =
-        data.data?.transfer?.transferCode || `#MV-${Date.now().toString().slice(-6)}`;
+        data.data?.transfer?.transferCode ||
+        `#MV-${(auditRecords.length + 1).toString().padStart(6, '0')}`;
 
       setAuditRecords((prev) => [
         {
-          id: data.data?.transfer?.id || `a-${Date.now()}`,
+          id: data.data?.transfer?.id || `a-${prev.length + 1}`,
           ref: transferCode,
           dateTime: 'Just Now',
           type: 'Empty Return',
@@ -2154,6 +2237,33 @@ export default function AdminInventoryPage() {
                 </div>
               </div>
 
+              {(movementCategory === 'Issue to Delivery Partner' ||
+                movementCategory === 'Receive Empty Cylinders') && (
+                <div>
+                  <label className="text-xs font-bold text-slate-900 uppercase tracking-wider block mb-2">
+                    Delivery Partner
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={movementPartnerId}
+                      onChange={(e) => setMovementPartnerId(e.target.value)}
+                      className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
+                    >
+                      {movements.length === 0 ? (
+                        <option value="">Loading partners...</option>
+                      ) : (
+                        movements.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.code}) · {m.route}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                    <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
+                  </div>
+                </div>
+              )}
+
               {/* Dynamic Cylinder Category Rows (Full Flow) */}
               <div className="space-y-4">
                 {cylinderItems.map((item) => (
@@ -2170,11 +2280,15 @@ export default function AdminInventoryPage() {
                             onChange={(e) => handleUpdateCylinderItem(item.id, 'size', e.target.value)}
                             className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                           >
-                            <option value="14.2 Kg Domestic">14.2 Kg Domestic</option>
-                            <option value="15 Kg">15 Kg</option>
-                            <option value="19.5 Kg Commercial">19.5 Kg Commercial</option>
-                            <option value="47.5 Kg Industrial">47.5 Kg Industrial</option>
-                            <option value="5 Kg Domestic">5 Kg Domestic</option>
+                            {depotProducts.length === 0 ? (
+                              <option value="">Loading cylinder types...</option>
+                            ) : (
+                              depotProducts.map((prod) => (
+                                <option key={prod.productId} value={prod.productId}>
+                                  {prod.label}
+                                </option>
+                              ))
+                            )}
                           </select>
                           <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
                         </div>
@@ -2219,7 +2333,7 @@ export default function AdminInventoryPage() {
                         </label>
                         <input
                           type="number"
-                          min="1"
+                          min={movementCategory === 'Stock Adjustment' ? undefined : 1}
                           value={item.quantity}
                           onChange={(e) => handleUpdateCylinderItem(item.id, 'quantity', e.target.value)}
                           className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20"
@@ -2284,9 +2398,10 @@ export default function AdminInventoryPage() {
                 </button>
                 <button
                   type="submit"
-                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-sm px-7 py-3 rounded-2xl shadow-xs transition cursor-pointer"
+                  disabled={committingMovement}
+                  className="bg-[#BC0118] hover:bg-red-800 disabled:opacity-60 active:scale-98 text-white font-bold text-sm px-7 py-3 rounded-2xl shadow-xs transition cursor-pointer"
                 >
-                  Commit Movement Entry
+                  {committingMovement ? 'Saving Movement...' : 'Commit Movement Entry'}
                 </button>
               </div>
             </form>

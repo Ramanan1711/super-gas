@@ -324,11 +324,11 @@ model StockTransferLog {
   transferCode     String               @unique // "TRF-20261102-01"
   depotId          String
   depot            Depot                @relation(fields: [depotId], references: [id])
-  vehicleId        String
-  vehicle          Vehicle              @relation(fields: [vehicleId], references: [id])
+  vehicleId        String?
+  vehicle          Vehicle?             @relation(fields: [vehicleId], references: [id])
   partnerId        String?
   partner          DeliveryPartner?     @relation(fields: [partnerId], references: [id])
-  transferType     String               // "LOAD_VEHICLE", "UNLOAD_VEHICLE", "DEPOT_REFILL"
+  transferType     String               // "LOAD_VEHICLE", "UNLOAD_VEHICLE", "DEPOT_REFILL", "PLANT_DISPATCH", "STOCK_ADJUSTMENT"
   notes            String?
   transferDate     DateTime             @default(now())
   createdAt        DateTime             @default(now())

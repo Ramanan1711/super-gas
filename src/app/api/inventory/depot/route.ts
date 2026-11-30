@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAuth, requireAdmin } from '@/lib/api-middleware';
-import { successResponse, notFoundResponse } from '@/lib/api-response';
+import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -73,6 +73,12 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   const body = await req.json();
   const depotCode = body.depotCode || 'MDU-HQ';
+  const movementType: 'DEPOT_REFILL' | 'PLANT_DISPATCH' | 'STOCK_ADJUSTMENT' =
+    body.movementType === 'PLANT_DISPATCH' || body.movementType === 'STOCK_ADJUSTMENT'
+      ? body.movementType
+      : 'DEPOT_REFILL';
+  const referenceNumber = typeof body.referenceNumber === 'string' ? body.referenceNumber.trim() : '';
+  const notesInput = typeof body.notes === 'string' ? body.notes.trim() : '';
 
   const depot = await prisma.depot.findUnique({
     where: { code: depotCode },
@@ -82,67 +88,177 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return notFoundResponse('Depot');
   }
 
-  // Items to inward or adjust
-  const items = Array.isArray(body.items) ? body.items : [body];
-  const updatedRecords = [];
+  const rawItems = Array.isArray(body.items) ? body.items : [body];
+  if (rawItems.length === 0) {
+    return badRequestResponse('At least one cylinder movement item is required.');
+  }
 
-  for (const item of items) {
-    const sizeName = item.size || item.cylinderType || item.label || '19.5 kg Commercial';
-    const isFilled = item.isFilled !== false && !item.state?.toLowerCase().includes('empty');
-    const qty = parseInt(item.quantity || item.qty || '0', 10);
+  type NormalizedItem = {
+    productId: string;
+    state: 'FILLED' | 'EMPTY' | 'DAMAGED';
+    qty: number;
+  };
 
-    if (qty <= 0) continue;
-
-    // Find matching cylinder product
-    let product = await prisma.cylinderProduct.findFirst({
-      where: {
-        OR: [
-          { label: { contains: sizeName.split(' ')[0] } },
-          { code: { contains: sizeName.split(' ')[0] } },
-        ],
-      },
-    });
-
-    if (!product) {
-      product = await prisma.cylinderProduct.create({
-        data: {
-          code: `CYL-${Date.now()}`,
-          label: sizeName,
-          weightKg: parseFloat(sizeName) || 19.5,
-          unitPrice: 1950.0,
-        },
-      });
+  // Resolve products strictly (no loose prefix matching, no auto-creating orphan CylinderProducts)
+  const normalizedItems: NormalizedItem[] = [];
+  for (const item of rawItems) {
+    const qty = parseInt(item.quantity ?? item.qty ?? '0', 10);
+    if (!Number.isFinite(qty) || qty === 0) continue;
+    if (movementType !== 'STOCK_ADJUSTMENT' && qty < 0) {
+      return badRequestResponse('Quantity must be a positive integer.');
     }
 
-    const depotInv = await prisma.depotInventory.upsert({
-      where: {
-        depotId_productId: {
-          depotId: depot.id,
-          productId: product.id,
-        },
-      },
-      update: isFilled
-        ? { filledCount: { increment: qty } }
-        : { emptyCount: { increment: qty } },
-      create: {
-        depotId: depot.id,
-        productId: product.id,
-        filledCount: isFilled ? qty : 0,
-        emptyCount: isFilled ? 0 : qty,
-        damagedCount: 0,
-      },
-      include: {
-        product: true,
-      },
-    });
+    const rawState = String(item.state || (item.isFilled === false ? 'EMPTY' : 'FILLED')).toUpperCase();
+    const state: 'FILLED' | 'EMPTY' | 'DAMAGED' = rawState.includes('DAMAGED') || rawState.includes('DEFECT')
+      ? 'DAMAGED'
+      : rawState.includes('EMPTY')
+      ? 'EMPTY'
+      : 'FILLED';
 
-    updatedRecords.push(depotInv);
+    let product = null;
+    if (item.productId) {
+      product = await prisma.cylinderProduct.findUnique({ where: { id: String(item.productId) } });
+    } else if (item.productCode) {
+      product = await prisma.cylinderProduct.findUnique({ where: { code: String(item.productCode) } });
+    } else {
+      const labelCandidate = String(item.size || item.cylinderType || item.label || '').trim();
+      if (labelCandidate) {
+        product = await prisma.cylinderProduct.findFirst({
+          where: {
+            OR: [
+              { label: { equals: labelCandidate, mode: 'insensitive' } },
+              { code: { equals: labelCandidate, mode: 'insensitive' } },
+            ],
+          },
+        });
+      }
+    }
+
+    if (!product) {
+      return badRequestResponse(
+        `Invalid or unknown cylinder product: ${item.productId || item.productCode || item.size || 'unspecified'}.`
+      );
+    }
+
+    normalizedItems.push({ productId: product.id, state, qty });
+  }
+
+  if (normalizedItems.length === 0) {
+    return badRequestResponse('Please provide at least one item with a non-zero quantity.');
+  }
+
+  let result;
+  try {
+    result = await prisma.$transaction(
+      async (tx) => {
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+      const count = await tx.stockTransferLog.count();
+      const transferCode = referenceNumber || `TRF-${dateStr}-${String(count + 1).padStart(3, '0')}`;
+
+      const transferLog = await tx.stockTransferLog.create({
+        data: {
+          transferCode,
+          depotId: depot.id,
+          vehicleId: null,
+          partnerId: null,
+          transferType: movementType,
+          notes:
+            notesInput ||
+            (movementType === 'PLANT_DISPATCH'
+              ? 'Dispatched cylinders to bottling plant'
+              : movementType === 'STOCK_ADJUSTMENT'
+              ? 'Manual depot stock adjustment'
+              : 'Inward stock received at depot'),
+          transferDate: now,
+        },
+      });
+
+      const updatedRecords = [];
+
+      for (const item of normalizedItems) {
+        const existing = await tx.depotInventory.findUnique({
+          where: {
+            depotId_productId: {
+              depotId: depot.id,
+              productId: item.productId,
+            },
+          },
+        });
+
+        const currentFilled = existing?.filledCount ?? 0;
+        const currentEmpty = existing?.emptyCount ?? 0;
+        const currentDamaged = existing?.damagedCount ?? 0;
+
+        const delta = movementType === 'PLANT_DISPATCH' ? -Math.abs(item.qty) : item.qty;
+
+        let nextFilled = currentFilled;
+        let nextEmpty = currentEmpty;
+        let nextDamaged = currentDamaged;
+
+        if (item.state === 'FILLED') nextFilled += delta;
+        else if (item.state === 'EMPTY') nextEmpty += delta;
+        else nextDamaged += delta;
+
+        if (nextFilled < 0 || nextEmpty < 0 || nextDamaged < 0) {
+          throw new Error(
+            `INSUFFICIENT_DEPOT_STOCK: Insufficient ${item.state.toLowerCase()} stock in depot for this operation.`
+          );
+        }
+
+        const depotInv = await tx.depotInventory.upsert({
+          where: {
+            depotId_productId: {
+              depotId: depot.id,
+              productId: item.productId,
+            },
+          },
+          update: {
+            filledCount: nextFilled,
+            emptyCount: nextEmpty,
+            damagedCount: nextDamaged,
+          },
+          create: {
+            depotId: depot.id,
+            productId: item.productId,
+            filledCount: nextFilled,
+            emptyCount: nextEmpty,
+            damagedCount: nextDamaged,
+          },
+          include: {
+            product: true,
+          },
+        });
+
+        await tx.stockTransferItem.create({
+          data: {
+            transferId: transferLog.id,
+            productId: item.productId,
+            filledQuantity: item.state === 'FILLED' ? Math.abs(item.qty) : 0,
+            emptyQuantity: item.state === 'EMPTY' ? Math.abs(item.qty) : 0,
+            damagedQuantity: item.state === 'DAMAGED' ? Math.abs(item.qty) : 0,
+          },
+        });
+
+        updatedRecords.push(depotInv);
+      }
+
+      return { transferLog, updatedRecords };
+    },
+    { timeout: 20000, maxWait: 10000 }
+    );
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('INSUFFICIENT_DEPOT_STOCK:')) {
+      return badRequestResponse(err.message.replace('INSUFFICIENT_DEPOT_STOCK:', '').trim());
+    }
+    throw err;
   }
 
   return successResponse(
     {
-      message: 'Inward inventory recorded successfully.',
-      updatedRecords,
+      message: 'Depot inventory movement recorded successfully.',
+      transfer: result.transferLog,
+      updatedRecords: result.updatedRecords,
     },
     201
   );
