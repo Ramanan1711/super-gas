@@ -35,9 +35,10 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
 
   // Profile data from database
   const [driverName, setDriverName] = useState('Suresh Babu');
-  const [partnerCode, setPartnerCode] = useState('DP-003');
+  const [partnerCode, setPartnerCode] = useState('...');
   const [hubName, setHubName] = useState('Madurai Central Hub');
-  const [assignedVan, setAssignedVan] = useState('Van 03 (TN-58-BZ-4412)');
+  const [assignedVan, setAssignedVan] = useState('Assigned Van');
+  const [vehicleReg, setVehicleReg] = useState('—');
   const [bloodGroup, setBloodGroup] = useState('O+ (Rh Pos)');
 
   // Editable contact state
@@ -50,7 +51,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
   useEffect(() => {
     async function loadDriverProfile() {
       try {
-        const res = await fetch('/api/drivers/profile?partnerCode=DP-003');
+        const res = await fetch('/api/drivers/profile');
         if (!res.ok) return;
         const result = await res.json();
         if (result.success && result.data) {
@@ -62,7 +63,8 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           if (p.bloodGroup) setBloodGroup(p.bloodGroup);
           if (p.depot?.name) setHubName(p.depot.name);
           if (p.assignedVehicle?.regNumber) {
-            setAssignedVan(`Van 03 (${p.assignedVehicle.regNumber})`);
+            setVehicleReg(p.assignedVehicle.regNumber);
+            setAssignedVan(`${p.assignedVehicle.model || 'Fleet Van'} (${p.assignedVehicle.regNumber})`);
           }
           if (p.address) {
             const parts = p.address.split(',');
@@ -87,7 +89,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
     setIsSaving(true);
     try {
       const fullAddress = `${addressLine1}, ${addressLine2}`.replace(/,\s*,/g, ',').trim();
-      const res = await fetch('/api/drivers/profile?partnerCode=DP-003', {
+      const res = await fetch('/api/drivers/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -309,7 +311,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           <div className="space-y-2 text-xs">
             <div className="flex justify-between items-center py-1 border-b border-slate-50">
               <span className="text-slate-400 font-medium">Partner ID</span>
-              <span className="font-bold text-slate-900">DP-003</span>
+              <span className="font-bold text-slate-900">{partnerCode}</span>
             </div>
 
             <div className="flex justify-between items-center py-1 border-b border-slate-50">
@@ -362,7 +364,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           <div className="bg-[#F0F3FF] rounded-xl p-3.5 space-y-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold text-slate-400 tracking-wider">FLEET UNIT</span>
-              <span className="font-black text-slate-900 text-xs">TN 58 AX 4821</span>
+              <span className="font-black text-slate-900 text-xs">{vehicleReg}</span>
             </div>
 
             <div>
@@ -471,7 +473,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-900 leading-tight">Vehicle RC Certificate</p>
-                  <p className="text-[10px] text-slate-400">TN 58 AX 4821</p>
+                  <p className="text-[10px] text-slate-400">{vehicleReg}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -678,7 +680,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
               <div>
                 <ShieldCheck className="w-12 h-12 text-emerald-600 mx-auto mb-2" />
                 <p className="text-xs font-bold text-slate-800">Verified Document Copy</p>
-                <p className="text-[11px] text-slate-400 mt-1">DP-003 Suresh Babu • Madurai Central Hub</p>
+                <p className="text-[11px] text-slate-400 mt-1">{partnerCode} {driverName} • {hubName}</p>
                 <span className="inline-block mt-3 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
                   Government Validated
                 </span>

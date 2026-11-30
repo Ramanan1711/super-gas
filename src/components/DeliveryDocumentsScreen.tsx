@@ -71,7 +71,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
   const fetchDocuments = useCallback(async () => {
     try {
-      const res = await fetch('/api/drivers/documents?partnerCode=DP-003');
+      const res = await fetch('/api/drivers/documents');
       const json = await res.json();
       if (json?.success && json?.data?.documents) {
         const docs: DriverDocument[] = json.data.documents;
@@ -95,7 +95,16 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/drivers/documents?partnerCode=DP-003')
+    fetch('/api/auth/me')
+      .then((res) => res.json())
+      .then((json) => {
+        if (!isMounted) return;
+        const reg = json?.data?.partnerProfile?.assignedVehicle?.regNumber;
+        if (reg) setVehicleReg(reg);
+      })
+      .catch(() => {});
+
+    fetch('/api/drivers/documents')
       .then((res) => res.json())
       .then((json) => {
         if (!isMounted) return;
@@ -577,7 +586,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                 </div>
                 <div>
                   <span className="bg-slate-900 text-white font-bold text-[10px] px-2 py-0.5 rounded-md inline-block mb-1">
-                    TN 58 AX 4821
+                    {vehicleReg}
                   </span>
                   <h3 className="text-xs font-bold text-slate-900 leading-tight">
                     RC - Tata Ace Gold Diesel

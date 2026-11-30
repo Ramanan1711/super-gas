@@ -130,7 +130,7 @@ export default function DeliveryScreen({
           }
         }
 
-        const invRes = await fetch('/api/inventory/vehicle?regNumber=TN%2058%20AX%204821');
+        const invRes = await fetch('/api/inventory/vehicle');
         if (invRes.ok) {
           const invData = await invRes.json();
           if (!ignore && invData.success && invData.data?.summary) {

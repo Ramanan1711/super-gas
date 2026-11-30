@@ -62,7 +62,7 @@ export default function DeliveryExpensesScreen() {
   // Fetch live expense claims from database
   const fetchClaims = async () => {
     try {
-      const res = await fetch('/api/expenses?partnerCode=DP-003');
+      const res = await fetch('/api/expenses');
       if (!res.ok) return;
       const result = await res.json();
       if (result.success && Array.isArray(result.data?.claims)) {
@@ -106,9 +106,22 @@ export default function DeliveryExpensesScreen() {
 
   useEffect(() => {
     let ignore = false;
+    async function loadMe() {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (!res.ok) return;
+        const json = await res.json();
+        const reg = json?.data?.partnerProfile?.assignedVehicle?.regNumber;
+        if (!ignore && reg) {
+          setAssignedVehicle(reg);
+        }
+      } catch {
+        // Ignore auth profile fetch errors
+      }
+    }
     async function loadClaims() {
       try {
-        const res = await fetch('/api/expenses?partnerCode=DP-003');
+        const res = await fetch('/api/expenses');
         if (!res.ok) return;
         const result = await res.json();
         if (!ignore && result.success && Array.isArray(result.data?.claims)) {
@@ -149,6 +162,7 @@ export default function DeliveryExpensesScreen() {
         console.warn('Could not load live claims, keeping initial claims:', err);
       }
     }
+    loadMe();
     loadClaims();
     return () => {
       ignore = true;
@@ -202,7 +216,6 @@ export default function DeliveryExpensesScreen() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          partnerCode: 'DP-003',
           vehicleReg: assignedVehicle,
           category: categoryEnum,
           categoryLabel: newCategory,

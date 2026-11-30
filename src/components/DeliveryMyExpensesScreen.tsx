@@ -120,15 +120,27 @@ interface DeliveryMyExpensesScreenProps {
 
 export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesScreenProps) {
   const [expenses, setExpenses] = useState<LedgerExpense[]>(mockLedgerData);
+  const [partnerCode, setPartnerCode] = useState<string>('...');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<'All' | 'This Month' | 'Last 30 Days' | 'Last 7 Days' | 'Today'>('This Month');
   const [selectedExpense, setSelectedExpense] = useState<LedgerExpense | null>(null);
 
   // Fetch live expense ledger from API
   useEffect(() => {
+    async function fetchPartner() {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (!res.ok) return;
+        const json = await res.json();
+        const code = json?.data?.partnerProfile?.partnerCode;
+        if (code) setPartnerCode(code);
+      } catch {
+        // Ignore
+      }
+    }
     async function fetchExpenses() {
       try {
-        const res = await fetch('/api/expenses?partnerCode=DP-003');
+        const res = await fetch('/api/expenses');
         if (!res.ok) return;
         const result = await res.json();
         if (result.success && Array.isArray(result.data?.claims) && result.data.claims.length > 0) {
@@ -181,6 +193,7 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
       }
     }
 
+    fetchPartner();
     fetchExpenses();
   }, []);
 
@@ -258,7 +271,7 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
               <div className="flex items-center gap-1.5 leading-tight">
                 <span className="font-bold text-sm text-slate-900">Suresh Babu</span>
                 <span className="bg-slate-200/80 text-slate-600 text-[10px] font-bold px-1.5 py-0.2 rounded">
-                  DP-003
+                  {partnerCode}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 font-medium mt-0.5">
