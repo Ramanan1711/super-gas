@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifySessionToken } from '@/lib/session';
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get('auth_token')?.value;
   const session = await verifySessionToken(token);
@@ -97,9 +97,6 @@ export async function middleware(request: NextRequest) {
 
   return NextResponse.next();
 }
-
-// Also export as proxy for future compatibility
-export { middleware as proxy };
 
 export const config = {
   matcher: [
