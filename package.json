@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --import ./src/test-loader.mjs --test 'src/**/*.test.ts'",
+    "test:e2e": "playwright test",
     "seed": "node prisma/seed.mjs",
     "postinstall": "prisma generate"
   },
@@ -31,6 +32,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",

@@ -8,23 +8,25 @@ export default function AdminAuthGuard() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
+    let ignore = false;
+    fetch('/api/auth/me')
+      .then(async (res) => {
+        if (ignore) return;
+        if (!res.ok) {
+          router.replace(`/login?callbackUrl=${encodeURIComponent(pathname || '/admin')}`);
+          return;
+        }
+        const json = await res.json().catch(() => null);
+        const role = json?.data?.user?.role;
+        if (role === 'DELIVERY_PARTNER') {
+          router.replace('/?access_denied=admin');
+        }
+      })
+      .catch(() => {});
 
-    const cookies = document.cookie.split('; ');
-    const tokenCookie = cookies.find((c) => c.startsWith('auth_token='));
-    const token = tokenCookie ? tokenCookie.split('=')[1]?.trim() : null;
-
-    const roleCookie = cookies.find((c) => c.startsWith('user_role='));
-    const role = roleCookie ? roleCookie.split('=')[1]?.trim() : null;
-
-    if (!token) {
-      router.replace(`/login?callbackUrl=${encodeURIComponent(pathname || '/admin')}`);
-      return;
-    }
-
-    if (role === 'DELIVERY_PARTNER') {
-      router.replace('/?access_denied=admin');
-    }
+    return () => {
+      ignore = true;
+    };
   }, [router, pathname]);
 
   return null;

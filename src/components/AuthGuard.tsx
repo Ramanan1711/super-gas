@@ -7,34 +7,25 @@ export default function AuthGuard() {
   const router = useRouter();
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-
-    const cookies = document.cookie.split('; ');
-    const tokenCookie = cookies.find((c) => c.startsWith('auth_token='));
-    const token = tokenCookie ? tokenCookie.split('=')[1]?.trim() : null;
-
-    const roleCookie = cookies.find((c) => c.startsWith('user_role='));
-    const role = roleCookie ? roleCookie.split('=')[1]?.trim() : null;
-
-    if (!token) {
-      router.replace('/login');
-      return;
-    }
-
-    // If an Admin somehow lands on the root '/', route them to the Admin Dashboard flow
-    if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
-      router.replace('/admin');
-      return;
-    }
-
-    // Verify session validity with backend
+    let ignore = false;
     fetch('/api/auth/me')
-      .then((res) => {
+      .then(async (res) => {
+        if (ignore) return;
         if (!res.ok) {
           router.replace('/login');
+          return;
+        }
+        const json = await res.json().catch(() => null);
+        const role = json?.data?.user?.role;
+        if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
+          router.replace('/admin');
         }
       })
       .catch(() => {});
+
+    return () => {
+      ignore = true;
+    };
   }, [router]);
 
   return null;

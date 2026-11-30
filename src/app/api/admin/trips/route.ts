@@ -104,45 +104,48 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return badRequestResponse('Invalid shiftDate provided.');
   }
 
-  const result = await prisma.$transaction(async (tx) => {
-    const partner = await tx.deliveryPartner.findUnique({
-      where: { id: body.partnerId },
-    });
-    if (!partner) {
-      throw new Error('Selected delivery partner was not found.');
+  const [partner, vehicle] = await Promise.all([
+    prisma.deliveryPartner.findUnique({ where: { id: body.partnerId } }),
+    prisma.vehicle.findUnique({ where: { id: body.vehicleId }, include: { depot: true } }),
+  ]);
+  if (!partner) {
+    return notFoundResponse('Selected delivery partner');
+  }
+  if (!vehicle) {
+    return notFoundResponse('Selected vehicle');
+  }
+
+  const productIds = Array.from(
+    new Set(body.stops.flatMap((s) => s.items.map((i) => i.productId)))
+  );
+  const products: Array<{ id: string; unitPrice: number }> = await prisma.cylinderProduct.findMany({
+    where: { id: { in: productIds } },
+  });
+  const productMap = new Map<string, { id: string; unitPrice: number }>(
+    products.map((p) => [p.id, p])
+  );
+  for (const pid of productIds) {
+    if (!productMap.has(pid)) {
+      return notFoundResponse(`Cylinder product ${pid}`);
     }
+  }
 
-    const vehicle = await tx.vehicle.findUnique({
-      where: { id: body.vehicleId },
-      include: { depot: true },
-    });
-    if (!vehicle) {
-      throw new Error('Selected vehicle was not found.');
-    }
+  const defaultDepot = body.loadStockToVehicle
+    ? vehicle.depotId
+      ? await prisma.depot.findUnique({ where: { id: vehicle.depotId } })
+      : await prisma.depot.findFirst()
+    : null;
 
-    // Load product catalog for pricing
-    const productIds = Array.from(
-      new Set(body.stops.flatMap((s) => s.items.map((i) => i.productId)))
-    );
-    const products = await tx.cylinderProduct.findMany({
-      where: { id: { in: productIds } },
-    });
-    const productMap = new Map(products.map((p) => [p.id, p]));
-
-    for (const pid of productIds) {
-      if (!productMap.has(pid)) {
-        throw new Error(`Cylinder product ${pid} was not found.`);
+  const result = await prisma.$transaction(
+    async (tx) => {
+      // Generate unique trip number: TRIP-YYYYMMDD-XX
+      const dateStr = shiftDate.toISOString().slice(0, 10).replace(/-/g, '');
+      const existingCount = await tx.deliveryTrip.count();
+      let tripNumber = `TRIP-${dateStr}-${String(existingCount + 1).padStart(2, '0')}`;
+      const existingTrip = await tx.deliveryTrip.findUnique({ where: { tripNumber } });
+      if (existingTrip) {
+        tripNumber = `TRIP-${dateStr}-${Date.now().toString().slice(-4)}`;
       }
-    }
-
-    // Generate unique trip number: TRIP-YYYYMMDD-XX
-    const dateStr = shiftDate.toISOString().slice(0, 10).replace(/-/g, '');
-    const existingCount = await tx.deliveryTrip.count();
-    let tripNumber = `TRIP-${dateStr}-${String(existingCount + 1).padStart(2, '0')}`;
-    const existingTrip = await tx.deliveryTrip.findUnique({ where: { tripNumber } });
-    if (existingTrip) {
-      tripNumber = `TRIP-${dateStr}-${Date.now().toString().slice(-4)}`;
-    }
 
     // 1. Create DeliveryTrip
     const trip = await tx.deliveryTrip.create({
@@ -192,12 +195,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
     // 3. Optionally load required filled stock from Depot -> Vehicle and record StockTransferLog
     let stockTransfer = null;
-    if (body.loadStockToVehicle && productTotals.size > 0) {
-      const depot = vehicle.depotId
-        ? await tx.depot.findUnique({ where: { id: vehicle.depotId } })
-        : await tx.depot.findFirst();
-
-      if (depot) {
+    if (body.loadStockToVehicle && productTotals.size > 0 && defaultDepot) {
+      const depot = defaultDepot;
         const transferCount = await tx.stockTransferLog.count();
         const transferCode = `TRF-${dateStr}-${String(transferCount + 1).padStart(2, '0')}-${Date.now().toString().slice(-3)}`;
 
@@ -248,7 +247,6 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           });
         }
       }
-    }
 
     // 4. Mark partner ON_DUTY and sync assignedVehicleId if unset
     await tx.deliveryPartner.update({
@@ -275,7 +273,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     });
 
     return { trip: fullTrip, stockTransfer };
-  });
+  },
+  { timeout: 20000, maxWait: 10000 }
+  );
 
   return successResponse(
     {
