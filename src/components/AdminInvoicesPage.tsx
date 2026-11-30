@@ -462,7 +462,7 @@ export default function AdminInvoicesPage({
       );
       triggerToast(`Vault cash for ${inspectedCashRecord.reconciliationId} signed off & verified!`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error verifying settlement');
+      triggerToast(err instanceof Error ? err.message : 'Error verifying settlement');
     }
   };
 
@@ -676,7 +676,7 @@ export default function AdminInvoicesPage({
       triggerToast(data.data?.message || `Invoice generated successfully!`);
       await reloadInvoicesData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error creating invoice');
+      triggerToast(err instanceof Error ? err.message : 'Error creating invoice');
     } finally {
       setIsSubmittingModal(false);
     }
@@ -688,7 +688,7 @@ export default function AdminInvoicesPage({
       setIsSubmittingModal(true);
       const cleanAmount = parseFloat(String(paymentAmount).replace(/,/g, ''));
       if (isNaN(cleanAmount) || cleanAmount <= 0) {
-        alert('Please enter a valid positive payment amount');
+        triggerToast('Please enter a valid positive payment amount');
         return;
       }
 
@@ -715,7 +715,7 @@ export default function AdminInvoicesPage({
       );
       await reloadInvoicesData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error recording payment');
+      triggerToast(err instanceof Error ? err.message : 'Error recording payment');
     } finally {
       setIsSubmittingModal(false);
     }

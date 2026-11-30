@@ -303,19 +303,19 @@ export default function AdminSettingsPage() {
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (currentUserRole !== 'SUPER_ADMIN') {
-      alert('Access Denied: Only Super Admin is authorized to create user accounts and provision credentials.');
+      triggerToast('Access Denied: Only Super Admin is authorized to create user accounts and provision credentials.');
       return;
     }
     if (!createName.trim()) {
-      alert('Please enter user full name');
+      triggerToast('Please enter user full name');
       return;
     }
     if (!createPhone.trim()) {
-      alert('Please enter valid user login phone number');
+      triggerToast('Please enter valid user login phone number');
       return;
     }
     if (!createPassword || createPassword.length < 6) {
-      alert('Password must be at least 6 characters long');
+      triggerToast('Password must be at least 6 characters long');
       return;
     }
 
@@ -358,7 +358,7 @@ export default function AdminSettingsPage() {
       setCustomPartnerCode('');
       await loadData();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error creating user');
+      triggerToast(err instanceof Error ? err.message : 'Error creating user');
     } finally {
       setIsSubmittingUser(false);
     }
@@ -369,7 +369,7 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     if (!resetTargetUser) return;
     if (!newPasswordInput || newPasswordInput.length < 6) {
-      alert('New password must be at least 6 characters');
+      triggerToast('New password must be at least 6 characters');
       return;
     }
 
@@ -390,7 +390,7 @@ export default function AdminSettingsPage() {
       setResetTargetUser(null);
       setNewPasswordInput('');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error updating password');
+      triggerToast(err instanceof Error ? err.message : 'Error updating password');
     } finally {
       setIsResettingPassword(false);
     }
@@ -431,10 +431,10 @@ export default function AdminSettingsPage() {
         triggerToast(`User account ${user.name} removed successfully`);
       } else {
         const json = await res.json().catch(() => null);
-        alert(json?.error?.message || 'Failed to remove user account');
+        triggerToast(json?.error?.message || 'Failed to remove user account');
       }
     } catch {
-      alert('Error deleting user account');
+      triggerToast('Error deleting user account');
     }
   };
 
@@ -454,10 +454,10 @@ export default function AdminSettingsPage() {
       if (res.ok) {
         triggerToast('System settings saved & updated across all terminals!');
       } else {
-        alert('Failed saving settings');
+        triggerToast('Failed saving settings');
       }
     } catch {
-      alert('Network error saving settings');
+      triggerToast('Network error saving settings');
     } finally {
       setIsSavingSettings(false);
     }
@@ -483,7 +483,7 @@ export default function AdminSettingsPage() {
       URL.revokeObjectURL(url);
       triggerToast('System database backup downloaded successfully!');
     } catch {
-      alert('Error exporting system backup');
+      triggerToast('Error exporting system backup');
     }
   };
 

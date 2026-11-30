@@ -354,7 +354,7 @@ export default function AdminExpensesPage() {
         if (next) setSelectedClaimId(next.id);
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error approving expense');
+      triggerToast(err instanceof Error ? err.message : 'Error approving expense');
     }
   };
 
@@ -399,7 +399,7 @@ export default function AdminExpensesPage() {
         if (next) setSelectedClaimId(next.id);
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error rejecting expense');
+      triggerToast(err instanceof Error ? err.message : 'Error rejecting expense');
     }
   };
 

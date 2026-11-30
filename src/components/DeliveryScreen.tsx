@@ -107,6 +107,11 @@ export default function DeliveryScreen({
   const [outstandingBalance, setOutstandingBalance] = useState<number>(0);
   const [gstRequired, setGstRequired] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
   const [activeBottomNav, setActiveBottomNav] = useState<'HOME' | 'CUSTOMERS' | 'STOCKS' | 'EXPENSES' | 'MORE'>(initialBottomNav);
 
   // Cylinder custody stock on van (matching live DB)
@@ -344,11 +349,11 @@ export default function DeliveryScreen({
         setStep('COMPLETED');
       } else {
         const errorData = await res.json().catch(() => null);
-        alert(errorData?.error?.message || 'Failed to complete delivery. Please try again.');
+        showToast(errorData?.error?.message || 'Failed to complete delivery. Please try again.');
       }
     } catch (err) {
       console.error(err);
-      alert('Error connecting to server.');
+      showToast('Error connecting to server.');
     } finally {
       setIsSubmitting(false);
     }
@@ -358,6 +363,11 @@ export default function DeliveryScreen({
     <div className="h-screen max-h-screen bg-slate-100 flex justify-center items-center py-0 sm:py-4 text-slate-900 font-sans overflow-hidden">
       {/* Mobile Frame Container */}
       <div className="w-full sm:max-w-[430px] bg-slate-50 h-[100dvh] sm:h-[880px] sm:max-h-[94vh] sm:rounded-[36px] sm:shadow-2xl flex flex-col relative overflow-hidden border border-slate-200/80">
+        {toastMessage && (
+          <div className="absolute top-3 left-4 right-4 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg text-center">
+            {toastMessage}
+          </div>
+        )}
         
         {/* Mobile Device Status Bar */}
         <div className="shrink-0 px-6 pt-3 pb-2 flex justify-between items-center text-xs font-semibold text-slate-800 bg-white z-10">

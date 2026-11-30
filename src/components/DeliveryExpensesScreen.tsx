@@ -242,7 +242,8 @@ export default function DeliveryExpensesScreen() {
       setToastMessage(`Expense claim ${result.data?.claim?.claimNumber || ''} submitted successfully for admin review!`);
       setTimeout(() => setToastMessage(null), 4000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error submitting expense');
+      setToastMessage(err instanceof Error ? err.message : 'Error submitting expense');
+      setTimeout(() => setToastMessage(null), 3500);
     } finally {
       setIsSubmittingClaim(false);
     }

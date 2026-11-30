@@ -434,7 +434,7 @@ export default function AdminSettlementsPage() {
       setReviewModalRecord(null);
       triggerToast(`Verified record ${target?.recordId || id} successfully`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error verifying record');
+      triggerToast(err instanceof Error ? err.message : 'Error verifying record');
     }
   };
 

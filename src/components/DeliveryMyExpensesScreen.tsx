@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { printVoucherHtml } from '@/lib/export-utils';
 import {
   ArrowLeft,
   Search,
@@ -578,7 +579,23 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
               <button
                 type="button"
                 onClick={() => {
-                  alert(`Downloading Expense Receipt for ${selectedExpense.code} (PDF)...`);
+                  printVoucherHtml({
+                    title: `Expense Receipt · ${selectedExpense.code}`,
+                    subtitle: `${selectedExpense.category} • ${selectedExpense.dateStr}`,
+                    badge: selectedExpense.approvalStatus,
+                    rows: [
+                      { label: 'Claim Code', value: selectedExpense.code },
+                      { label: 'Partner ID', value: partnerCode },
+                      { label: 'Category', value: selectedExpense.category },
+                      { label: 'Amount', value: `₹${selectedExpense.amount.toLocaleString('en-IN')}` },
+                      { label: 'Approval Status', value: selectedExpense.approvalStatus },
+                      { label: 'Payment Status', value: selectedExpense.paymentStatus },
+                      { label: 'Description', value: selectedExpense.description },
+                      ...(selectedExpense.referenceNumber
+                        ? [{ label: 'Reference', value: selectedExpense.referenceNumber }]
+                        : []),
+                    ],
+                  });
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs transition shadow-xs flex items-center justify-center gap-1 cursor-pointer"
               >

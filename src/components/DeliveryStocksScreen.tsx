@@ -191,7 +191,8 @@ export default function DeliveryStocksScreen() {
       );
       setTimeout(() => setToastMsg(null), 3500);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error syncing stock handover');
+      setToastMsg(err instanceof Error ? err.message : 'Error syncing stock handover');
+      setTimeout(() => setToastMsg(null), 3500);
     } finally {
       setIsSubmitting(false);
     }

@@ -54,8 +54,13 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
   const [isSavingPuc, setIsSavingPuc] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
-  // Hazardous renewal state
+  // Hazardous renewal & toast state
   const [hazRenewed, setHazRenewed] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
 
   // Document preview modal state
   const [selectedDocPreview, setSelectedDocPreview] = useState<{
@@ -239,11 +244,11 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
         setPucFile(null);
         await fetchDocuments();
       } else {
-        alert(json.error || 'Failed to update PUC certificate.');
+        showToast(json.error?.message || json.error || 'Failed to update PUC certificate.');
       }
     } catch (err) {
       console.error('Failed to sync PUC update:', err);
-      alert('Error updating PUC certificate.');
+      showToast('Error updating PUC certificate.');
     } finally {
       setIsSavingPuc(false);
       setUploadStatus(null);
@@ -252,6 +257,11 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-[#F8FAFC] overflow-hidden">
+      {toastMsg && (
+        <div className="bg-slate-900 text-white text-xs font-bold px-4 py-2.5 text-center shadow-md">
+          {toastMsg}
+        </div>
+      )}
       {/* Top Header */}
       <div className="shrink-0 px-4 pt-3 pb-3 bg-white border-b border-slate-100 flex items-center gap-3">
         <button
@@ -553,9 +563,23 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
               <button
                 type="button"
-                onClick={() => {
-                  setHazRenewed(true);
-                  alert('Refresher registration requested with Depot Admin.');
+                onClick={async () => {
+                  try {
+                    const res = await fetch('/api/drivers/requests', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ type: 'REFRESHER_TRAINING' }),
+                    });
+                    const json = await res.json();
+                    if (res.ok && json.success) {
+                      setHazRenewed(true);
+                      showToast(json.data?.message || 'Refresher registration requested with Depot Admin.');
+                    } else {
+                      showToast(json.error?.message || 'Failed to request refresher training.');
+                    }
+                  } catch {
+                    showToast('Could not submit refresher training request.');
+                  }
                 }}
                 className="flex-1 bg-[#BC0118] hover:bg-red-800 text-white text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
               >

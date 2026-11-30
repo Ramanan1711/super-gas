@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { printVoucherHtml } from '@/lib/export-utils';
 import {
   ArrowLeft,
   Wrench,
@@ -415,7 +416,23 @@ export default function ExpenseDetailsScreen({
         <div className="pt-2">
           <button
             type="button"
-            onClick={() => alert(`Downloading Expense Voucher for ${expense.code}`)}
+            onClick={() => {
+              printVoucherHtml({
+                title: `Expense Voucher · ${expense.code}`,
+                subtitle: `${expense.category} • ${expense.dateStr}`,
+                badge: expense.status,
+                rows: [
+                  { label: 'Claim Code', value: expense.code },
+                  { label: 'Category', value: expense.category },
+                  { label: 'Amount', value: `₹${expense.amount.toLocaleString('en-IN')}` },
+                  { label: 'Vehicle', value: expense.vehicle || 'Assigned Vehicle' },
+                  { label: 'Route', value: expense.route || '—' },
+                  { label: 'Settlement Status', value: expense.settlementStatus || '—' },
+                  { label: 'Description', value: expense.description || '—' },
+                  ...(expense.reviewedBy ? [{ label: 'Reviewed By', value: expense.reviewedBy }] : []),
+                ],
+              });
+            }}
             className="w-full bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
           >
             <Download className="w-4 h-4 stroke-[2.2]" />

@@ -55,6 +55,11 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
     status: 'ACTIVE',
   });
   const [isSubmittingHandover, setIsSubmittingHandover] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
+  };
 
   const handleLogout = async () => {
     try {
@@ -88,11 +93,11 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
       const handoverCode = json.data?.handoverEvent?.handoverCode || 'HND-RECORDED';
       setDriverProfile((prev) => ({ ...prev, status: 'OFF_DUTY' }));
       setActiveModal(null);
-      alert(
-        `Shift ended successfully! Depot custody receipt ${handoverCode} recorded for ${driverProfile.partnerCode}. Duty status set to OFF_DUTY.`
+      showToast(
+        `Shift ended! Custody receipt ${handoverCode} recorded for ${driverProfile.partnerCode}.`
       );
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error submitting shift handover');
+      showToast(err instanceof Error ? err.message : 'Error submitting shift handover');
     } finally {
       setIsSubmittingHandover(false);
     }
@@ -155,6 +160,11 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-[#F8FAFC] overflow-hidden">
+      {toastMessage && (
+        <div className="bg-slate-900 text-white text-xs font-bold px-4 py-2.5 text-center shadow-md">
+          {toastMessage}
+        </div>
+      )}
       {/* Screen Header */}
       <div className="shrink-0 px-5 pt-3 pb-3 bg-white border-b border-slate-100">
         <h1 className="text-2xl font-black text-slate-900 tracking-tight">

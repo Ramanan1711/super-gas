@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { downloadCsv, printVoucherHtml } from '@/lib/export-utils';
 import {
   ArrowLeft,
   Truck,
@@ -214,10 +215,27 @@ export default function DeliveryHistoryScreen({ onBack }: DeliveryHistoryScreenP
 
           <button
             type="button"
-            onClick={() => alert('Exporting Delivery History (PDF)...')}
+            onClick={() => {
+              downloadCsv(
+                `super-gas-deliveries-${activeFilter.toLowerCase().replace(/\s+/g, '-')}.csv`,
+                ['Invoice', 'Customer', 'Code', 'Phone', 'Filled', 'Empty Status', 'Amount', 'Payment Status', 'Method', 'Time'],
+                filteredRecords.map((r) => [
+                  r.invoiceNumber,
+                  r.customerName,
+                  r.customerCode,
+                  r.customerPhone,
+                  r.filledDeliveredCount,
+                  r.emptyCollectedText,
+                  r.amount,
+                  r.paymentStatus,
+                  r.settlementMethod,
+                  r.timestamp,
+                ])
+              );
+            }}
             className="text-xs font-bold text-[#BC0118] hover:text-red-800 flex items-center gap-1 cursor-pointer transition"
           >
-            <span>Export PDF</span>
+            <span>Export CSV</span>
             <Download className="w-3.5 h-3.5 stroke-[2.5]" />
           </button>
         </div>
@@ -429,9 +447,24 @@ export default function DeliveryHistoryScreen({ onBack }: DeliveryHistoryScreenP
               <button
                 type="button"
                 onClick={() => {
-                  alert(`Downloading Invoice ${selectedInvoice.invoiceNumber} (PDF)...`);
+                  printVoucherHtml({
+                    title: `Delivery Invoice · ${selectedInvoice.invoiceNumber}`,
+                    subtitle: `${selectedInvoice.customerName} (${selectedInvoice.customerCode})`,
+                    badge: selectedInvoice.paymentStatus,
+                    rows: [
+                      { label: 'Invoice Number', value: selectedInvoice.invoiceNumber },
+                      { label: 'Customer', value: `${selectedInvoice.customerName} (${selectedInvoice.customerCode})` },
+                      { label: 'Phone', value: selectedInvoice.customerPhone },
+                      { label: 'Cylinders Delivered', value: `${selectedInvoice.filledDeliveredCount} (${selectedInvoice.filledBreakdown})` },
+                      { label: 'Empties Collected', value: selectedInvoice.emptyCollectedText },
+                      { label: 'Total Amount', value: `₹${selectedInvoice.amount.toLocaleString('en-IN')}` },
+                      { label: 'Payment Status', value: selectedInvoice.paymentStatus },
+                      { label: 'Settlement Method', value: selectedInvoice.settlementMethod },
+                      { label: 'Timestamp', value: selectedInvoice.timestamp },
+                    ],
+                  });
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs transition shadow-xs"
+                className="flex-1 py-2.5 rounded-xl bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs transition shadow-xs cursor-pointer"
               >
                 Download PDF
               </button>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   Camera,
@@ -28,10 +28,25 @@ interface DeliveryProfileScreenProps {
 
 export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenProps) {
   const [showEditContactModal, setShowEditContactModal] = useState(false);
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [showDocPreviewModal, setShowDocPreviewModal] = useState<string | null>(null);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('Profile information updated successfully');
   const [isSaving, setIsSaving] = useState(false);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  const triggerToast = (msg: string) => {
+    setToastMessage(msg);
+    setShowSuccessToast(true);
+    setTimeout(() => setShowSuccessToast(false), 3200);
+  };
 
   // Profile data from database
   const [driverName, setDriverName] = useState('Suresh Babu');
@@ -105,14 +120,85 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
         throw new Error(result.error?.message || 'Failed to update profile');
       }
 
-      setToastMessage('Profile and emergency contact updated successfully in database');
       setShowEditContactModal(false);
-      setShowSuccessToast(true);
-      setTimeout(() => setShowSuccessToast(false), 3000);
+      triggerToast('Profile and emergency contact updated successfully in database');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error updating profile');
+      triggerToast(err instanceof Error ? err.message : 'Error updating profile');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', 'general');
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Failed to upload profile photo');
+      }
+      setPhotoUrl(json.data.signedUrl || json.data.fileUrl);
+      triggerToast('Profile photo uploaded successfully');
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : 'Could not upload photo');
+    }
+  };
+
+  const handleRequestVehicleSwap = async () => {
+    try {
+      const res = await fetch('/api/drivers/requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'VEHICLE_SWAP',
+          notes: `Current vehicle ${vehicleReg}`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Failed to submit swap request');
+      }
+      triggerToast(json.data?.message || 'Vehicle swap request sent to Depot Yard Admin');
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : 'Could not submit swap request');
+    }
+  };
+
+  const handleChangePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError(null);
+    if (newPassword.length < 6) {
+      setPasswordError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+    setIsChangingPassword(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Failed to update password');
+      }
+      setShowChangePasswordModal(false);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      triggerToast('Password updated successfully');
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'Error updating password');
+    } finally {
+      setIsChangingPassword(false);
     }
   };
 
@@ -157,13 +243,26 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
 
           {/* Avatar with Camera Icon */}
           <div className="relative inline-block mt-2">
-            <div className="w-20 h-20 rounded-full bg-[#B30014] text-white font-black text-2xl flex items-center justify-center shadow-sm tracking-wide mx-auto">
-              {driverName.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+            <div className="w-20 h-20 rounded-full bg-[#B30014] text-white font-black text-2xl flex items-center justify-center shadow-sm tracking-wide mx-auto overflow-hidden">
+              {photoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={photoUrl} alt={driverName} className="w-full h-full object-cover" />
+              ) : (
+                driverName.split(' ').map((n) => n[0]).join('').slice(0, 2)
+              )}
             </div>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handlePhotoUpload}
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={() => alert('Change profile photo')}
+              onClick={() => photoInputRef.current?.click()}
               className="w-6 h-6 rounded-full bg-white text-slate-700 border border-slate-200 shadow-xs absolute bottom-0 right-0 flex items-center justify-center hover:bg-slate-50 cursor-pointer"
+              aria-label="Upload profile photo"
             >
               <Camera className="w-3.5 h-3.5 stroke-[2]" />
             </button>
@@ -352,7 +451,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             </div>
             <button
               type="button"
-              onClick={() => alert('Request Vehicle Swap with Depot Yard')}
+              onClick={handleRequestVehicleSwap}
               className="text-[#BC0118] text-xs font-bold hover:underline flex items-center gap-0.5 cursor-pointer"
             >
               <span>Request Swap</span>
@@ -545,7 +644,10 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             </div>
             <button
               type="button"
-              onClick={() => alert('Password reset link sent to registered email.')}
+              onClick={() => {
+                setPasswordError(null);
+                setShowChangePasswordModal(true);
+              }}
               className="text-[#BC0118] text-xs font-bold hover:underline cursor-pointer"
             >
               Change
@@ -695,6 +797,71 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
               Close
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePasswordModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handleChangePasswordSubmit}
+            className="w-full max-w-[360px] bg-white rounded-2xl p-5 shadow-2xl border border-slate-100 space-y-3.5"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-sm font-black text-slate-900">Change Portal Password</h3>
+              <button
+                type="button"
+                onClick={() => setShowChangePasswordModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {passwordError && (
+              <div className="bg-rose-50 border border-rose-200 rounded-xl p-2.5 text-xs font-semibold text-rose-700">
+                {passwordError}
+              </div>
+            )}
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-500 uppercase">Current Password</label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-red-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-500 uppercase">New Password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-red-500"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-500 uppercase">Confirm New Password</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900 outline-none focus:border-red-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isChangingPassword}
+              className="w-full py-2.5 rounded-xl bg-[#BC0118] hover:bg-red-800 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              {isChangingPassword ? 'Updating...' : 'Update Password'}
+            </button>
+          </form>
         </div>
       )}
     </div>

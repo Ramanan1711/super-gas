@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { printVoucherHtml } from '@/lib/export-utils';
 import {
   ArrowLeft,
   Banknote,
@@ -262,7 +263,8 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
       setToastMessage(`Cash drop ${result.data?.handoverEvent?.handoverCode || ''} submitted successfully!`);
       setTimeout(() => setToastMessage(null), 4000);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error submitting cash drop');
+      setToastMessage(err instanceof Error ? err.message : 'Error submitting cash drop');
+      setTimeout(() => setToastMessage(null), 3500);
     } finally {
       setIsSubmittingDrop(false);
     }
@@ -695,7 +697,20 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
               <button
                 type="button"
                 onClick={() => {
-                  alert(`Downloading Settlement Voucher for ${selectedSettlement.date} (PDF)...`);
+                  printVoucherHtml({
+                    title: `Cash Settlement Voucher`,
+                    subtitle: selectedSettlement.date,
+                    badge: selectedSettlement.status,
+                    rows: [
+                      { label: 'Business Date', value: selectedSettlement.date },
+                      { label: 'Partner ID', value: currentPartnerCode || '—' },
+                      { label: 'Expected Cash', value: `₹${selectedSettlement.expectedAmount.toLocaleString('en-IN')}` },
+                      { label: 'Handed Over', value: `₹${selectedSettlement.handedOverAmount.toLocaleString('en-IN')}` },
+                      { label: 'Remaining Balance', value: `₹${selectedSettlement.remainingAmount.toLocaleString('en-IN')}` },
+                      { label: 'Status', value: selectedSettlement.status },
+                      { label: 'Notes', value: selectedSettlement.footerStatusText },
+                    ],
+                  });
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs transition shadow-xs flex items-center justify-center gap-1 cursor-pointer"
               >
