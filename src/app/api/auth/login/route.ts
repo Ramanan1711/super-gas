@@ -1,10 +1,10 @@
 import { NextRequest } from 'next/server';
-import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody } from '@/lib/api-middleware';
 import { successResponse, unauthorizedResponse } from '@/lib/api-response';
 import { loginSchema } from '@/lib/validations/auth.schema';
 import { createSignedSessionToken } from '@/lib/session';
+import { hashPassword, verifyPassword } from '@/lib/password';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
   const body = await validateBody(req, loginSchema);
@@ -46,17 +46,20 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return unauthorizedResponse('Invalid credentials or account is inactive.');
   }
 
-  // Password verification: matches plain text, direct passwordHash, demo, or sha256 hash
-  const shaHash = crypto.createHash('sha256').update(body.password).digest('hex');
-  const isValidPassword =
-    body.password === 'supergas123' ||
-    user.passwordHash.includes('supergas') ||
-    user.passwordHash === body.password ||
-    user.passwordHash === shaHash ||
-    user.passwordHash === `sha256$${shaHash}`;
+  // Verify password against stored scrypt hash (or legacy sha256 hash)
+  const isValidPassword = await verifyPassword(body.password, user.passwordHash);
 
   if (!isValidPassword) {
     return unauthorizedResponse('Invalid credentials.');
+  }
+
+  // Upgrade legacy sha256$ hashes to scrypt$ on successful login
+  if (!user.passwordHash.startsWith('scrypt$')) {
+    const upgradedHash = await hashPassword(body.password);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: upgradedHash },
+    });
   }
 
   // Create cryptographically signed user session token
@@ -85,14 +88,19 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const res = successResponse(sessionData, 200);
 
   // Set session cookies (valid for 7 days)
+  const isProd = process.env.NODE_ENV === 'production';
   const cookieOptions = {
     path: '/',
     httpOnly: false,
     sameSite: 'lax' as const,
+    secure: isProd,
     maxAge: 60 * 60 * 24 * 7,
   };
 
-  res.cookies.set('auth_token', sessionToken, cookieOptions);
+  res.cookies.set('auth_token', sessionToken, {
+    ...cookieOptions,
+    httpOnly: true,
+  });
   res.cookies.set('user_role', user.role, cookieOptions);
   res.cookies.set('user_id', user.id, cookieOptions);
   res.cookies.set('user_name', user.name, cookieOptions);

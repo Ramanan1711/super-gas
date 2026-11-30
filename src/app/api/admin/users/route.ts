@@ -1,5 +1,4 @@
 import { NextRequest } from 'next/server';
-import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin, requireSuperAdmin } from '@/lib/api-middleware';
 import {
@@ -8,6 +7,7 @@ import {
   conflictResponse,
 } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
+import { hashPassword } from '@/lib/password';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
@@ -168,9 +168,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     }
   }
 
-  // Hash password
-  const shaHash = crypto.createHash('sha256').update(password).digest('hex');
-  const passwordHash = `sha256$${shaHash}`;
+  // Hash password with scrypt
+  const passwordHash = await hashPassword(password);
 
   // 1. Create User
   const newUser = await prisma.user.create({

@@ -1,6 +1,13 @@
 import "dotenv/config";
+import crypto from "crypto";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
+
+function hashSeedPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derivedKey = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derivedKey}`;
+}
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL,
@@ -65,41 +72,43 @@ async function main() {
 
   // 3. USERS & ROLES
   console.log("Seeding Users...");
+  const defaultSeedPasswordHash = hashSeedPassword("supergas123");
+
   await prisma.user.upsert({
     where: { phone: "+919800000001" },
-    update: {},
+    update: { passwordHash: defaultSeedPasswordHash },
     create: {
       phone: "+919800000001",
       email: "superadmin@supergas.in",
       name: "Executive Management",
       role: "SUPER_ADMIN",
-      passwordHash: "pbkdf2_sha256$260000$supergas$hashedpassword",
+      passwordHash: defaultSeedPasswordHash,
       isActive: true,
     },
   });
 
   const depotAdmin = await prisma.user.upsert({
     where: { phone: "+919800000002" },
-    update: {},
+    update: { passwordHash: defaultSeedPasswordHash },
     create: {
       phone: "+919800000002",
       email: "admin.raman@supergas.in",
       name: "S. Raman (Admin)",
       role: "ADMIN",
-      passwordHash: "pbkdf2_sha256$260000$supergas$hashedpassword",
+      passwordHash: defaultSeedPasswordHash,
       isActive: true,
     },
   });
 
   const driverUser = await prisma.user.upsert({
     where: { phone: "+919787654321" },
-    update: {},
+    update: { passwordHash: defaultSeedPasswordHash },
     create: {
       phone: "+919787654321",
       email: "sureshbabu@gmail.com",
       name: "Suresh Babu",
       role: "DELIVERY_PARTNER",
-      passwordHash: "pbkdf2_sha256$260000$supergas$hashedpassword",
+      passwordHash: defaultSeedPasswordHash,
       isActive: true,
     },
   });

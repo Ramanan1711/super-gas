@@ -1,5 +1,4 @@
 import { NextRequest } from 'next/server';
-import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin, requireSuperAdmin } from '@/lib/api-middleware';
 import {
@@ -9,6 +8,7 @@ import {
   forbiddenResponse,
 } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
+import { hashPassword } from '@/lib/password';
 
 export const PATCH = withApiHandler(
   async (
@@ -77,8 +77,7 @@ export const PATCH = withApiHandler(
     }
 
     if (password && typeof password === 'string' && password.length >= 6) {
-      const shaHash = crypto.createHash('sha256').update(password).digest('hex');
-      dataToUpdate.passwordHash = `sha256$${shaHash}`;
+      dataToUpdate.passwordHash = await hashPassword(password);
     }
 
     const updatedUser = await prisma.user.update({

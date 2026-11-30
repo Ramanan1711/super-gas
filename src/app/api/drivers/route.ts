@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server';
-import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
+import { hashPassword } from '@/lib/password';
 
 export const GET = withApiHandler(async () => {
   const partners = await prisma.deliveryPartner.findMany({
@@ -167,8 +167,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     body.password && typeof body.password === 'string' && body.password.length >= 6
       ? body.password
       : 'supergas123';
-  const shaHash = crypto.createHash('sha256').update(rawPassword).digest('hex');
-  const passwordHash = `sha256$${shaHash}`;
+  const passwordHash = await hashPassword(rawPassword);
 
   // Execute in transaction: find or create User, then create DeliveryPartner linked to User
   const result = await prisma.$transaction(async (tx) => {
