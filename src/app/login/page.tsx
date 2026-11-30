@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
-  Flame,
   Lock,
   User,
   Eye,
@@ -100,8 +100,15 @@ export default function LoginPage() {
       <div className="w-full max-w-[440px] z-10 flex flex-col space-y-6">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#BC0118] to-red-500 text-white shadow-xl shadow-red-900/30 border border-red-400/20 mb-1">
-            <Flame className="w-8 h-8 fill-white/20 stroke-white stroke-[2.2]" />
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white p-2.5 shadow-xl shadow-red-900/30 border border-white/20 mb-1">
+            <Image
+              src="/images/login-logo.png"
+              alt="Super Gas Logo"
+              width={40}
+              height={40}
+              className="w-9 h-9 object-contain"
+              priority
+            />
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
             Super Gas <span className="text-[#BC0118]">Portal</span>
