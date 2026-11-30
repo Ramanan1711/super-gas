@@ -56,7 +56,7 @@ const defaultApprovedExpense: ExpenseDetailsData = {
   route: 'Madurai North',
   status: 'APPROVED',
   settlementStatus: 'Paid Full',
-  vehicle: 'Van 03 (TN 58 AX 4821)',
+  vehicle: 'Assigned Vehicle',
   submissionTime: '20 Oct 2026, 04:15 PM',
   description: 'Brake pad replacement & emergency tyre puncture repair during Madurai North commercial delivery run.',
   reviewedBy: 'S. Raman (Depot Logistics Admin)',
@@ -215,7 +215,7 @@ export default function ExpenseDetailsScreen({
               <span className="text-slate-400 font-medium">Assigned Vehicle</span>
               <div className="flex items-center gap-1 font-semibold text-slate-900">
                 <Truck className="w-3.5 h-3.5 text-slate-500" />
-                <span>{expense.vehicle || 'Van 03 (TN 58 AX 4821)'}</span>
+                <span>{expense.vehicle || 'Assigned Vehicle'}</span>
               </div>
             </div>
 

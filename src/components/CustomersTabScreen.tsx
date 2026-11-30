@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Search, Phone, MapPin, ChevronRight, X, Package } from 'lucide-react';
 import CustomerDetailScreen from './CustomerDetailScreen';
 import type { Delivery, DeliveryStats } from './DeliveryScreen';
@@ -33,103 +33,85 @@ export default function CustomersTabScreen({
 }: CustomersTabScreenProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomerForDetail, setSelectedCustomerForDetail] = useState<CustomerItem | null>(null);
+  const [apiCustomers, setApiCustomers] = useState<CustomerItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Default mock customers matching Figma design
-  const defaultCustomers: CustomerItem[] = useMemo(() => [
-    {
-      id: 'cus-default-1',
-      code: 'CUS-00124',
-      name: 'Rajesh Kumar',
-      phone: '+91 98765 43210',
-      address: '12, Anna Nagar, Madurai, Tamil Nadu',
-      type: 'Commercial',
-      cylinderType: '19kg Commercial',
-      quantity: 2,
-      amount: 3600,
-    },
-    {
-      id: 'cus-default-2',
-      code: 'CUS-00125',
-      name: 'Mohamed Irfan',
-      phone: '+91 98765 43211',
-      address: '24, South Gate, Madurai, Tamil Nadu',
-      type: 'Commercial',
-      cylinderType: '19kg Commercial',
-      quantity: 3,
-      amount: 5400,
-    },
-    {
-      id: 'cus-default-3',
-      code: 'CUS-00126',
-      name: 'Priya Enterprises',
-      phone: '+91 98945 12345',
-      address: '45, Bypass Road, Madurai, Tamil Nadu',
-      type: 'Commercial',
-      cylinderType: '19kg Commercial',
-      quantity: 1,
-      amount: 2000,
-    },
-    {
-      id: 'cus-default-4',
-      code: 'CUS-00127',
-      name: 'Suresh Babu',
-      phone: '+91 97876 54321',
-      address: '8, Tallakulam, Madurai, Tamil Nadu',
-      type: 'Commercial',
-      cylinderType: '19kg Commercial',
-      quantity: 2,
-      amount: 4000,
-    },
-    {
-      id: 'cus-default-5',
-      code: 'CUS-00042',
-      name: 'Hotel Annapoorna',
-      phone: '+91 99432 11223',
-      address: '14/2 Bypass Road, Near Mattuthavani Junction, Madurai - 625007',
-      type: 'Commercial',
-      cylinderType: '19.5kg Commercial',
-      quantity: 6,
-      amount: 5550,
-    },
-  ], []);
-
-  // Merge default list with any extra customers from actual deliveries
-  const allCustomers: CustomerItem[] = useMemo(() => {
-    const list: CustomerItem[] = [...defaultCustomers];
-
-    // Connect matching deliveries to default customers
-    list.forEach((cust) => {
-      const match = deliveries.find(
-        (d) => d.customer.name.toLowerCase() === cust.name.toLowerCase()
-      );
-      if (match) {
-        cust.matchedDelivery = match;
+  useEffect(() => {
+    let ignore = false;
+    async function loadCustomers() {
+      try {
+        const res = await fetch('/api/customers?limit=100');
+        if (!res.ok) return;
+        const json = await res.json();
+        const rows = Array.isArray(json?.data) ? json.data : [];
+        if (!ignore) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          setApiCustomers(rows.map((c: any) => ({
+            id: c.id,
+            code: c.customerCode || `CUS-${String(c.id).slice(-5).toUpperCase()}`,
+            name: c.name,
+            phone: c.phone,
+            address: c.address || 'Madurai, Tamil Nadu',
+            type: c.type || c.customerType || 'Commercial',
+            cylinderType: '19kg Commercial',
+            quantity: 1,
+            amount: 0,
+          })));
+        }
+      } catch {
+        // ignore fetch error
+      } finally {
+        if (!ignore) setIsLoading(false);
       }
+    }
+    loadCustomers();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  // Merge live API customers with any active deliveries
+  const allCustomers: CustomerItem[] = useMemo(() => {
+    const list: CustomerItem[] = apiCustomers.map((cust) => {
+      const match = deliveries.find(
+        (d) =>
+          d.customerId === cust.id ||
+          d.customer.name.toLowerCase() === cust.name.toLowerCase()
+      );
+      return match
+        ? {
+            ...cust,
+            cylinderType: match.cylinderType || cust.cylinderType,
+            quantity: match.quantity || cust.quantity,
+            amount: match.amount || cust.amount,
+            matchedDelivery: match,
+          }
+        : cust;
     });
 
-    // Add any deliveries whose customer is not in default list
+    // Include any delivery customers not yet in apiCustomers
     deliveries.forEach((d, idx) => {
       const alreadyInList = list.some(
-        (c) => c.name.toLowerCase() === d.customer.name.toLowerCase()
+        (c) => c.id === d.customerId || c.name.toLowerCase() === d.customer.name.toLowerCase()
       );
       if (!alreadyInList) {
         list.push({
-          id: d.id,
-          code: `CUS-${String(idx + 128).padStart(5, '0')}`,
+          id: d.customerId || d.id,
+          code: d.customer.customerCode || `CUS-${String(idx + 1).padStart(5, '0')}`,
           name: d.customer.name,
           phone: d.customer.phone,
           address: d.customer.address || 'Madurai, Tamil Nadu',
           type: d.customer.type || 'Commercial',
           cylinderType: d.cylinderType || '19kg Commercial',
           quantity: d.quantity || 1,
-          amount: d.amount || 2000,
+          amount: d.amount || 0,
           matchedDelivery: d,
         });
       }
     });
 
     return list;
-  }, [defaultCustomers, deliveries]);
+  }, [apiCustomers, deliveries]);
 
   // Filter based on search query
   const filteredCustomers = useMemo(() => {
@@ -280,7 +262,7 @@ export default function CustomersTabScreen({
               DELIVERED TODAY
             </span>
             <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight">
-              {stats.completedDeliveries > 0 ? stats.completedDeliveries : 15}
+              {stats.completedDeliveries}
             </p>
             <p className="text-xs text-[#16A34A] font-semibold mt-0.5">
               Completed deliveries
@@ -295,7 +277,11 @@ export default function CustomersTabScreen({
           CUSTOMERS
         </h3>
 
-        {filteredCustomers.length === 0 ? (
+        {isLoading ? (
+          <div className="text-center py-10 bg-white rounded-2xl border border-slate-200/80 p-6 text-xs font-semibold text-slate-400">
+            Loading customers...
+          </div>
+        ) : filteredCustomers.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-2xl border border-dashed border-slate-200 p-6">
             <Package className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-sm font-bold text-slate-700">No customers found</p>

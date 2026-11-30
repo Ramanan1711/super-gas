@@ -1037,21 +1037,11 @@ export default function AdminInventoryPage() {
                         onChange={(e) => setIssuePartner(e.target.value)}
                         className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                       >
-                        <option value="Rajesh Kumar (DP-001) · Anna Nagar Route">
-                          Rajesh Kumar (DP-001) · Anna Nagar Route
-                        </option>
-                        <option value="Mohamed Irfan (DP-002) · KK Nagar Route">
-                          Mohamed Irfan (DP-002) · KK Nagar Route
-                        </option>
-                        <option value="Suresh Babu (DP-003) · Tallakulam Route">
-                          Suresh Babu (DP-003) · Tallakulam Route
-                        </option>
-                        <option value="Karthik Raja (DP-004) · Bypass Road Route">
-                          Karthik Raja (DP-004) · Bypass Road Route
-                        </option>
-                        <option value="Vignesh V (DP-005) · Mattuthavani Route">
-                          Vignesh V (DP-005) · Mattuthavani Route
-                        </option>
+                        {movements.map((m) => (
+                          <option key={m.id} value={`${m.name} (${m.code}) · ${m.route}`}>
+                            {m.name} ({m.code}) · {m.route}
+                          </option>
+                        ))}
                       </select>
                       <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
                     </div>

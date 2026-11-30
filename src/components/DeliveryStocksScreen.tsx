@@ -34,6 +34,9 @@ export default function DeliveryStocksScreen() {
   const [filterType, setFilterType] = useState<'all' | 'issued' | 'delivered' | 'empty'>('all');
   const [showAllMovements, setShowAllMovements] = useState(false);
   const [movements, setMovements] = useState<MovementRecord[]>([]);
+  const [stocks, setStocks] = useState<
+    Array<{ productId: string; productCode: string; label: string; filled: number; empty: number; damaged: number }>
+  >([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [totalFilled, setTotalFilled] = useState(0);
@@ -78,6 +81,9 @@ export default function DeliveryStocksScreen() {
       }
       if (result.success && Array.isArray(result.data?.movements)) {
         setMovements(result.data.movements);
+      }
+      if (result.success && Array.isArray(result.data?.stocks)) {
+        setStocks(result.data.stocks);
       }
     } catch (err) {
       console.warn('Could not load live inventory from database:', err);
@@ -129,6 +135,9 @@ export default function DeliveryStocksScreen() {
         }
         if (!ignore && result.success && Array.isArray(result.data?.movements)) {
           setMovements(result.data.movements);
+        }
+        if (!ignore && result.success && Array.isArray(result.data?.stocks)) {
+          setStocks(result.data.stocks);
         }
       } catch (err) {
         console.warn('Could not load live inventory from database:', err);
@@ -308,163 +317,70 @@ export default function DeliveryStocksScreen() {
             </span>
           </div>
 
-          {/* Category Cards */}
+          {/* Category Cards (Dynamic from /api/inventory/vehicle) */}
           <div className="space-y-2.5">
-            {/* Card 1: 19.5 KG Commercial LPG */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-2xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#BC0118] shrink-0" />
-                  <span className="text-xs font-black text-slate-900">
-                    19.5 KG Commercial LPG
-                  </span>
-                </div>
-                <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  Standard
-                </span>
+            {isLoading ? (
+              <div className="bg-white rounded-2xl p-6 border border-slate-100 text-center text-xs text-slate-400 font-medium">
+                Loading vehicle stock breakdown...
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Filled Stock
-                    </span>
-                    <span className="text-xs font-black text-slate-900">2 cyl</span>
-                  </div>
-                  <span className="bg-rose-100 text-rose-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Low
-                  </span>
-                </div>
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Empty Stock
-                    </span>
-                    <span className="text-xs font-black text-slate-900">8 cyl</span>
-                  </div>
-                  <span className="bg-blue-100/70 text-blue-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Custody
-                  </span>
-                </div>
+            ) : stocks.length === 0 ? (
+              <div className="bg-white rounded-2xl p-6 border border-slate-100 text-center text-xs text-slate-400 font-medium">
+                No cylinder stock assigned to this vehicle yet.
               </div>
-            </div>
-
-            {/* Card 2: 21.5 KG Industrial LPG */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-2xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-slate-600 shrink-0" />
-                  <span className="text-xs font-black text-slate-900">
-                    21.5 KG Industrial LPG
-                  </span>
-                </div>
-                <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  Industrial
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Filled Stock
+            ) : (
+              stocks.map((item, idx) => (
+                <div
+                  key={item.productId}
+                  className="bg-white rounded-2xl p-4 border border-slate-100 shadow-2xs space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          idx === 0 ? 'bg-[#BC0118]' : 'bg-slate-600'
+                        }`}
+                      />
+                      <span className="text-xs font-black text-slate-900">
+                        {item.label}
+                      </span>
+                    </div>
+                    <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-md">
+                      {item.productCode}
                     </span>
-                    <span className="text-xs font-black text-slate-900">4 cyl</span>
                   </div>
-                  <span className="bg-emerald-100 text-emerald-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Optimal
-                  </span>
-                </div>
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Empty Stock
-                    </span>
-                    <span className="text-xs font-black text-slate-900">4 cyl</span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
+                      <div>
+                        <span className="block text-[9px] font-bold text-slate-400 uppercase">
+                          Filled Stock
+                        </span>
+                        <span className="text-xs font-black text-slate-900">{item.filled} cyl</span>
+                      </div>
+                      <span
+                        className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md ${
+                          item.filled <= 2
+                            ? 'bg-rose-100 text-rose-700'
+                            : 'bg-emerald-100 text-emerald-700'
+                        }`}
+                      >
+                        {item.filled <= 2 ? 'Low' : 'Optimal'}
+                      </span>
+                    </div>
+                    <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
+                      <div>
+                        <span className="block text-[9px] font-bold text-slate-400 uppercase">
+                          Empty Stock
+                        </span>
+                        <span className="text-xs font-black text-slate-900">{item.empty} cyl</span>
+                      </div>
+                      <span className="bg-blue-100/70 text-blue-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
+                        Custody
+                      </span>
+                    </div>
                   </div>
-                  <span className="bg-blue-100/70 text-blue-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Custody
-                  </span>
                 </div>
-              </div>
-            </div>
-
-            {/* Card 3: 32.5 KG Heavy Commercial LPG */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-2xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-slate-600 shrink-0" />
-                  <span className="text-xs font-black text-slate-900">
-                    32.5 KG Heavy Commercial LPG
-                  </span>
-                </div>
-                <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  High Vol
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Filled Stock
-                    </span>
-                    <span className="text-xs font-black text-slate-900">3 cyl</span>
-                  </div>
-                  <span className="bg-emerald-100 text-emerald-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Optimal
-                  </span>
-                </div>
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Empty Stock
-                    </span>
-                    <span className="text-xs font-black text-slate-900">2 cyl</span>
-                  </div>
-                  <span className="bg-blue-100/70 text-blue-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Custody
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Card 4: 47.5 KG Bulk Cylinder */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-2xs space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-slate-600 shrink-0" />
-                  <span className="text-xs font-black text-slate-900">
-                    47.5 KG Bulk Cylinder
-                  </span>
-                </div>
-                <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  Special Order
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Filled Stock
-                    </span>
-                    <span className="text-xs font-black text-slate-900">1 cyl</span>
-                  </div>
-                  <span className="bg-emerald-100 text-emerald-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Optimal
-                  </span>
-                </div>
-                <div className="bg-[#F1F4FA] rounded-xl p-2.5 flex items-center justify-between">
-                  <div>
-                    <span className="block text-[9px] font-bold text-slate-400 uppercase">
-                      Empty Stock
-                    </span>
-                    <span className="text-xs font-black text-slate-900">1 cyl</span>
-                  </div>
-                  <span className="bg-blue-100/70 text-blue-700 text-[9px] font-bold px-1.5 py-0.5 rounded-md">
-                    Custody
-                  </span>
-                </div>
-              </div>
-            </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -479,7 +395,7 @@ export default function DeliveryStocksScreen() {
                 : 'bg-blue-50/80 text-slate-700 hover:bg-blue-100/70'
             }`}
           >
-            All (18)
+            All ({movements.length})
           </button>
           <button
             type="button"

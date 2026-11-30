@@ -15,7 +15,9 @@ export interface Customer {
   phone: string;
   address: string | null;
   type: string;
+  customerType?: string;
   customerCode?: string;
+  pendingEmptyHolding?: number;
 }
 
 export interface Delivery {

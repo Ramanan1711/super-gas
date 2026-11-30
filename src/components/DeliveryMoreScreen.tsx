@@ -49,9 +49,9 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
     status?: string;
   }>({
     name: 'Delivery Partner',
-    partnerCode: 'DP-006',
-    vehicle: 'Van 03 (TN 58 AX 4821)',
-    depot: 'Madurai Central Hub',
+    partnerCode: '...',
+    vehicle: 'Assigned Vehicle',
+    depot: 'Depot',
     status: 'ACTIVE',
   });
   const [isSubmittingHandover, setIsSubmittingHandover] = useState(false);
@@ -107,9 +107,9 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
           const partner = data.data.partnerProfile;
           setDriverProfile({
             name: partner?.name || user.name || 'Delivery Partner',
-            partnerCode: partner?.partnerCode || 'DP-006',
-            vehicle: partner?.assignedVehicle?.regNumber || partner?.vehicle || 'Van 03 (TN 58 AX 4821)',
-            depot: partner?.depot?.name || partner?.depot || 'Madurai Central Hub',
+            partnerCode: partner?.partnerCode || '—',
+            vehicle: partner?.assignedVehicle?.regNumber || partner?.vehicle || 'Assigned Vehicle',
+            depot: partner?.depot?.name || partner?.depot || 'Depot',
             status: partner?.status || 'ACTIVE',
           });
         }

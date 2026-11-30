@@ -46,20 +46,15 @@ export default function CustomerDeliveryScreen({
   const customerIndex = deliveries.findIndex((d) => d.id === selectedDelivery.id);
   const customerCode = selectedDelivery.customer.customerCode || `CUS-${String(customerIndex >= 0 ? customerIndex + 124 : 124).padStart(5, '0')}`;
 
-  // Dynamic Pending Empty Return count:
-  // First-time buyers / domestic / residential connections have 0 pending empties unless explicitly recorded.
+  // Dynamic Pending Empty Return count backed by Customer delivery holding history
   const isDomestic =
     selectedDelivery.customer.type?.toLowerCase() === 'domestic' ||
     selectedDelivery.customer.type?.toLowerCase() === 'residential' ||
-    Boolean((selectedDelivery.customer as { customerType?: string }).customerType?.toLowerCase() === 'domestic');
+    selectedDelivery.customer.customerType?.toLowerCase() === 'domestic';
 
-  const isFirstTimeBuyer =
-    isDomestic ||
-    Boolean(selectedDelivery.notes?.toLowerCase().includes('first')) ||
-    selectedDelivery.customer.name.toLowerCase().includes('priya') ||
-    selectedDelivery.emptyCollected === 0;
-
-  const pendingEmptyCount = isFirstTimeBuyer ? 0 : (selectedDelivery.emptyCollected ?? 0);
+  const pendingEmptyCount =
+    selectedDelivery.customer.pendingEmptyHolding ??
+    (isDomestic ? 0 : (selectedDelivery.emptyCollected ?? 0));
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">

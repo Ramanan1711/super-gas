@@ -254,9 +254,19 @@ export default function AdminInvoicesPage({
   const [newQuantity, setNewQuantity] = useState('5');
   const [newRate, setNewRate] = useState('240');
 
+  const [partnerOptions, setPartnerOptions] = useState<Array<{ code: string; name: string }>>([]);
+
   const reloadInvoicesData = async () => {
     try {
-      const res = await fetch('/api/admin/invoices');
+      const [res, driversRes] = await Promise.all([
+        fetch('/api/admin/invoices'),
+        fetch('/api/drivers'),
+      ]);
+      const driversJson = await driversRes.json().catch(() => null);
+      if (driversJson?.success && Array.isArray(driversJson.data?.partners)) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        setPartnerOptions(driversJson.data.partners.map((p: any) => ({ code: p.code, name: p.name })));
+      }
       const json = await res.json();
       if (json?.success && json?.data) {
         if (Array.isArray(json.data.invoices)) {
@@ -366,9 +376,9 @@ export default function AdminInvoicesPage({
             id: s.id,
             reconciliationId: `CASH-${s.id.slice(-6).toUpperCase()}`,
             collectionDate: s.date,
-            partnerName: s.partnerName || 'Suresh Babu',
-            partnerCode: s.partnerCode || 'DP-003',
-            partnerInitials: (s.partnerName || 'SB').slice(0, 2).toUpperCase(),
+            partnerName: s.partnerName || 'Delivery Partner',
+            partnerCode: s.partnerCode || '—',
+            partnerInitials: (s.partnerName || 'DP').slice(0, 2).toUpperCase(),
             partnerAvatarBg: 'bg-slate-100',
             partnerAvatarText: 'text-slate-700',
             cashReported: s.expectedAmount ?? s.cashExpected ?? 0,
@@ -376,7 +386,7 @@ export default function AdminInvoicesPage({
             difference: (s.handedOverAmount ?? s.cashHandedOver ?? 0) - (s.expectedAmount ?? s.cashExpected ?? 0),
             status: (s.status === 'Verified' || s.rawStatus === 'VERIFIED') ? ('Verified' as const) : ('Pending Verification' as const),
             settlementRef: `#SET-${s.id.slice(-6).toUpperCase()}`,
-            vehicle: 'TN 58 AX 4821',
+            vehicle: s.vehicleReg || 'Assigned Vehicle',
             route: 'Madurai Route Beat',
             timestamp: s.date,
             depot: 'HQ Central Vault',
@@ -1032,9 +1042,11 @@ export default function AdminInvoicesPage({
                       className="w-full bg-white border border-slate-200 hover:bg-slate-50 pl-3.5 pr-8 py-2 rounded-xl text-xs font-semibold text-slate-700 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer shadow-2xs"
                     >
                       <option value="All Delivery Partners">All Delivery Partners</option>
-                      <option value="Rajesh">DP-001 Rajesh</option>
-                      <option value="Mohamed">DP-002 Mohamed</option>
-                      <option value="Suresh">DP-003 Suresh</option>
+                      {partnerOptions.map((p) => (
+                        <option key={p.code} value={p.name.split(' ')[0]}>
+                          {p.code} {p.name}
+                        </option>
+                      ))}
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -1564,9 +1576,11 @@ export default function AdminInvoicesPage({
                       className="w-full sm:w-auto bg-white border border-slate-200 hover:bg-slate-50 pl-3.5 pr-8 py-2 rounded-xl text-xs font-semibold text-slate-700 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer shadow-2xs"
                     >
                       <option value="All Delivery Partners">All Delivery Partners</option>
-                      <option value="Rajesh">DP-001 Rajesh</option>
-                      <option value="Mohamed">DP-002 Mohamed</option>
-                      <option value="Suresh">DP-003 Suresh</option>
+                      {partnerOptions.map((p) => (
+                        <option key={p.code} value={p.name.split(' ')[0]}>
+                          {p.code} {p.name}
+                        </option>
+                      ))}
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>

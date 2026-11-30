@@ -79,6 +79,27 @@ export async function GET(req: NextRequest) {
     });
 
     if (tasks.length > 0) {
+      // Compute live net cylinder holding per customer from completed delivery items (filledDelivered - emptyCollected)
+      const customerIds = Array.from(new Set(tasks.map((t: { customerId: string }) => t.customerId)));
+      const holdingItems = await prisma.deliveryItem.findMany({
+        where: {
+          task: {
+            customerId: { in: customerIds },
+            status: 'COMPLETED',
+          },
+        },
+        select: {
+          filledDelivered: true,
+          emptyCollected: true,
+          task: { select: { customerId: true } },
+        },
+      });
+      const holdingMap = new Map<string, number>();
+      for (const item of holdingItems) {
+        const cid = item.task.customerId;
+        holdingMap.set(cid, (holdingMap.get(cid) || 0) + (item.filledDelivered - item.emptyCollected));
+      }
+
       // Map to frontend Delivery interface
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const mappedDeliveries: Delivery[] = tasks.map((t: any, idx: number) => {
@@ -109,7 +130,9 @@ export async function GET(req: NextRequest) {
             phone: t.customer.phone,
             address: t.customer.address,
             type: t.customer.type || 'Commercial',
+            customerType: t.customer.customerType,
             customerCode: t.customer.customerCode || undefined,
+            pendingEmptyHolding: Math.max(0, holdingMap.get(t.customerId) ?? 0),
           },
           status: deliveryStatus,
           taskStatus: t.status,

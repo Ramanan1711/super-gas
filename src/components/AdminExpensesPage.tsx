@@ -200,9 +200,25 @@ export default function AdminExpensesPage() {
     });
   }, [expenseRecords, activeSubTab, tableSearch, partnerFilter, categoryFilter, approvalStatusFilter, paymentStatusFilter]);
 
+  const [partnerOptions, setPartnerOptions] = useState<Array<{ code: string; name: string }>>([]);
+
   // Fetch live expenses from database on mount
   React.useEffect(() => {
     let ignore = false;
+    async function loadPartners() {
+      try {
+        const res = await fetch('/api/drivers');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!ignore && json?.success && Array.isArray(json.data?.partners)) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          setPartnerOptions(json.data.partners.map((p: any) => ({ code: p.code, name: p.name })));
+        }
+      } catch {
+        // ignore
+      }
+    }
+    loadPartners();
     async function loadExpenses() {
       try {
         const res = await fetch('/api/expenses');
@@ -217,8 +233,8 @@ export default function AdminExpensesPage() {
             .filter((c: any) => c.status === 'PENDING')
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             .map((c: any) => {
-              const partnerName = c.partner?.name || 'Suresh Babu';
-              const partnerCode = c.partner?.partnerCode || 'DP-003';
+              const partnerName = c.partner?.name || 'Delivery Partner';
+              const partnerCode = c.partner?.partnerCode || '—';
               const rawCat = (c.category || '').toLowerCase();
               let cat: PendingClaim['category'] = 'Fuel';
               if (rawCat.includes('repair')) cat = 'Vehicle Repair';
@@ -258,8 +274,8 @@ export default function AdminExpensesPage() {
           // Full expense table records
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const records: ExpenseRecord[] = dbClaims.map((c: any) => {
-            const partnerName = c.partner?.name || 'Suresh Babu';
-            const partnerCode = c.partner?.partnerCode || 'DP-003';
+            const partnerName = c.partner?.name || 'Delivery Partner';
+            const partnerCode = c.partner?.partnerCode || '—';
             const rawCat = (c.category || '').toLowerCase();
             let cat: ExpenseRecord['category'] = 'Fuel';
             if (rawCat.includes('repair')) cat = 'Vehicle Repair';
@@ -1026,11 +1042,11 @@ export default function AdminExpensesPage() {
                       className="w-full sm:w-auto bg-[#F8FAFC] border border-slate-200 hover:bg-slate-50 pl-3.5 pr-8 py-2 rounded-xl text-xs font-semibold text-slate-700 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer shadow-2xs"
                     >
                       <option value="All Delivery Partners">All Delivery Partners</option>
-                      <option value="Rajesh Kumar">Rajesh Kumar (DP-001)</option>
-                      <option value="Suresh Babu">Suresh Babu (DP-003)</option>
-                      <option value="Mohamed Irfan">Mohamed Irfan (DP-002)</option>
-                      <option value="Ravi Shanker">Ravi Shanker (DP-004)</option>
-                      <option value="Ramesh Varma">Ramesh Varma (DP-006)</option>
+                      {partnerOptions.map((p) => (
+                        <option key={p.code} value={p.name}>
+                          {p.name} ({p.code})
+                        </option>
+                      ))}
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
