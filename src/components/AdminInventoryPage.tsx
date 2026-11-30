@@ -563,15 +563,22 @@ export default function AdminInventoryPage() {
             id: p.id || `pm-${i}`,
             name: p.name,
             code: p.code || p.partnerCode || `DP-00${i + 1}`,
-            route: p.address?.split(',')?.[0] || 'Central Route',
-            filledIssued: p.filledCylinders || 0,
-            filledReturned: 0,
-            emptyCollected: p.emptyCylinders || 0,
-            emptyDeposited: 0,
+            route: p.route || p.address?.split(',')?.[0] || 'Central Route',
+            filledIssued: p.filledIssuedToday ?? 0,
+            filledReturned: p.filledReturnedToday ?? 0,
+            emptyCollected: p.emptyCollectedToday ?? 0,
+            emptyDeposited: p.emptyDepositedToday ?? 0,
             currentFilled: p.filledCylinders || 0,
             currentEmpty: p.emptyCylinders || 0,
-            lastDispatch: '08:00 AM',
-            status: p.status === 'SUSPENDED' ? 'Not Started' : 'In Field',
+            lastDispatch: p.lastDispatch || 'No Dispatch',
+            status:
+              p.status === 'SUSPENDED'
+                ? 'Not Started'
+                : p.todayTripStatus === 'IN_PROGRESS' || (p.filledCylinders || 0) > 0
+                ? 'In Field'
+                : p.todayTripStatus === 'COMPLETED'
+                ? 'Depot'
+                : 'Not Started',
           }));
           setMovements(mappedMovements);
 

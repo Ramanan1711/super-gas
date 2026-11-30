@@ -9,33 +9,94 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
   if (!auth.authorized) return auth.response;
 
-  const partners = await prisma.deliveryPartner.findMany({
-    where: auth.user.role === 'DELIVERY_PARTNER' ? { userId: auth.user.id } : undefined,
-    orderBy: { partnerCode: 'asc' },
-    include: {
-      assignedVehicle: {
-        include: {
-          inventory: {
-            include: {
-              product: true,
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const [partners, todayTransfers] = await Promise.all([
+    prisma.deliveryPartner.findMany({
+      where: auth.user.role === 'DELIVERY_PARTNER' ? { userId: auth.user.id } : undefined,
+      orderBy: { partnerCode: 'asc' },
+      include: {
+        assignedVehicle: {
+          include: {
+            inventory: {
+              include: {
+                product: true,
+              },
+            },
+          },
+        },
+        depot: true,
+        documents: true,
+        trips: {
+          where: {
+            shiftDate: {
+              gte: startOfToday,
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            tasks: {
+              include: {
+                items: true,
+              },
             },
           },
         },
       },
-      depot: true,
-      documents: true,
-      trips: {
-        where: {
-          shiftDate: {
-            gte: new Date(new Date().setHours(0, 0, 0, 0)),
-          },
-        },
-        include: {
-          tasks: true,
-        },
+    }),
+    prisma.stockTransferLog.findMany({
+      where: {
+        transferDate: { gte: startOfToday },
+        partnerId: { not: null },
       },
-    },
-  });
+      orderBy: { transferDate: 'desc' },
+      include: {
+        items: true,
+      },
+    }),
+  ]);
+
+  const transferStatsByPartner = new Map<
+    string,
+    {
+      filledIssuedToday: number;
+      filledReturnedToday: number;
+      emptyDepositedToday: number;
+      lastDispatchAt: Date | null;
+    }
+  >();
+
+  for (const log of todayTransfers) {
+    if (!log.partnerId) continue;
+    const stats = transferStatsByPartner.get(log.partnerId) ?? {
+      filledIssuedToday: 0,
+      filledReturnedToday: 0,
+      emptyDepositedToday: 0,
+      lastDispatchAt: null,
+    };
+
+    const filledSum = log.items.reduce(
+      (s: number, i: { filledQuantity: number }) => s + (i.filledQuantity || 0),
+      0
+    );
+    const emptySum = log.items.reduce(
+      (s: number, i: { emptyQuantity: number }) => s + (i.emptyQuantity || 0),
+      0
+    );
+
+    if (log.transferType === 'LOAD_VEHICLE') {
+      stats.filledIssuedToday += filledSum;
+      if (!stats.lastDispatchAt || log.transferDate > stats.lastDispatchAt) {
+        stats.lastDispatchAt = log.transferDate;
+      }
+    } else if (log.transferType === 'UNLOAD_VEHICLE') {
+      stats.filledReturnedToday += filledSum;
+      stats.emptyDepositedToday += emptySum;
+    }
+
+    transferStatsByPartner.set(log.partnerId, stats);
+  }
 
   type PartnerWithRelations = (typeof partners)[number];
   const formattedPartners = partners.map((p: PartnerWithRelations) => {
@@ -56,6 +117,27 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     const todayTrip = p.trips?.[0];
     const todayDeliveries = todayTrip?.tasks?.length || 0;
 
+    let emptyCollectedToday = 0;
+    for (const trip of p.trips || []) {
+      for (const task of trip.tasks || []) {
+        if (task.status === 'COMPLETED') {
+          for (const item of task.items || []) {
+            emptyCollectedToday += item.emptyCollected || 0;
+          }
+        }
+      }
+    }
+
+    const tStats = transferStatsByPartner.get(p.id);
+    const lastDispatchDate = tStats?.lastDispatchAt || todayTrip?.startedAt || null;
+    const lastDispatch = lastDispatchDate
+      ? new Date(lastDispatchDate).toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        })
+      : 'No Dispatch';
+
     // Calculate unique customers count assigned/served by this partner
     const customerIdSet = new Set<string>();
     for (const trip of p.trips || []) {
@@ -67,12 +149,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     return {
       id: p.id,
       code: p.partnerCode,
+      partnerCode: p.partnerCode,
       name: p.name,
       phone: p.phone,
       altPhone: p.altPhone,
       address: p.address,
+      route: todayTrip?.routeName || p.depot?.city || p.address?.split(',')?.[0] || 'Central Route',
       bloodGroup: p.bloodGroup,
       status: p.status,
+      todayTripStatus: todayTrip?.status || null,
       joiningDate: p.joiningDate,
       vehicle: p.assignedVehicle
         ? {
@@ -83,6 +168,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         : null,
       filledCylinders,
       emptyCylinders,
+      filledIssuedToday: tStats?.filledIssuedToday ?? 0,
+      filledReturnedToday: tStats?.filledReturnedToday ?? 0,
+      emptyCollectedToday,
+      emptyDepositedToday: tStats?.emptyDepositedToday ?? 0,
+      lastDispatch,
       cylinderTypeLabel,
       todayDeliveries,
       customersCount: customerIdSet.size,
