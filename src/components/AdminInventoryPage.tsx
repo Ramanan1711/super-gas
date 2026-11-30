@@ -537,16 +537,19 @@ export default function AdminInventoryPage() {
               empty: inv.empty,
             });
 
+            const fd = inv.filledDaily || {};
+            const ed = inv.emptyDaily || {};
+
             mappedStock.push({
               id: `stock-f-${idx}`,
               type: inv.label,
               category,
               state: 'FILLED',
-              openingBalance: inv.filled,
-              stockReceived: inv.filled,
-              issuedToPartners: 0,
-              returnedByPartners: 0,
-              adjustments: 0,
+              openingBalance: fd.openingBalance ?? inv.filled,
+              stockReceived: fd.stockReceived ?? 0,
+              issuedToPartners: fd.issuedToPartners ?? 0,
+              returnedByPartners: fd.returnedByPartners ?? 0,
+              adjustments: fd.adjustments ?? 0,
               availableQuantity: inv.filled,
               minReserveLevel: '100 units',
               status: inv.filled < 20 ? 'Low Stock' : 'Healthy',
@@ -557,11 +560,11 @@ export default function AdminInventoryPage() {
               type: inv.label,
               category,
               state: 'EMPTY',
-              openingBalance: inv.empty,
-              stockReceived: 0,
-              issuedToPartners: 0,
-              returnedByPartners: 0,
-              adjustments: 0,
+              openingBalance: ed.openingBalance ?? inv.empty,
+              stockReceived: ed.stockReceived ?? 0,
+              issuedToPartners: ed.issuedToPartners ?? 0,
+              returnedByPartners: ed.returnedByPartners ?? 0,
+              adjustments: ed.adjustments ?? 0,
               availableQuantity: inv.empty,
               minReserveLevel: 'Max 250',
               status: 'Available',

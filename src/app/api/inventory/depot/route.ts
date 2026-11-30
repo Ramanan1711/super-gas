@@ -25,6 +25,56 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     return notFoundResponse('Depot');
   }
 
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const todayLogs = await prisma.stockTransferLog.findMany({
+    where: {
+      depotId: depot.id,
+      transferDate: { gte: startOfToday },
+    },
+    include: {
+      items: true,
+    },
+  });
+
+  type DailyBuckets = {
+    received: number;
+    issued: number;
+    returned: number;
+    adjustments: number;
+  };
+  const dailyByProduct = new Map<string, { filled: DailyBuckets; empty: DailyBuckets }>();
+
+  for (const log of todayLogs) {
+    for (const item of log.items) {
+      const entry = dailyByProduct.get(item.productId) ?? {
+        filled: { received: 0, issued: 0, returned: 0, adjustments: 0 },
+        empty: { received: 0, issued: 0, returned: 0, adjustments: 0 },
+      };
+
+      const fq = item.filledQuantity || 0;
+      const eq = item.emptyQuantity || 0;
+
+      if (log.transferType === 'DEPOT_REFILL') {
+        entry.filled.received += fq;
+        entry.empty.received += eq;
+      } else if (log.transferType === 'LOAD_VEHICLE') {
+        entry.filled.issued += fq;
+      } else if (log.transferType === 'UNLOAD_VEHICLE') {
+        entry.filled.returned += fq;
+        entry.empty.returned += eq;
+      } else if (log.transferType === 'PLANT_DISPATCH') {
+        entry.empty.issued += eq;
+      } else if (log.transferType === 'STOCK_ADJUSTMENT') {
+        entry.filled.adjustments += fq;
+        entry.empty.adjustments += eq;
+      }
+
+      dailyByProduct.set(item.productId, entry);
+    }
+  }
+
   let totalFilled = 0;
   let totalEmpty = 0;
   let totalDamaged = 0;
@@ -39,6 +89,28 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     totalEmpty += inv.emptyCount;
     totalDamaged += inv.damagedCount;
 
+    const daily = dailyByProduct.get(inv.product.id) ?? {
+      filled: { received: 0, issued: 0, returned: 0, adjustments: 0 },
+      empty: { received: 0, issued: 0, returned: 0, adjustments: 0 },
+    };
+
+    const filledOpening = Math.max(
+      0,
+      inv.filledCount -
+        daily.filled.received +
+        daily.filled.issued -
+        daily.filled.returned -
+        daily.filled.adjustments
+    );
+    const emptyOpening = Math.max(
+      0,
+      inv.emptyCount -
+        daily.empty.received +
+        daily.empty.issued -
+        daily.empty.returned -
+        daily.empty.adjustments
+    );
+
     return {
       productId: inv.product.id,
       code: inv.product.code,
@@ -47,6 +119,20 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       filled: inv.filledCount,
       empty: inv.emptyCount,
       damaged: inv.damagedCount,
+      filledDaily: {
+        openingBalance: filledOpening,
+        stockReceived: daily.filled.received,
+        issuedToPartners: daily.filled.issued,
+        returnedByPartners: daily.filled.returned,
+        adjustments: daily.filled.adjustments,
+      },
+      emptyDaily: {
+        openingBalance: emptyOpening,
+        stockReceived: daily.empty.received,
+        issuedToPartners: daily.empty.issued,
+        returnedByPartners: daily.empty.returned,
+        adjustments: daily.empty.adjustments,
+      },
     };
   });
 
