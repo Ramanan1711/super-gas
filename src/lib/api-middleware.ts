@@ -27,10 +27,8 @@ export interface AuthUser {
  * Does NOT trust unverified plaintext cookies.
  */
 export async function getAuthenticatedUser(req: NextRequest): Promise<AuthUser | null> {
-  const cookieUserId = req.cookies.get('user_id')?.value;
   const cookieToken = req.cookies.get('auth_token')?.value;
   const authHeader = req.headers.get('authorization') || '';
-  const userIdHeader = req.headers.get('x-user-id');
 
   let token = cookieToken;
   if (!token && authHeader.startsWith('Bearer ')) {
@@ -38,27 +36,20 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<AuthUser |
   }
 
   const session = await verifySessionToken(token);
+  if (!session?.userId) {
+    return null;
+  }
 
-  // Determine candidate userId: validated from cryptographically signed session token,
-  // or explicit header in trusted internal context
-  const userId = session?.userId || userIdHeader || cookieUserId;
-
-  if (userId) {
-    try {
-      const dbUser = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { id: true, name: true, email: true, phone: true, role: true, isActive: true },
-      });
-      if (dbUser && dbUser.isActive) {
-        // If session token was provided with a signed role, verify that the database role matches
-        if (session && session.role !== dbUser.role) {
-          return null;
-        }
-        return dbUser as AuthUser;
-      }
-    } catch {
-      // Database query failed
+  try {
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: { id: true, name: true, email: true, phone: true, role: true, isActive: true },
+    });
+    if (dbUser && dbUser.isActive && session.role === dbUser.role) {
+      return dbUser as AuthUser;
     }
+  } catch {
+    // Database query failed
   }
 
   return null;
