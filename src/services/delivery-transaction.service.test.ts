@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
+import {
+  DeliveryTransactionService,
+  InsufficientStockError,
+} from '@/services/delivery-transaction.service';
 import { prisma } from '@/lib/prisma';
 
 describe('DeliveryTransactionService', () => {
@@ -191,5 +194,81 @@ describe('DeliveryTransactionService', () => {
     assert.equal(res2.settlement.cashHandedOver, 5000);
     assert.equal(res2.settlement.remainingBalance, 0);
     assert.equal(res2.settlement.status, 'VERIFIED');
+  });
+
+  it('rejects LOAD_VEHICLE when depot filled stock is insufficient', async (t) => {
+    const mockTx = {
+      stockTransferLog: {
+        count: async () => 0,
+        create: async () => ({ id: 'trf_1', transferCode: 'TRF-1' }),
+      },
+      stockTransferItem: {
+        create: async () => ({ id: 'sti_1' }),
+      },
+      depotInventory: {
+        findUnique: async () => ({ id: 'di_1', filledCount: 5, emptyCount: 0, damagedCount: 0 }),
+      },
+      vehicleInventory: {
+        findUnique: async () => null,
+      },
+    };
+
+    const origTx = prisma.$transaction;
+    (prisma as { $transaction: unknown }).$transaction = async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+      fn(mockTx);
+    t.after(() => {
+      prisma.$transaction = origTx;
+    });
+
+    await assert.rejects(
+      () =>
+        DeliveryTransactionService.recordStockTransfer({
+          depotId: 'depot_1',
+          vehicleId: 'veh_1',
+          transferType: 'LOAD_VEHICLE',
+          items: [{ productId: 'prod_1', filledQuantity: 20, emptyQuantity: 0, damagedQuantity: 0 }],
+        }),
+      (err: unknown) =>
+        err instanceof InsufficientStockError &&
+        err.message.includes('available: 5, requested: 20')
+    );
+  });
+
+  it('rejects UNLOAD_VEHICLE when vehicle empty stock is insufficient', async (t) => {
+    const mockTx = {
+      stockTransferLog: {
+        count: async () => 0,
+        create: async () => ({ id: 'trf_2', transferCode: 'TRF-2' }),
+      },
+      stockTransferItem: {
+        create: async () => ({ id: 'sti_2' }),
+      },
+      depotInventory: {
+        findUnique: async () => null,
+      },
+      vehicleInventory: {
+        findUnique: async () => ({ id: 'vi_1', filledCount: 0, emptyCount: 2, damagedCount: 0 }),
+      },
+    };
+
+    const origTx = prisma.$transaction;
+    (prisma as { $transaction: unknown }).$transaction = async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+      fn(mockTx);
+    t.after(() => {
+      prisma.$transaction = origTx;
+    });
+
+    await assert.rejects(
+      () =>
+        DeliveryTransactionService.recordStockTransfer({
+          depotId: 'depot_1',
+          vehicleId: 'veh_1',
+          transferType: 'UNLOAD_VEHICLE',
+          items: [{ productId: 'prod_1', filledQuantity: 0, emptyQuantity: 10, damagedQuantity: 0 }],
+        }),
+      (err: unknown) =>
+        err instanceof InsufficientStockError &&
+        err.message.includes('available: 2, requested: 10')
+    );
   });
 });

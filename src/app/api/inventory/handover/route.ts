@@ -3,7 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 import { stockTransferSchema } from '@/lib/validations/inventory.schema';
-import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
+import {
+  DeliveryTransactionService,
+  InsufficientStockError,
+} from '@/services/delivery-transaction.service';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -122,14 +125,22 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return badRequestResponse('Could not resolve valid cylinder product for transfer items.');
   }
 
-  const transferLog = await DeliveryTransactionService.recordStockTransfer({
-    depotId,
-    vehicleId,
-    partnerId,
-    transferType,
-    notes: body.notes,
-    items: resolvedItems,
-  });
+  let transferLog;
+  try {
+    transferLog = await DeliveryTransactionService.recordStockTransfer({
+      depotId,
+      vehicleId,
+      partnerId,
+      transferType,
+      notes: body.notes,
+      items: resolvedItems,
+    });
+  } catch (err) {
+    if (err instanceof InsufficientStockError) {
+      return badRequestResponse(err.message);
+    }
+    throw err;
+  }
 
   return successResponse(
     {

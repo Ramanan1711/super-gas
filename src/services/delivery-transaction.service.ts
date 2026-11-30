@@ -9,6 +9,13 @@ import type { StockTransferInput } from '@/lib/validations/inventory.schema';
  * to ensure absolute data consistency across orders, inventory, customer ledger,
  * invoicing, and cash settlement balances.
  */
+export class InsufficientStockError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InsufficientStockError';
+  }
+}
+
 export class DeliveryTransactionService {
   /**
    * Completes a customer cylinder delivery atomically:
@@ -397,11 +404,17 @@ export class DeliveryTransactionService {
         });
 
         if (input.transferType === 'LOAD_VEHICLE') {
-          // Depot -> Vehicle: deduct filled from depot, add filled to vehicle
-          if (depotInv) {
+          // Depot -> Vehicle: validate sufficient depot filled stock, then deduct and add to vehicle
+          const availableFilled = depotInv?.filledCount ?? 0;
+          if (item.filledQuantity > 0 && availableFilled < item.filledQuantity) {
+            throw new InsufficientStockError(
+              `Insufficient filled stock in depot (available: ${availableFilled}, requested: ${item.filledQuantity}).`
+            );
+          }
+          if (depotInv && item.filledQuantity > 0) {
             await tx.depotInventory.update({
               where: { id: depotInv.id },
-              data: { filledCount: Math.max(0, depotInv.filledCount - item.filledQuantity) },
+              data: { filledCount: availableFilled - item.filledQuantity },
             });
           }
           await tx.vehicleInventory.upsert({
@@ -421,13 +434,25 @@ export class DeliveryTransactionService {
             },
           });
         } else if (input.transferType === 'UNLOAD_VEHICLE') {
-          // Vehicle -> Depot: deduct empties/damaged from vehicle, add to depot
+          // Vehicle -> Depot: validate sufficient vehicle stock, then deduct and add to depot
+          const availableEmpty = vehicleInv?.emptyCount ?? 0;
+          const availableDamaged = vehicleInv?.damagedCount ?? 0;
+          if (item.emptyQuantity > 0 && availableEmpty < item.emptyQuantity) {
+            throw new InsufficientStockError(
+              `Insufficient empty cylinders on vehicle (available: ${availableEmpty}, requested: ${item.emptyQuantity}).`
+            );
+          }
+          if (item.damagedQuantity > 0 && availableDamaged < item.damagedQuantity) {
+            throw new InsufficientStockError(
+              `Insufficient damaged cylinders on vehicle (available: ${availableDamaged}, requested: ${item.damagedQuantity}).`
+            );
+          }
           if (vehicleInv) {
             await tx.vehicleInventory.update({
               where: { id: vehicleInv.id },
               data: {
-                emptyCount: Math.max(0, vehicleInv.emptyCount - item.emptyQuantity),
-                damagedCount: Math.max(0, vehicleInv.damagedCount - item.damagedQuantity),
+                emptyCount: availableEmpty - item.emptyQuantity,
+                damagedCount: availableDamaged - item.damagedQuantity,
               },
             });
           }
