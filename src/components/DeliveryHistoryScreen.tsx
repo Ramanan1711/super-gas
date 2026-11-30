@@ -38,85 +38,6 @@ export interface HistoryRecord {
   filterPeriod: 'today' | 'yesterday' | 'week' | 'month';
 }
 
-const mockHistoryData: HistoryRecord[] = [
-  {
-    id: 'hist-1',
-    invoiceNumber: 'INV-20261024-085',
-    timestamp: 'Today, 03:45 PM',
-    customerName: 'Sri Krishna Sweets',
-    customerCode: 'CUS-00088',
-    customerPhone: '+91 98402 33441',
-    status: 'Completed',
-    filledDeliveredCount: 4,
-    filledBreakdown: '2x 19kg, 2x 47.5kg Cylinders',
-    categoriesCount: 2,
-    emptyCollectedText: '4 Cylinders (Zero balance)',
-    emptyType: 'zero-balance',
-    billType: 'Settled Bill',
-    amount: 3700,
-    paymentStatus: 'Paid',
-    settlementMethod: 'UPI / QR Settlement',
-    filterPeriod: 'today',
-  },
-  {
-    id: 'hist-2',
-    invoiceNumber: 'INV-20261024-084',
-    timestamp: 'Today, 01:15 PM',
-    customerName: 'Hotel Annapoorna',
-    customerCode: 'CUS-00042',
-    customerPhone: '+91 99432 11223',
-    status: 'Completed',
-    filledDeliveredCount: 6,
-    filledBreakdown: '2x 19kg, 3x 47.5kg Cylinders',
-    emptyCollectedText: '5 Collected',
-    emptyType: 'shortage',
-    billType: 'Invoice Balance',
-    amount: 5550,
-    paidAmount: 3000,
-    dueAmount: 2550,
-    paymentStatus: 'Partially Paid',
-    settlementMethod: 'Partial Cash Advance',
-    filterPeriod: 'today',
-  },
-  {
-    id: 'hist-3',
-    invoiceNumber: 'INV-20261024-086',
-    timestamp: 'Today, 11:30 AM',
-    customerName: 'Rajesh Kumar',
-    customerCode: 'CUS-00124',
-    customerPhone: '+91 98765 43210',
-    status: 'Completed',
-    filledDeliveredCount: 2,
-    filledBreakdown: '2x 19kg Cylinders',
-    emptyCollectedText: '2 Cylinders',
-    emptyType: 'normal',
-    billType: 'Counter Receipt',
-    amount: 1200,
-    paymentStatus: 'Paid',
-    settlementMethod: 'Cash on Counter',
-    filterPeriod: 'today',
-  },
-  {
-    id: 'hist-4',
-    invoiceNumber: 'INV-20261024-079',
-    timestamp: 'Today, 09:50 AM',
-    customerName: 'Priya Stores',
-    customerCode: 'CUS-00126',
-    customerPhone: '+91 98945 12345',
-    status: 'Completed',
-    filledDeliveredCount: 3,
-    filledBreakdown: '2x 19kg, 1x 25kg Cylinders',
-    emptyCollectedText: '3 Cylinders',
-    emptyType: 'normal',
-    billType: 'Pending Invoice',
-    amount: 2250,
-    paymentStatus: 'Unpaid',
-    settlementMethod: 'Credit Terms',
-    creditPeriod: '15-Day Net Period',
-    filterPeriod: 'today',
-  },
-];
-
 interface DeliveryHistoryScreenProps {
   onBack: () => void;
 }
@@ -125,35 +46,45 @@ export default function DeliveryHistoryScreen({ onBack }: DeliveryHistoryScreenP
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<'All' | 'Today' | 'Yesterday' | 'Last 7 Days' | 'Last 30 Days' | 'This Month'>('Today');
   const [selectedInvoice, setSelectedInvoice] = useState<HistoryRecord | null>(null);
-  const [historyRecords, setHistoryRecords] = useState<HistoryRecord[]>(mockHistoryData);
-  const [totalDeliveriesCount, setTotalDeliveriesCount] = useState<number>(14);
-  const [cylindersGivenCount, setCylindersGivenCount] = useState<number>(22);
-  const [emptyReturnedCount, setEmptyReturnedCount] = useState<number>(14);
+  const [historyRecords, setHistoryRecords] = useState<HistoryRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [totalDeliveriesCount, setTotalDeliveriesCount] = useState<number>(0);
+  const [cylindersGivenCount, setCylindersGivenCount] = useState<number>(0);
+  const [emptyReturnedCount, setEmptyReturnedCount] = useState<number>(0);
 
   // Fetch live delivery history on filter/search change
   React.useEffect(() => {
     let ignore = false;
     async function loadHistory() {
+      setIsLoading(true);
+      setLoadError(null);
       try {
         const queryParams = new URLSearchParams({
           filter: activeFilter,
           search: searchQuery.trim(),
         });
         const res = await fetch(`/api/deliveries/history?${queryParams.toString()}`);
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!ignore) setLoadError('Could not load delivery history.');
+          return;
+        }
         const result = await res.json();
         if (!ignore && result.success && result.data) {
-          if (Array.isArray(result.data.records) && result.data.records.length > 0) {
+          if (Array.isArray(result.data.records)) {
             setHistoryRecords(result.data.records);
           }
           if (result.data.metrics) {
-            setTotalDeliveriesCount(result.data.metrics.totalDeliveries);
-            setCylindersGivenCount(result.data.metrics.cylindersGiven);
-            setEmptyReturnedCount(result.data.metrics.emptyReturned);
+            setTotalDeliveriesCount(result.data.metrics.totalDeliveries ?? 0);
+            setCylindersGivenCount(result.data.metrics.cylindersGiven ?? 0);
+            setEmptyReturnedCount(result.data.metrics.emptyReturned ?? 0);
           }
         }
       } catch (err) {
-        console.warn('Could not load delivery history from database:', err);
+        console.warn('Failed to fetch delivery history:', err);
+        if (!ignore) setLoadError('Could not load delivery history.');
+      } finally {
+        if (!ignore) setIsLoading(false);
       }
     }
     loadHistory();
@@ -293,7 +224,15 @@ export default function DeliveryHistoryScreen({ onBack }: DeliveryHistoryScreenP
 
         {/* Delivery Cards List */}
         <div className="space-y-3">
-          {filteredRecords.length === 0 ? (
+          {isLoading ? (
+            <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/70 text-xs font-medium text-slate-400">
+              Loading delivery history...
+            </div>
+          ) : loadError ? (
+            <div className="bg-rose-50 rounded-2xl p-4 text-center border border-rose-200 text-xs font-medium text-rose-700">
+              {loadError}
+            </div>
+          ) : filteredRecords.length === 0 ? (
             <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/70">
               <p className="text-sm font-semibold text-slate-700">No deliveries found</p>
               <p className="text-xs text-slate-400 mt-1">Try another filter or search keyword</p>

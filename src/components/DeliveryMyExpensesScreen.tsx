@@ -40,86 +40,14 @@ export interface LedgerExpense {
   receiptUrl?: string;
 }
 
-const mockLedgerData: LedgerExpense[] = [
-  {
-    id: 'exp-001',
-    code: 'EXP-001',
-    dateStr: '02 Nov 2026',
-    category: 'Diesel / Fuel',
-    categoryType: 'fuel',
-    amount: 1000,
-    amountStatus: 'Submitted',
-    description: 'Vehicle fuel expense - HPCL Madurai bypass refuel (Van TN-58-BZ-4412)',
-    approvalStatus: 'Approved',
-    paymentStatus: 'Unpaid',
-    period: 'this-month',
-  },
-  {
-    id: 'exp-002',
-    code: 'EXP-002',
-    dateStr: '01 Nov 2026',
-    category: 'Toll Charges',
-    categoryType: 'toll',
-    amount: 500,
-    amountStatus: 'Submitted',
-    description: 'Highway toll payment - Kappalur toll plaza commercial entry',
-    approvalStatus: 'Pending Review',
-    paymentStatus: 'Unpaid',
-    period: 'this-month',
-  },
-  {
-    id: 'exp-003',
-    code: 'EXP-003',
-    dateStr: '30 Oct 2026',
-    category: 'Vehicle Maintenance',
-    categoryType: 'maintenance',
-    amount: 2000,
-    amountStatus: 'Disallowed',
-    description: 'Vehicle servicing - Rear brake shoe adjustment & oil lubrication',
-    adminRemark: 'Unscheduled major service requires prior depot PO approval. Claim not reimbursable under standard field allowance.',
-    approvalStatus: 'Rejected',
-    paymentStatus: 'N/A',
-    period: 'last-30',
-  },
-  {
-    id: 'exp-004',
-    code: 'EXP-004',
-    dateStr: '26 Oct 2026',
-    category: 'Parking Charges',
-    categoryType: 'parking',
-    amount: 150,
-    amountStatus: 'Submitted',
-    description: 'Commercial complex entry parking fee - Mattuthavani Wholesale Market',
-    approvalStatus: 'Approved',
-    paymentStatus: 'Paid in Full',
-    paidVia: 'Paid via UPI · 28 Oct 2026',
-    referenceNumber: 'Ref: UPI-992104',
-    period: 'last-30',
-  },
-  {
-    id: 'exp-005',
-    code: 'EXP-005',
-    dateStr: '22 Oct 2026',
-    category: 'Vehicle Repair',
-    categoryType: 'repair',
-    amount: 350,
-    amountStatus: 'Submitted',
-    description: 'Emergency tyre puncture repair & air top-up on delivery route',
-    approvalStatus: 'Approved',
-    paymentStatus: 'Partially Paid',
-    partiallyPaidAmount: 200,
-    settledAmount: 200,
-    balanceDue: 150,
-    period: 'last-30',
-  },
-];
-
 interface DeliveryMyExpensesScreenProps {
   onBack?: () => void;
 }
 
 export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesScreenProps) {
-  const [expenses, setExpenses] = useState<LedgerExpense[]>(mockLedgerData);
+  const [expenses, setExpenses] = useState<LedgerExpense[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [partnerCode, setPartnerCode] = useState<string>('...');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<'All' | 'This Month' | 'Last 30 Days' | 'Last 7 Days' | 'Today'>('This Month');
@@ -139,11 +67,16 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
       }
     }
     async function fetchExpenses() {
+      setIsLoading(true);
+      setLoadError(null);
       try {
         const res = await fetch('/api/expenses');
-        if (!res.ok) return;
+        if (!res.ok) {
+          setLoadError('Could not load expense ledger.');
+          return;
+        }
         const result = await res.json();
-        if (result.success && Array.isArray(result.data?.claims) && result.data.claims.length > 0) {
+        if (result.success && Array.isArray(result.data?.claims)) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const mapped: LedgerExpense[] = result.data.claims.map((c: any) => {
             const rawCat = (c.category || '').toLowerCase();
@@ -189,7 +122,10 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
           setExpenses(mapped);
         }
       } catch (err) {
-        console.error('Failed to load expenses from API, using fallback data:', err);
+        console.error('Failed to load expenses from API:', err);
+        setLoadError('Could not load expense ledger.');
+      } finally {
+        setIsLoading(false);
       }
     }
 
@@ -391,7 +327,15 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
 
         {/* Expense Cards List */}
         <div className="space-y-3">
-          {filteredExpenses.length === 0 ? (
+          {isLoading ? (
+            <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/70 text-xs font-medium text-slate-400">
+              Loading expense ledger...
+            </div>
+          ) : loadError ? (
+            <div className="bg-rose-50 rounded-2xl p-4 text-center border border-rose-200 text-xs font-medium text-rose-700">
+              {loadError}
+            </div>
+          ) : filteredExpenses.length === 0 ? (
             <div className="bg-white rounded-2xl p-8 text-center border border-slate-200/70">
               <p className="text-sm font-semibold text-slate-700">No expenses found</p>
               <p className="text-xs text-slate-400 mt-1">Try another search keyword or filter</p>

@@ -38,70 +38,6 @@ export interface HandoverRecord {
   stampOrReceipt: string;
 }
 
-const mockHandovers: HandoverRecord[] = [
-  {
-    id: 'hnd-1',
-    handoverCode: '#HND-20261102-01',
-    dateStr: '2 Nov 2026',
-    amount: 3000,
-    timeTag: 'Today, 01:45 PM (Afternoon Drop)',
-    status: 'Verified',
-    receivedBy: 'S. Raman (Admin)',
-    stampOrReceipt: 'Stamp: #DPT-MDU-882',
-  },
-  {
-    id: 'hnd-2',
-    handoverCode: '#HND-20261102-02',
-    dateStr: '2 Nov 2026',
-    amount: 1500,
-    timeTag: 'Today, 05:15 PM (Evening Vault)',
-    status: 'Pending Verification',
-    receivedBy: 'S. Raman (Admin)',
-    stampOrReceipt: 'Receipt in transit',
-  },
-];
-
-const mockSettlementHistory: SettlementDay[] = [
-  {
-    id: 'set-1',
-    date: '1 November 2026',
-    status: 'Verified',
-    expectedAmount: 4500,
-    handedOverAmount: 4500,
-    remainingAmount: 0,
-    footerStatusText: 'Fully Cleared',
-  },
-  {
-    id: 'set-2',
-    date: '31 October 2026',
-    status: 'Pending Verification',
-    expectedAmount: 3200,
-    handedOverAmount: 3200,
-    remainingAmount: 0,
-    footerStatusText: 'Drop Verification In Progress',
-  },
-  {
-    id: 'set-3',
-    date: '30 October 2026',
-    status: 'Partially Handed Over',
-    expectedAmount: 5000,
-    handedOverAmount: 4000,
-    remainingAmount: 1000,
-    footerStatusText: 'Pending Vault Submission',
-  },
-  {
-    id: 'set-4',
-    date: '29 October 2026',
-    status: 'Difference Found',
-    expectedAmount: 6000,
-    handedOverAmount: 5800,
-    remainingAmount: 200,
-    shortfall: 200,
-    footerStatusText: 'Shortfall flagged by depot',
-    isShortfallNotice: true,
-  },
-];
-
 interface DeliverySettlementsScreenProps {
   onBack: () => void;
 }
@@ -112,15 +48,17 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
   const [showAllHandoversModal, setShowAllHandoversModal] = useState(false);
 
   // Live today settlement state
-  const [currentPartnerCode, setCurrentPartnerCode] = useState('DP-006');
-  const [cashExpected, setCashExpected] = useState(5000);
-  const [cashHandedOver, setCashHandedOver] = useState(3000);
-  const [remainingBalance, setRemainingBalance] = useState(2000);
-  const [todayStatus, setTodayStatus] = useState('Partially Handed Over');
-  const [progressPercent, setProgressPercent] = useState(60);
-  const [depotInstruction, setDepotInstruction] = useState('Deposit remaining cash at Madurai Depot Counter #2 before shift closing (21:30 IST).');
-  const [handoversList, setHandoversList] = useState<HandoverRecord[]>(mockHandovers);
-  const [settlementHistory, setSettlementHistory] = useState<SettlementDay[]>(mockSettlementHistory);
+  const [currentPartnerCode, setCurrentPartnerCode] = useState('');
+  const [cashExpected, setCashExpected] = useState(0);
+  const [cashHandedOver, setCashHandedOver] = useState(0);
+  const [remainingBalance, setRemainingBalance] = useState(0);
+  const [todayStatus, setTodayStatus] = useState('Pending Verification');
+  const [progressPercent, setProgressPercent] = useState(0);
+  const [depotInstruction, setDepotInstruction] = useState('Deposit remaining cash at Depot Counter before shift closing.');
+  const [handoversList, setHandoversList] = useState<HandoverRecord[]>([]);
+  const [settlementHistory, setSettlementHistory] = useState<SettlementDay[]>([]);
+  const [isLoadingSettlements, setIsLoadingSettlements] = useState(true);
+  const [settlementError, setSettlementError] = useState<string | null>(null);
 
   // Cash drop handover modal state
   const [showDropModal, setShowDropModal] = useState(false);
@@ -205,25 +143,29 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
   useEffect(() => {
     let ignore = false;
     async function loadToday() {
+      setIsLoadingSettlements(true);
+      setSettlementError(null);
       try {
         const res = await fetch('/api/settlements/today');
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!ignore) setSettlementError('Could not load today settlement.');
+          return;
+        }
         const result = await res.json();
         if (!ignore && result.success && result.data) {
           const d = result.data;
-          const resolvedCode = d.partnerCode || 'DP-006';
-          setCurrentPartnerCode(resolvedCode);
-          setCashExpected(d.cashExpected ?? 5000);
-          setCashHandedOver(d.cashHandedOver ?? 3000);
-          setRemainingBalance(d.remainingBalance ?? 2000);
-          setProgressPercent(d.progressPercent ?? 60);
+          if (d.partnerCode) setCurrentPartnerCode(d.partnerCode);
+          setCashExpected(d.cashExpected ?? 0);
+          setCashHandedOver(d.cashHandedOver ?? 0);
+          setRemainingBalance(d.remainingBalance ?? 0);
+          setProgressPercent(d.progressPercent ?? 100);
           if (d.status === 'VERIFIED') setTodayStatus('Verified');
           else if (d.status === 'PARTIALLY_HANDED_OVER') setTodayStatus('Partially Handed Over');
           else if (d.status === 'DIFFERENCE_FOUND') setTodayStatus('Difference Found');
           else setTodayStatus('Pending Verification');
 
           if (d.depotCounterInstruction) setDepotInstruction(d.depotCounterInstruction);
-          if (Array.isArray(d.handovers) && d.handovers.length > 0) {
+          if (Array.isArray(d.handovers)) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const mappedHandovers: HandoverRecord[] = d.handovers.map((h: any) => ({
               id: h.id,
@@ -240,6 +182,9 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
         }
       } catch (err) {
         console.warn('Could not load today settlement from DB:', err);
+        if (!ignore) setSettlementError('Could not load today settlement.');
+      } finally {
+        if (!ignore) setIsLoadingSettlements(false);
       }
     }
     loadToday();
@@ -260,7 +205,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
           : Array.isArray(result.data)
           ? result.data
           : [];
-        if (!ignore && result.success && rawList.length > 0) {
+        if (!ignore && result.success) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const mappedHistory: SettlementDay[] = rawList.map((s: any) => ({
             id: s.id,
@@ -507,7 +452,20 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
           </div>
 
           <div className="space-y-2.5">
-            {handoversList.map((item) => (
+            {isLoadingSettlements ? (
+              <div className="bg-white rounded-2xl p-5 border border-slate-200/80 text-center text-xs text-slate-400 font-medium">
+                Loading today&apos;s handovers...
+              </div>
+            ) : settlementError ? (
+              <div className="bg-rose-50 rounded-2xl p-4 border border-rose-200 text-center text-xs text-rose-700 font-medium">
+                {settlementError}
+              </div>
+            ) : handoversList.length === 0 ? (
+              <div className="bg-white rounded-2xl p-5 border border-slate-200/80 text-center text-xs text-slate-400 font-medium">
+                No cash handovers recorded today.
+              </div>
+            ) : (
+              handoversList.map((item) => (
               <div
                 key={item.id}
                 className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-2"
@@ -548,7 +506,8 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
                   </span>
                 </div>
               </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 

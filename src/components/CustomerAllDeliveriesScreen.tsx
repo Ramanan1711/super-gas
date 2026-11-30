@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ArrowLeft, Search, Wifi } from 'lucide-react';
 import CustomerInvoiceDetailScreen from './CustomerInvoiceDetailScreen';
 
@@ -19,109 +19,6 @@ export interface DeliveryHistoryItem {
   hasGst?: boolean;
 }
 
-const mockDeliveriesData: DeliveryHistoryItem[] = [
-  {
-    id: 'del-1',
-    invoiceNo: '#INV-20261018-052',
-    dateTime: '18 Oct 2026, 03:45 PM',
-    timestamp: 1792328700000,
-    specs: [
-      {
-        cylinderType: '19.5 KG',
-        details: '8x Delivered · 8x Collected',
-      },
-    ],
-    totalAmount: 7200,
-    totalDisplay: '₹7,200.00',
-    status: 'Paid',
-    hasGst: true,
-  },
-  {
-    id: 'del-2',
-    invoiceNo: '#INV-20261018-052',
-    dateTime: '18 Oct 2026, 03:45 PM',
-    timestamp: 1792328699000,
-    specs: [
-      {
-        cylinderType: '19.5 KG',
-        details: '8x Delivered · 8x Collected',
-      },
-      {
-        cylinderType: '33 KG',
-        details: '6x Delivered · 2x Collected',
-      },
-    ],
-    totalAmount: 7200,
-    totalDisplay: '₹7,200.00',
-    status: 'Paid',
-    hasGst: false,
-  },
-  {
-    id: 'del-3',
-    invoiceNo: '#INV-20261018-052',
-    dateTime: '18 Oct 2026, 03:45 PM',
-    timestamp: 1792328698000,
-    specs: [
-      {
-        cylinderType: '19.5 KG',
-        details: '8x Delivered · 8x Collected',
-      },
-    ],
-    totalAmount: 7200,
-    totalDisplay: '₹7,200.00',
-    status: 'Unpaid',
-    hasGst: false,
-  },
-  {
-    id: 'del-4',
-    invoiceNo: '#INV-20261018-052',
-    dateTime: '18 Oct 2026, 03:45 PM',
-    timestamp: 1792328697000,
-    specs: [
-      {
-        cylinderType: '19.5 KG',
-        details: '8x Delivered · 8x Collected',
-      },
-    ],
-    totalAmount: 7200,
-    totalDisplay: '₹7,200.00',
-    status: 'Partial Payment',
-    hasGst: false,
-  },
-  {
-    id: 'del-5',
-    invoiceNo: '#INV-20261018-052',
-    dateTime: '18 Oct 2026, 03:45 PM',
-    timestamp: 1792328696000,
-    specs: [
-      {
-        cylinderType: '19.5 KG',
-        details: '8x Delivered · 8x Collected',
-      },
-    ],
-    totalAmount: 7200,
-    totalDisplay: '₹7,200.00',
-    status: 'Paid',
-    hasGst: true,
-  },
-  {
-    id: 'del-6',
-    invoiceNo: '#INV-20261018-052',
-    dateTime: '18 Oct 2026, 03:45 PM',
-    timestamp: 1792328695000,
-    specs: [
-      {
-        cylinderType: '19.5 KG',
-        details: '8x Delivered · 8x Collected',
-      },
-    ],
-    totalAmount: 7200,
-    totalDisplay: '₹7,200.00',
-    status: 'Paid',
-    hasGst: false,
-  },
-];
-
 interface CustomerAllDeliveriesScreenProps {
   onBack?: () => void;
   customerName?: string;
@@ -129,13 +26,86 @@ interface CustomerAllDeliveriesScreenProps {
 
 export default function CustomerAllDeliveriesScreen({
   onBack,
+  customerName,
 }: CustomerAllDeliveriesScreenProps) {
+  const [deliveries, setDeliveries] = useState<DeliveryHistoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'highest' | 'lowest'>('newest');
   const [selectedInvoice, setSelectedInvoice] = useState<DeliveryHistoryItem | null>(null);
 
+  useEffect(() => {
+    let ignore = false;
+    async function loadDeliveries() {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const res = await fetch('/api/deliveries?status=DELIVERED');
+        if (!res.ok) {
+          if (!ignore) setLoadError('Could not load deliveries.');
+          return;
+        }
+        const data = await res.json();
+        const rawList = Array.isArray(data?.deliveries) ? data.deliveries : [];
+        const normalizedTarget = customerName?.trim().toLowerCase();
+
+        const mapped: DeliveryHistoryItem[] = rawList
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .filter((d: any) => {
+            if (!normalizedTarget) return true;
+            return (d.customer?.name || '').toLowerCase().includes(normalizedTarget);
+          })
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .map((d: any) => {
+            const dt = new Date(d.deliveredAt || d.createdAt);
+            const totalAmount = Number(d.amount || 0);
+            let status: DeliveryHistoryItem['status'] = 'Unpaid';
+            if (d.paymentStatus === 'PAID') status = 'Paid';
+            else if (d.paymentStatus === 'PARTIALLY_PAID') status = 'Partial Payment';
+
+            return {
+              id: d.id,
+              invoiceNo: `#INV-${String(d.id).slice(-8).toUpperCase()}`,
+              dateTime: dt.toLocaleString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+              }),
+              timestamp: dt.getTime(),
+              specs: [
+                {
+                  cylinderType: d.cylinderType || 'LPG Cylinder',
+                  details: `${d.quantity || 0}x Delivered · ${d.emptyCollected || 0}x Collected`,
+                },
+              ],
+              totalAmount,
+              totalDisplay: `₹${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              status,
+              hasGst: false,
+            };
+          });
+
+        if (!ignore) {
+          setDeliveries(mapped);
+        }
+      } catch {
+        if (!ignore) setLoadError('Could not load deliveries.');
+      } finally {
+        if (!ignore) setIsLoading(false);
+      }
+    }
+    loadDeliveries();
+    return () => {
+      ignore = true;
+    };
+  }, [customerName]);
+
   const filteredAndSorted = useMemo(() => {
-    let list = mockDeliveriesData.filter((item) => {
+    let list = deliveries.filter((item) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
@@ -156,7 +126,7 @@ export default function CustomerAllDeliveriesScreen({
     }
 
     return list;
-  }, [searchQuery, sortBy]);
+  }, [deliveries, searchQuery, sortBy]);
 
   if (selectedInvoice) {
     return (
@@ -252,7 +222,20 @@ export default function CustomerAllDeliveriesScreen({
 
       {/* Deliveries List */}
       <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-6 space-y-3.5">
-        {filteredAndSorted.map((item) => (
+        {isLoading ? (
+          <div className="bg-[#F8FAFC] rounded-2xl p-6 text-center text-xs text-slate-400 font-medium">
+            Loading deliveries...
+          </div>
+        ) : loadError ? (
+          <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 text-center text-xs text-rose-700 font-medium">
+            {loadError}
+          </div>
+        ) : filteredAndSorted.length === 0 ? (
+          <div className="bg-[#F8FAFC] rounded-2xl p-6 text-center text-xs text-slate-400 font-medium">
+            No deliveries found.
+          </div>
+        ) : (
+          filteredAndSorted.map((item) => (
           <div
             key={item.id}
             onClick={() => setSelectedInvoice(item)}
@@ -307,7 +290,8 @@ export default function CustomerAllDeliveriesScreen({
               </div>
             </div>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );

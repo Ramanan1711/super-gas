@@ -30,57 +30,12 @@ interface MovementRecord {
   footerStyle?: string;
 }
 
-const mockMovements: MovementRecord[] = [
-  {
-    id: 'mov-1',
-    type: 'delivered',
-    title: '6x 19.5 KG Commercial LPG',
-    subtitle: 'Hotel Annapoorna • #INV-20261024-08',
-    time: 'Today, 12:10 PM',
-    badgeText: '-6 Filled',
-    badgeStyle: 'bg-rose-100 text-rose-700',
-    footerText: 'Bal: 2 cyl',
-    footerStyle: 'text-slate-400',
-  },
-  {
-    id: 'mov-2',
-    type: 'empty-collected',
-    title: '5x 19.5 KG Commercial LPG',
-    subtitle: 'Hotel Annapoorna • #COL-20261024',
-    time: 'Today, 12:10 PM',
-    badgeText: '+5 Empty',
-    badgeStyle: 'bg-blue-100 text-blue-700',
-    footerText: 'Bal: 8 cyl',
-    footerStyle: 'text-slate-400',
-  },
-  {
-    id: 'mov-3',
-    type: 'stock-issued',
-    title: '15x Cylinders Multi-Spec',
-    subtitle: 'Gate Pass #GP-1094 (Depot Admin)',
-    time: 'Today, 08:15 AM',
-    badgeText: '+15 Filled',
-    badgeStyle: 'bg-emerald-100 text-emerald-700',
-    footerText: 'Depot Dispatch',
-    footerStyle: 'text-emerald-600',
-  },
-  {
-    id: 'mov-4',
-    type: 'handed-over',
-    title: '8x Empty Handed Over',
-    subtitle: 'Receipt #RET-20261023-018',
-    subDetail: '(Depot S. Raman)',
-    time: '23 Oct 2026, 06:30 PM',
-    badgeText: '-8 Empty',
-    badgeStyle: 'bg-blue-100 text-blue-700',
-    footerText: 'Handed Over',
-    footerStyle: 'text-slate-400',
-  },
-];
-
 export default function DeliveryStocksScreen() {
   const [filterType, setFilterType] = useState<'all' | 'issued' | 'delivered' | 'empty'>('all');
   const [showAllMovements, setShowAllMovements] = useState(false);
+  const [movements, setMovements] = useState<MovementRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [totalFilled, setTotalFilled] = useState(0);
   const [totalEmpty, setTotalEmpty] = useState(0);
   const [showHandoverModal, setShowHandoverModal] = useState(false);
@@ -99,40 +54,43 @@ export default function DeliveryStocksScreen() {
     depotName?: string;
     status?: string;
   }>({
-    name: 'Suresh Babu',
-    partnerCode: 'DP-003',
-    vehicleReg: 'TN 58 AX 4821',
-    vehicleModel: 'Van 03',
-    depotName: 'Madurai Central Depot',
+    name: 'Delivery Partner',
+    partnerCode: '...',
+    vehicleReg: '—',
+    vehicleModel: 'Delivery Van',
+    depotName: 'Depot',
     status: 'On Route',
   });
 
   // Fetch live vehicle inventory on mount & reload
-  const fetchInventory = async (targetReg?: string) => {
+  const fetchInventory = async () => {
     try {
-      const reg = targetReg || driverInfo.vehicleReg || 'TN 58 AX 4821';
-      const res = await fetch(`/api/inventory/vehicle?regNumber=${encodeURIComponent(reg)}`);
-      if (!res.ok) return;
+      setLoadError(null);
+      const res = await fetch('/api/inventory/vehicle');
+      if (!res.ok) {
+        setLoadError('Could not load vehicle stock.');
+        return;
+      }
       const result = await res.json();
       if (result.success && result.data?.summary) {
         setTotalFilled(result.data.summary.totalFilled);
         setTotalEmpty(result.data.summary.totalEmpty);
       }
+      if (result.success && Array.isArray(result.data?.movements)) {
+        setMovements(result.data.movements);
+      }
     } catch (err) {
       console.warn('Could not load live inventory from database:', err);
+      setLoadError('Could not load vehicle stock.');
     }
   };
 
   useEffect(() => {
     let ignore = false;
     async function loadData() {
+      setIsLoading(true);
+      setLoadError(null);
       try {
-        let activeReg = 'TN 58 AX 4821';
-        let activeCode = 'DP-003';
-        let activeName = 'Suresh Babu';
-        let activeModel = 'Van 03';
-        let activeDepot = 'Madurai Central Depot';
-
         // 1. Resolve driver and vehicle from session
         try {
           const meRes = await fetch('/api/auth/me');
@@ -140,45 +98,43 @@ export default function DeliveryStocksScreen() {
             const meData = await meRes.json();
             const partner = meData?.data?.partnerProfile;
             const user = meData?.data?.user;
-            if (partner || user) {
-              activeName = partner?.name || user?.name || activeName;
-              activeCode = partner?.partnerCode || activeCode;
-              if (partner?.assignedVehicle?.regNumber) {
-                activeReg = partner.assignedVehicle.regNumber;
-                activeModel = partner.assignedVehicle.model || 'Delivery Van';
-              }
-              if (partner?.depot?.name) {
-                activeDepot = partner.depot.name;
-              }
-              if (!ignore) {
-                setDriverInfo({
-                  name: activeName,
-                  partnerCode: activeCode,
-                  vehicleReg: activeReg,
-                  vehicleModel: activeModel,
-                  depotName: activeDepot,
-                  status:
-                    partner?.status === 'ACTIVE' || partner?.status === 'ON_DUTY'
-                      ? 'On Route'
-                      : 'Off Duty',
-                });
-              }
+            if ((partner || user) && !ignore) {
+              setDriverInfo({
+                name: partner?.name || user?.name || 'Delivery Partner',
+                partnerCode: partner?.partnerCode || '—',
+                vehicleReg: partner?.assignedVehicle?.regNumber || '—',
+                vehicleModel: partner?.assignedVehicle?.model || 'Delivery Van',
+                depotName: partner?.depot?.name || 'Depot',
+                status:
+                  partner?.status === 'ACTIVE' || partner?.status === 'ON_DUTY'
+                    ? 'On Route'
+                    : 'Off Duty',
+              });
             }
           }
         } catch (authErr) {
           console.warn('Could not fetch active user for vehicle info:', authErr);
         }
 
-        // 2. Fetch inventory for resolved vehicle
-        const res = await fetch(`/api/inventory/vehicle?regNumber=${encodeURIComponent(activeReg)}`);
-        if (!res.ok) return;
+        // 2. Fetch inventory & movement logs for authenticated vehicle
+        const res = await fetch('/api/inventory/vehicle');
+        if (!res.ok) {
+          if (!ignore) setLoadError('Could not load vehicle stock.');
+          return;
+        }
         const result = await res.json();
         if (!ignore && result.success && result.data?.summary) {
           setTotalFilled(result.data.summary.totalFilled);
           setTotalEmpty(result.data.summary.totalEmpty);
         }
+        if (!ignore && result.success && Array.isArray(result.data?.movements)) {
+          setMovements(result.data.movements);
+        }
       } catch (err) {
         console.warn('Could not load live inventory from database:', err);
+        if (!ignore) setLoadError('Could not load vehicle stock.');
+      } finally {
+        if (!ignore) setIsLoading(false);
       }
     }
     loadData();
@@ -216,7 +172,7 @@ export default function DeliveryStocksScreen() {
         throw new Error(result.error?.message || 'Failed to submit stock handover');
       }
 
-      await fetchInventory(driverInfo.vehicleReg);
+      await fetchInventory();
       setShowHandoverModal(false);
       setTransferNotes('');
       setToastMsg(
@@ -233,12 +189,14 @@ export default function DeliveryStocksScreen() {
   };
 
   const filteredMovements = useMemo(() => {
-    if (filterType === 'all') return mockMovements;
-    if (filterType === 'issued') return mockMovements.filter((m) => m.type === 'stock-issued');
-    if (filterType === 'delivered') return mockMovements.filter((m) => m.type === 'delivered');
-    if (filterType === 'empty') return mockMovements.filter((m) => m.type === 'empty-collected' || m.type === 'handed-over');
-    return mockMovements;
-  }, [filterType]);
+    if (filterType === 'all') return movements;
+    if (filterType === 'issued') return movements.filter((m) => m.type === 'stock-issued');
+    if (filterType === 'delivered') return movements.filter((m) => m.type === 'delivered');
+    if (filterType === 'empty') return movements.filter((m) => m.type === 'empty-collected' || m.type === 'handed-over');
+    return movements;
+  }, [filterType, movements]);
+
+  const visibleMovements = showAllMovements ? filteredMovements : filteredMovements.slice(0, 6);
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-[#F8FAFC] overflow-hidden">
@@ -560,76 +518,92 @@ export default function DeliveryStocksScreen() {
 
         {/* Movements Activity List */}
         <div className="space-y-2.5">
-          {filteredMovements.map((mov) => (
-            <div
-              key={mov.id}
-              className="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-2xs flex items-center justify-between transition hover:shadow-xs"
-            >
-              <div className="flex items-center gap-3">
-                {mov.type === 'delivered' && (
-                  <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                    <ArrowUpRight className="w-4 h-4 stroke-[2.4]" />
-                  </div>
-                )}
-                {mov.type === 'empty-collected' && (
-                  <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                    <ArrowDownLeft className="w-4 h-4 stroke-[2.4]" />
-                  </div>
-                )}
-                {mov.type === 'stock-issued' && (
-                  <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                    <Check className="w-4 h-4 stroke-[2.8]" />
-                  </div>
-                )}
-                {mov.type === 'handed-over' && (
-                  <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                    <Building2 className="w-4 h-4 stroke-[2.2]" />
-                  </div>
-                )}
-
-                <div>
-                  <h4 className="text-xs font-black text-slate-900">{mov.title}</h4>
-                  <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                    {mov.subtitle}
-                  </p>
-                  {mov.subDetail && (
-                    <p className="text-[10px] text-slate-400 font-medium">
-                      {mov.subDetail}
-                    </p>
+          {isLoading ? (
+            <div className="bg-white rounded-2xl p-6 border border-slate-100 text-center text-xs text-slate-400 font-medium">
+              Loading stock movements...
+            </div>
+          ) : loadError ? (
+            <div className="bg-rose-50 rounded-2xl p-4 border border-rose-200 text-center text-xs text-rose-700 font-medium">
+              {loadError}
+            </div>
+          ) : visibleMovements.length === 0 ? (
+            <div className="bg-white rounded-2xl p-6 border border-slate-100 text-center text-xs text-slate-400 font-medium">
+              No stock movements recorded yet.
+            </div>
+          ) : (
+            visibleMovements.map((mov) => (
+              <div
+                key={mov.id}
+                className="bg-white rounded-2xl p-3.5 border border-slate-100 shadow-2xs flex items-center justify-between transition hover:shadow-xs"
+              >
+                <div className="flex items-center gap-3">
+                  {mov.type === 'delivered' && (
+                    <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                      <ArrowUpRight className="w-4 h-4 stroke-[2.4]" />
+                    </div>
                   )}
-                  <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                    {mov.time}
+                  {mov.type === 'empty-collected' && (
+                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                      <ArrowDownLeft className="w-4 h-4 stroke-[2.4]" />
+                    </div>
+                  )}
+                  {mov.type === 'stock-issued' && (
+                    <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <Check className="w-4 h-4 stroke-[2.8]" />
+                    </div>
+                  )}
+                  {mov.type === 'handed-over' && (
+                    <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4 stroke-[2.2]" />
+                    </div>
+                  )}
+
+                  <div>
+                    <h4 className="text-xs font-black text-slate-900">{mov.title}</h4>
+                    <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                      {mov.subtitle}
+                    </p>
+                    {mov.subDetail && (
+                      <p className="text-[10px] text-slate-400 font-medium">
+                        {mov.subDetail}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                      {mov.time}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <span className={`inline-block text-[10px] font-black px-2 py-0.5 rounded-md ${mov.badgeStyle}`}>
+                    {mov.badgeText}
+                  </span>
+                  <p className={`text-[10px] font-medium mt-1 ${mov.footerStyle || 'text-slate-400'}`}>
+                    {mov.footerText}
                   </p>
                 </div>
               </div>
-
-              <div className="text-right shrink-0">
-                <span className={`inline-block text-[10px] font-black px-2 py-0.5 rounded-md ${mov.badgeStyle}`}>
-                  {mov.badgeText}
-                </span>
-                <p className={`text-[10px] font-medium mt-1 ${mov.footerStyle || 'text-slate-400'}`}>
-                  {mov.footerText}
-                </p>
-              </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
 
         {/* View All Movements Link */}
-        <div className="pt-1 pb-4 text-center">
-          <button
-            type="button"
-            onClick={() => setShowAllMovements(!showAllMovements)}
-            className="text-xs font-bold text-[#BC0118] hover:text-red-800 transition inline-flex items-center gap-1 cursor-pointer"
-          >
-            <span>View All Movements (18)</span>
-            {showAllMovements ? (
-              <ChevronUp className="w-3.5 h-3.5 stroke-[2.5]" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 stroke-[2.5]" />
-            )}
-          </button>
-        </div>
+        {filteredMovements.length > 6 && (
+          <div className="pt-1 pb-4 text-center">
+            <button
+              type="button"
+              onClick={() => setShowAllMovements(!showAllMovements)}
+              className="text-xs font-bold text-[#BC0118] hover:text-red-800 transition inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span>{showAllMovements ? 'Show Fewer Movements' : `View All Movements (${filteredMovements.length})`}</span>
+              {showAllMovements ? (
+                <ChevronUp className="w-3.5 h-3.5 stroke-[2.5]" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 stroke-[2.5]" />
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Stock Handover / Reload Modal */}
