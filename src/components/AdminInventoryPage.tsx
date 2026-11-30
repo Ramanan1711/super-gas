@@ -116,11 +116,11 @@ export default function AdminInventoryPage() {
     setQuickIssueRows((prev) => prev.filter((row) => row.id !== id));
   };
 
-  // Record Empty Return Form State (matching exact Figma design)
-  const [returnPartner, setReturnPartner] = useState(
-    'Suresh Babu (DP-003) · Expected Empties: 9 units'
-  );
-  const [returnQty, setReturnQty] = useState('9');
+  // Record Empty Return Form State
+  const [returnPartner, setReturnPartner] = useState('');
+  const [returnProductId, setReturnProductId] = useState('');
+  const [returnQty, setReturnQty] = useState('1');
+  const [returningEmpty, setReturningEmpty] = useState(false);
   const [inspectionRemarks, setInspectionRemarks] = useState(
     'All seals checked; zero tare-weight valve leakages'
   );
@@ -430,6 +430,7 @@ export default function AdminInventoryPage() {
                   : { ...item, size: productsList[idx % productsList.length].productId }
               )
             );
+            setReturnProductId((prev) => (validIds.has(prev) ? prev : productsList[0].productId));
           }
         }
       }
@@ -459,6 +460,9 @@ export default function AdminInventoryPage() {
             const validPartnerIds = new Set(mappedMovements.map((m) => m.id));
             setIssuePartner((prev) => (validPartnerIds.has(prev) ? prev : mappedMovements[0].id));
             setModalSelectedPartner((prev) =>
+              validPartnerIds.has(prev) ? prev : mappedMovements[0].id
+            );
+            setReturnPartner((prev) =>
               validPartnerIds.has(prev) ? prev : mappedMovements[0].id
             );
           }
@@ -681,46 +685,89 @@ export default function AdminInventoryPage() {
   };
 
   // Record Empty Return Submit
-  const handleEmptyReturnSubmit = (e: React.FormEvent) => {
+  const handleEmptyReturnSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (returningEmpty) return;
+
     const qtyNum = parseInt(returnQty, 10) || 0;
-    if (qtyNum === 0) {
+    if (qtyNum <= 0) {
       triggerToast('Please specify returned empty cylinder quantity.');
       return;
     }
 
-    const partnerName = returnPartner.split(' (')[0];
-    setMovements((prev) =>
-      prev.map((p) => {
-        if (p.name.includes(partnerName)) {
-          return {
-            ...p,
-            emptyDeposited: p.emptyDeposited + qtyNum,
-            currentEmpty: Math.max(0, p.currentEmpty - qtyNum),
-          };
-        }
-        return p;
-      })
-    );
+    const selectedPartner = movements.find((m) => m.id === returnPartner);
+    if (!selectedPartner) {
+      triggerToast('Please select a valid returning delivery partner.');
+      return;
+    }
 
-    const newRef = `#MV-20261016-${(auditRecords.length + 1).toString().padStart(2, '0')}`;
-    setAuditRecords((prev) => [
-      {
-        id: `a-${prev.length + 1}`,
-        ref: newRef,
-        dateTime: 'Oct 16, Just Now',
-        type: 'Empty Return',
-        condition: 'EMPTY',
-        quantity: `+${qtyNum} units`,
-        source: returnPartner,
-        destination: 'Depot Yard Empties',
-        recordedBy: 'Agency Admin',
-        status: 'COMPLETED',
-      },
-      ...prev,
-    ]);
+    const matchedProduct =
+      depotProducts.find((p) => p.productId === returnProductId) || depotProducts[0];
+    if (!matchedProduct) {
+      triggerToast('No cylinder product available to record return.');
+      return;
+    }
 
-    triggerToast(`Empty cylinder receipt confirmed: ${qtyNum} units from ${partnerName}.`);
+    setReturningEmpty(true);
+    try {
+      const res = await fetch('/api/inventory/handover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          partnerId: selectedPartner.id,
+          partnerCode: selectedPartner.code,
+          transferType: 'UNLOAD_VEHICLE',
+          notes:
+            inspectionRemarks.trim() ||
+            `Depot gate empty check-in${inspectionChecked ? ' (valve & cap verified)' : ''}`,
+          items: [
+            {
+              productId: matchedProduct.productId,
+              productCode: matchedProduct.code,
+              filledQuantity: 0,
+              emptyQuantity: qtyNum,
+            },
+          ],
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        triggerToast(
+          data?.error?.message || data?.message || 'Failed to record empty cylinder return.'
+        );
+        return;
+      }
+
+      const transferCode =
+        data.data?.transfer?.transferCode || `#MV-${Date.now().toString().slice(-6)}`;
+
+      setAuditRecords((prev) => [
+        {
+          id: data.data?.transfer?.id || `a-${Date.now()}`,
+          ref: transferCode,
+          dateTime: 'Just Now',
+          type: 'Empty Return',
+          condition: 'EMPTY',
+          quantity: `+${qtyNum} units`,
+          source: `${selectedPartner.name} (${selectedPartner.code})`,
+          destination: 'Depot Yard Empties',
+          recordedBy: 'Agency Admin',
+          status: 'COMPLETED',
+        },
+        ...prev,
+      ]);
+
+      await refreshInventoryData();
+      triggerToast(
+        `Empty cylinder receipt ${transferCode} confirmed: ${qtyNum} units from ${selectedPartner.name}.`
+      );
+    } catch (err) {
+      console.error('Error recording empty return:', err);
+      triggerToast('Network error while recording empty cylinder return.');
+    } finally {
+      setReturningEmpty(false);
+    }
   };
 
   // Export CSV
@@ -1654,18 +1701,40 @@ export default function AdminInventoryPage() {
                         onChange={(e) => setReturnPartner(e.target.value)}
                         className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                       >
-                        <option value="Suresh Babu (DP-003) · Expected Empties: 9 units">
-                          Suresh Babu (DP-003) · Expected Empties: 9 units
-                        </option>
-                        <option value="Rajesh Kumar (DP-001) · Expected Empties: 14 units">
-                          Rajesh Kumar (DP-001) · Expected Empties: 14 units
-                        </option>
-                        <option value="Mohamed Irfan (DP-002) · Expected Empties: 8 units">
-                          Mohamed Irfan (DP-002) · Expected Empties: 8 units
-                        </option>
-                        <option value="Karthik Raja (DP-004) · Expected Empties: 4 units">
-                          Karthik Raja (DP-004) · Expected Empties: 4 units
-                        </option>
+                        {movements.length === 0 ? (
+                          <option value="">Loading partners...</option>
+                        ) : (
+                          movements.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name} ({m.code}) · Expected Empties: {m.currentEmpty} units
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
+                    </div>
+                  </div>
+
+                  {/* Cylinder Type */}
+                  <div>
+                    <label className="text-xs font-bold text-slate-900 uppercase tracking-wider block mb-2">
+                      Cylinder Type
+                    </label>
+                    <div className="relative">
+                      <select
+                        value={returnProductId}
+                        onChange={(e) => setReturnProductId(e.target.value)}
+                        className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
+                      >
+                        {depotProducts.length === 0 ? (
+                          <option value="">Loading cylinder types...</option>
+                        ) : (
+                          depotProducts.map((prod) => (
+                            <option key={prod.productId} value={prod.productId}>
+                              {prod.label}
+                            </option>
+                          ))
+                        )}
                       </select>
                       <ChevronDown className="w-5 h-5 text-slate-600 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2.2]" />
                     </div>
@@ -1678,7 +1747,7 @@ export default function AdminInventoryPage() {
                         Expected Empty Custody
                       </label>
                       <div className="w-full bg-[#F1F4FA] rounded-2xl py-3.5 px-4 text-center text-slate-600 font-medium text-base sm:text-lg flex items-center justify-center">
-                        9 units
+                        {movements.find((m) => m.id === returnPartner)?.currentEmpty ?? 0} units
                       </div>
                     </div>
 
@@ -1730,10 +1799,15 @@ export default function AdminInventoryPage() {
                   {/* Submit Button */}
                   <button
                     type="submit"
-                    className="w-full bg-[#101828] hover:bg-slate-800 active:scale-98 text-white font-bold text-sm sm:text-base py-3.5 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
+                    disabled={returningEmpty}
+                    className="w-full bg-[#101828] hover:bg-slate-800 disabled:opacity-60 active:scale-98 text-white font-bold text-sm sm:text-base py-3.5 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
                   >
                     <CheckCircle2 className="w-5 h-5 text-white stroke-[2.2]" />
-                    <span>Confirm Empty Receipt into Depot</span>
+                    <span>
+                      {returningEmpty
+                        ? 'Confirming Receipt...'
+                        : 'Confirm Empty Receipt into Depot'}
+                    </span>
                   </button>
                 </form>
               </div>
