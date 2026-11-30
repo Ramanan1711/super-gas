@@ -10,10 +10,7 @@ import {
   EyeOff,
   ArrowRight,
   ShieldAlert,
-  ShieldCheck,
-  Truck,
   CheckCircle2,
-  Sparkles,
 } from 'lucide-react';
 import LoginTruckBackground from '@/components/LoginTruckBackground';
 
@@ -92,19 +89,6 @@ export default function LoginPage() {
     setPassword(e.target.value);
     if (errorMessage) setErrorMessage(null);
     if (successInfo) setSuccessInfo(null);
-  };
-
-  const setDemoAccount = (type: 'ADMIN' | 'DRIVER') => {
-    setErrorMessage(null);
-    setSuccessInfo(null);
-    setLoading(false);
-    if (type === 'ADMIN') {
-      setPhoneOrEmail('9080995108');
-      setPassword('supergas123');
-    } else {
-      setPhoneOrEmail('DP-006');
-      setPassword('supergas123');
-    }
   };
 
   return (
@@ -223,52 +207,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Fillers for Testing */}
-          <div className="pt-2 border-t border-slate-800">
-            <div className="flex items-center gap-1.5 mb-2.5 text-slate-400 text-[11px] font-bold uppercase tracking-wider">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Quick Login (Click to Fill)</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-left">
-              {/* Admin Button */}
-              <button
-                type="button"
-                onClick={() => setDemoAccount('ADMIN')}
-                className="bg-slate-950/70 hover:bg-slate-800/80 border border-slate-700/70 rounded-xl p-2.5 transition text-left cursor-pointer group"
-              >
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white group-hover:text-red-400">
-                  <ShieldCheck className="w-3.5 h-3.5 text-red-500" />
-                  <span>Admin Flow</span>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-                  ID: 9080995108
-                </p>
-                <p className="text-[10px] text-emerald-400 font-medium">
-                  &rarr; Admin Dashboard
-                </p>
-              </button>
-
-              {/* Delivery Partner Button */}
-              <button
-                type="button"
-                onClick={() => setDemoAccount('DRIVER')}
-                className="bg-slate-950/70 hover:bg-slate-800/80 border border-slate-700/70 rounded-xl p-2.5 transition text-left cursor-pointer group"
-              >
-                <div className="flex items-center gap-1.5 text-xs font-bold text-white group-hover:text-blue-400">
-                  <Truck className="w-3.5 h-3.5 text-blue-500" />
-                  <span>Delivery Partner</span>
-                </div>
-                <p className="text-[10px] text-slate-400 mt-0.5 truncate">
-                  ID: DP-006 (Varun)
-                </p>
-                <p className="text-[10px] text-blue-400 font-medium">
-                  &rarr; Delivery Terminal
-                </p>
-              </button>
-            </div>
-          </div>
         </div>
 
         {/* Security Footer Notice */}
