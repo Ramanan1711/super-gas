@@ -1,8 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { getAgencySettings, getGstPercentForCustomerType } from '@/lib/agency-settings';
-import { CompleteDeliveryInput } from '@/lib/validations/delivery.schema';
-import { CreateHandoverEventInput } from '@/lib/validations/settlement.schema';
-import { StockTransferInput } from '@/lib/validations/inventory.schema';
+import type { CompleteDeliveryInput } from '@/lib/validations/delivery.schema';
+import type { CreateHandoverEventInput } from '@/lib/validations/settlement.schema';
+import type { StockTransferInput } from '@/lib/validations/inventory.schema';
 
 /**
  * Service providing atomic database transactions (using prisma.$transaction)

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ZodError, ZodSchema } from 'zod';
+import { ZodError, type ZodSchema } from 'zod';
 import { Prisma, UserRole } from '@prisma/client';
 import { prisma } from './prisma';
 import { verifySessionToken } from './session';

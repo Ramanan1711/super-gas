@@ -1,0 +1,195 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
+import { prisma } from '@/lib/prisma';
+
+describe('DeliveryTransactionService', () => {
+  it('completes delivery: deducts vehicle filled stock, creates GST invoice, updates customer ledger & cash settlement', async (t) => {
+    const calls = {
+      vehicleInventoryUpdates: [] as Array<Record<string, unknown>>,
+      invoicesCreated: [] as Array<Record<string, unknown>>,
+      customerUpdates: [] as Array<Record<string, unknown>>,
+      ledgerEntries: [] as Array<Record<string, unknown>>,
+      settlementCreates: [] as Array<Record<string, unknown>>,
+    };
+
+    const mockTx = {
+      agencyConfig: {
+        findUnique: async () => null, // uses DEFAULT_AGENCY_SETTINGS (18% commercial GST)
+      },
+      deliveryTask: {
+        findUnique: async () => ({
+          id: 'task_1',
+          status: 'PENDING',
+          notes: null,
+          customerId: 'cust_1',
+          customer: {
+            id: 'cust_1',
+            name: 'Hotel Annapoorna',
+            customerType: 'COMMERCIAL',
+            creditDays: 15,
+            currentBalance: 500,
+          },
+          trip: {
+            id: 'trip_1',
+            partnerId: 'partner_1',
+            vehicleId: 'veh_1',
+          },
+        }),
+        update: async () => ({ id: 'task_1', status: 'COMPLETED' }),
+      },
+      deliveryItem: {
+        deleteMany: async () => ({ count: 0 }),
+        create: async () => ({ id: 'di_1' }),
+      },
+      vehicleInventory: {
+        findUnique: async () => ({
+          vehicleId: 'veh_1',
+          productId: 'prod_19kg',
+          filledCount: 20,
+          emptyCount: 3,
+        }),
+        update: async (args: Record<string, unknown>) => {
+          calls.vehicleInventoryUpdates.push(args);
+          return args;
+        },
+      },
+      invoice: {
+        count: async () => 4,
+        create: async (args: { data: Record<string, unknown> }) => {
+          calls.invoicesCreated.push(args.data);
+          return { id: 'inv_1', ...args.data };
+        },
+      },
+      paymentTransaction: {
+        create: async (args: { data: Record<string, unknown> }) => ({ id: 'pay_1', ...args.data }),
+      },
+      customer: {
+        update: async (args: { data: Record<string, unknown> }) => {
+          calls.customerUpdates.push(args.data);
+          return args.data;
+        },
+      },
+      customerLedgerEntry: {
+        create: async (args: { data: Record<string, unknown> }) => {
+          calls.ledgerEntries.push(args.data);
+          return args.data;
+        },
+      },
+      dailySettlement: {
+        findUnique: async () => null,
+        create: async (args: { data: Record<string, unknown> }) => {
+          calls.settlementCreates.push(args.data);
+          return args.data;
+        },
+      },
+    };
+
+    const origTx = prisma.$transaction;
+    (prisma as { $transaction: unknown }).$transaction = async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+      fn(mockTx);
+    t.after(() => {
+      prisma.$transaction = origTx;
+    });
+
+    // 2 cylinders @ 1000 = 2000 subtotal + 18% GST (360) = 2360 total; collect 1360 cash -> 1000 balanceDue
+    const result = await DeliveryTransactionService.completeDelivery({
+      taskId: 'task_1',
+      paymentMethod: 'CASH',
+      amountCollected: 1360,
+      items: [
+        {
+          productId: 'prod_19kg',
+          filledDelivered: 2,
+          emptyCollected: 2,
+          unitPrice: 1000,
+        },
+      ],
+    });
+
+    // 1. Stock deduction: 20 - 2 = 18 filled, 3 + 2 = 5 empty
+    assert.equal(calls.vehicleInventoryUpdates.length, 1);
+    assert.deepEqual(calls.vehicleInventoryUpdates[0].data, {
+      filledCount: 18,
+      emptyCount: 5,
+    });
+
+    // 2. Invoice GST & partial payment status
+    assert.equal(calls.invoicesCreated.length, 1);
+    assert.equal(calls.invoicesCreated[0].subtotal, 2000);
+    assert.equal(calls.invoicesCreated[0].taxAmount, 360);
+    assert.equal(calls.invoicesCreated[0].totalAmount, 2360);
+    assert.equal(calls.invoicesCreated[0].paidAmount, 1360);
+    assert.equal(calls.invoicesCreated[0].balanceDue, 1000);
+    assert.equal(calls.invoicesCreated[0].paymentStatus, 'PARTIALLY_PAID');
+
+    // 3. Customer balance updated: 500 + 1000 = 1500, and 2 ledger entries (INVOICE + PAYMENT)
+    assert.equal(result.newCustomerBalance, 1500);
+    assert.equal(calls.customerUpdates[0].currentBalance, 1500);
+    assert.equal(calls.ledgerEntries.length, 2);
+    assert.equal(calls.ledgerEntries[0].type, 'INVOICE');
+    assert.equal(calls.ledgerEntries[1].type, 'PAYMENT');
+
+    // 4. Daily settlement cashExpected incremented by cash collected
+    assert.equal(calls.settlementCreates.length, 1);
+    assert.equal(calls.settlementCreates[0].cashExpected, 1360);
+    assert.equal(calls.settlementCreates[0].remainingBalance, 1360);
+  });
+
+  it('records cash handover and transitions settlement from PARTIALLY_HANDED_OVER to VERIFIED', async (t) => {
+    let settlementState = {
+      id: 'set_1',
+      businessDate: new Date('2026-11-30'),
+      partnerId: 'partner_1',
+      cashExpected: 5000,
+      cashHandedOver: 2000,
+      remainingBalance: 3000,
+      status: 'PARTIALLY_HANDED_OVER',
+      auditRemarks: null as string | null,
+    };
+
+    const mockTx = {
+      dailySettlement: {
+        findUnique: async () => settlementState,
+        update: async ({ data }: { data: Partial<typeof settlementState> }) => {
+          settlementState = { ...settlementState, ...data };
+          return settlementState;
+        },
+      },
+      cashHandoverEvent: {
+        count: async () => 1,
+        create: async ({ data }: { data: Record<string, unknown> }) => ({ id: 'hnd_2', ...data }),
+      },
+      deliveryPartner: {
+        update: async () => ({ id: 'partner_1', status: 'OFF_DUTY' }),
+      },
+    };
+
+    const origTx = prisma.$transaction;
+    (prisma as { $transaction: unknown }).$transaction = async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+      fn(mockTx);
+    t.after(() => {
+      prisma.$transaction = origTx;
+    });
+
+    const res1 = await DeliveryTransactionService.recordCashHandover({
+      partnerId: 'partner_1',
+      amount: 1000,
+      dropType: 'AFTERNOON_DROP',
+      receivedByName: 'S. Raman (Admin)',
+    });
+    assert.equal(res1.settlement.cashHandedOver, 3000);
+    assert.equal(res1.settlement.remainingBalance, 2000);
+    assert.equal(res1.settlement.status, 'PARTIALLY_HANDED_OVER');
+
+    const res2 = await DeliveryTransactionService.recordCashHandover({
+      partnerId: 'partner_1',
+      amount: 2000,
+      dropType: 'END_OF_SHIFT',
+      receivedByName: 'S. Raman (Admin)',
+    });
+    assert.equal(res2.settlement.cashHandedOver, 5000);
+    assert.equal(res2.settlement.remainingBalance, 0);
+    assert.equal(res2.settlement.status, 'VERIFIED');
+  });
+});

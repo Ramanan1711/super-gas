@@ -7,6 +7,7 @@
     "build": "prisma generate && next build --webpack",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --import ./src/test-loader.mjs --test 'src/**/*.test.ts'",
     "seed": "node prisma/seed.mjs",
     "postinstall": "prisma generate"
   },
