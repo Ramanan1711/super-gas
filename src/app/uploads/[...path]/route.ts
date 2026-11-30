@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs/promises';
 import { prisma } from '@/lib/prisma';
+import { requireAuth } from '@/lib/api-middleware';
+import { isObjectStorageConfigured, getSignedDownloadUrl } from '@/lib/object-storage';
 
 const MIME_MAP: Record<string, string> = {
   '.png': 'image/png',
@@ -16,28 +18,47 @@ export async function GET(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> }
 ) {
+  const auth = await requireAuth(req);
+  if (!auth.authorized) return auth.response;
+
   const { path: segments } = await context.params;
   if (!segments || segments.length === 0) {
     return new NextResponse('Not found', { status: 404 });
+  }
+
+  const objectKey = segments.join('/');
+
+  // 1. Serve via short-lived signed URL when S3-compatible object storage is configured
+  if (isObjectStorageConfigured()) {
+    const signedUrl = getSignedDownloadUrl(objectKey, 300);
+    return NextResponse.redirect(signedUrl, {
+      status: 302,
+      headers: {
+        'Cache-Control': 'private, no-store',
+      },
+    });
   }
 
   const filename = segments[segments.length - 1];
   const ext = path.extname(filename).toLowerCase();
   const contentType = MIME_MAP[ext] || 'application/octet-stream';
 
-  // 1. Try serving from local filesystem if available (e.g. localhost or committed files)
+  // 2. Fallback to local filesystem in development (with path traversal guard)
   try {
-    const localFilePath = path.join(process.cwd(), 'public', 'uploads', ...segments);
-    const fileBuffer = await fs.readFile(localFilePath);
-    return new NextResponse(fileBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      },
-    });
+    const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
+    const localFilePath = path.resolve(uploadsRoot, ...segments);
+    if (localFilePath.startsWith(uploadsRoot + path.sep)) {
+      const fileBuffer = await fs.readFile(localFilePath);
+      return new NextResponse(fileBuffer, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': 'private, max-age=3600',
+        },
+      });
+    }
   } catch {
-    // File not on local filesystem (common in serverless / Vercel)
+    // File not on local filesystem
   }
 
   // 2. Try looking up in database by claim receiptUrl containing this filename

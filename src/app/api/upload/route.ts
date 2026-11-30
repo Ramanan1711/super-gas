@@ -3,7 +3,12 @@ import path from 'path';
 import fs from 'fs/promises';
 import crypto from 'crypto';
 import { withApiHandler, requireAuth } from '@/lib/api-middleware';
-import { successResponse, badRequestResponse } from '@/lib/api-response';
+import { successResponse, badRequestResponse, errorResponse } from '@/lib/api-response';
+import {
+  isObjectStorageConfigured,
+  uploadToObjectStorage,
+  getSignedDownloadUrl,
+} from '@/lib/object-storage';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB in bytes
 
@@ -74,19 +79,54 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     ? folder
     : 'general';
 
-  // 6. Write file directly to public/uploads disk storage
+  // 6. Upload to S3-compatible object storage when configured (or local disk in dev)
+  const objectKey = `${targetSubfolder}/${uniqueFilename}`;
+  const fileUrl = `/uploads/${targetSubfolder}/${uniqueFilename}`;
+
+  if (isObjectStorageConfigured()) {
+    await uploadToObjectStorage({
+      key: objectKey,
+      body: buffer,
+      contentType: mimeType,
+    });
+
+    const signedUrl = getSignedDownloadUrl(objectKey, 300);
+    return successResponse(
+      {
+        url: fileUrl,
+        fileUrl,
+        signedUrl,
+        storage: 's3',
+        objectKey,
+        filename: uniqueFilename,
+        originalName,
+        mimeType,
+        size: file.size,
+        folder: targetSubfolder,
+        uploadedAt: new Date().toISOString(),
+      },
+      201
+    );
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    return errorResponse(
+      'Cloud object storage is not configured (set S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, and S3_ENDPOINT).',
+      'STORAGE_NOT_CONFIGURED',
+      503
+    );
+  }
+
   const uploadDir = path.join(process.cwd(), 'public', 'uploads', targetSubfolder);
   await fs.mkdir(uploadDir, { recursive: true });
   const filePath = path.join(uploadDir, uniqueFilename);
   await fs.writeFile(filePath, buffer);
 
-  // Clean relative path URL for database storage to prevent PostgreSQL text column bloat
-  const fileUrl = `/uploads/${targetSubfolder}/${uniqueFilename}`;
-
   return successResponse(
     {
       url: fileUrl,
       fileUrl,
+      storage: 'local',
       filename: uniqueFilename,
       originalName,
       mimeType,
