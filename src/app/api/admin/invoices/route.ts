@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, errorResponse } from '@/lib/api-response';
+import { getAgencySettings, getDefaultCylinderPrice, getGstPercentForCustomerType } from '@/lib/agency-settings';
 import { Prisma, PaymentStatus, PaymentMethod } from '@prisma/client';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
@@ -518,19 +519,26 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   }
 
   // Case 2: CREATE_INVOICE (Ad-hoc Invoice Generation)
+  const settings = await getAgencySettings();
   const customerInput = body.customerId || body.customer || body.customerName;
   const cylinderType = body.cylinderType || '19kg Commercial';
   const quantity = Math.max(1, parseInt(String(body.quantity || '1'), 10) || 1);
-  const rate = Math.max(0, parseFloat(String(body.rate || '240')) || 240);
+  const parsedRate = parseFloat(String(body.rate ?? ''));
+  const rate = !isNaN(parsedRate) && parsedRate > 0
+    ? parsedRate
+    : getDefaultCylinderPrice(cylinderType, settings.commercialPricing);
   const subtotal = quantity * rate;
-  const taxAmount = parseFloat(String(body.taxAmount || '0')) || 0;
-  const totalAmount = subtotal + taxAmount;
 
   const result = await prisma.$transaction(async (tx) => {
     const customer = await resolveCustomer(customerInput, tx);
     if (!customer) {
       throw new Error('Customer not found for invoice creation');
     }
+
+    const explicitTax = body.taxAmount !== undefined && body.taxAmount !== '' ? parseFloat(String(body.taxAmount)) : NaN;
+    const gstPercent = getGstPercentForCustomerType(customer.customerType, settings.commercialPricing);
+    const taxAmount = !isNaN(explicitTax) ? explicitTax : Math.round(subtotal * (gstPercent / 100) * 100) / 100;
+    const totalAmount = subtotal + taxAmount;
 
     // Generate unique invoice number
     const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');

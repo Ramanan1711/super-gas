@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { getAgencySettings, getGstPercentForCustomerType } from '@/lib/agency-settings';
 import { CompleteDeliveryInput } from '@/lib/validations/delivery.schema';
 import { CreateHandoverEventInput } from '@/lib/validations/settlement.schema';
 import { StockTransferInput } from '@/lib/validations/inventory.schema';
@@ -43,15 +44,21 @@ export class DeliveryTransactionService {
       }
 
       const now = new Date();
+      const settings = await getAgencySettings(tx);
 
-      // 2. Calculate item totals
+      // 2. Calculate item totals & apply configured GST rate by customer type
       const items = input.items && input.items.length > 0 ? input.items : [];
       let subtotal = 0;
       for (const item of items) {
         subtotal += item.filledDelivered * item.unitPrice;
       }
 
-      const totalAmount = subtotal;
+      const gstPercent = getGstPercentForCustomerType(
+        task.customer.customerType,
+        settings.commercialPricing
+      );
+      const taxAmount = Math.round(subtotal * (gstPercent / 100) * 100) / 100;
+      const totalAmount = subtotal + taxAmount;
       const paidAmount = Math.min(input.amountCollected, totalAmount);
       const balanceDue = Math.max(0, totalAmount - paidAmount);
 
@@ -123,13 +130,14 @@ export class DeliveryTransactionService {
           customerId: task.customerId,
           taskId: task.id,
           subtotal,
+          taxAmount,
           totalAmount,
           paidAmount,
           balanceDue,
           paymentStatus,
           creditDueDate:
             balanceDue > 0
-              ? new Date(Date.now() + (task.customer.creditDays || 15) * 86400000)
+              ? new Date(Date.now() + (task.customer.creditDays || settings.commercialPricing.defaultCreditDays || 15) * 86400000)
               : null,
         },
       });

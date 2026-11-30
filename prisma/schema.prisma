@@ -530,3 +530,15 @@ model Delivery {
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
 }
+
+// ==========================================
+// SYSTEM & AGENCY CONFIGURATION
+// ==========================================
+
+model AgencyConfig {
+  id                String   @id @default("default")
+  agency            Json
+  commercialPricing Json
+  fleetControls     Json
+  updatedAt         DateTime @updatedAt
+}

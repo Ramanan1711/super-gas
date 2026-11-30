@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
+import { getAgencySettings } from '@/lib/agency-settings';
 import { createExpenseSchema } from '@/lib/validations/expense.schema';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
@@ -148,6 +149,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const countToday = await prisma.expenseClaim.count();
   const claimNumber = `EXP-${dateStr}-${String(countToday + 1).padStart(3, '0')}`;
 
+  const settings = await getAgencySettings();
+  const autoApprovalLimit = settings.fleetControls.expenseAutoApprovalLimit ?? 0;
+  const isAutoApproved = autoApprovalLimit > 0 && body.amount <= autoApprovalLimit;
+
   const claim = await prisma.expenseClaim.create({
     data: {
       claimNumber,
@@ -158,7 +163,11 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       amount: body.amount,
       description: body.description,
       receiptUrl: body.receiptUrl || null,
-      status: 'PENDING',
+      status: isAutoApproved ? 'APPROVED' : 'PENDING',
+      adminRemark: isAutoApproved
+        ? `Auto-approved within fleet expense limit (≤ ₹${autoApprovalLimit})`
+        : null,
+      reviewedAt: isAutoApproved ? now : null,
       paymentStatus: 'Unpaid',
       claimDate: body.claimDate ? new Date(body.claimDate) : now,
     },
@@ -168,7 +177,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   });
 
   return successResponse({
-    message: 'Expense claim lodged successfully for Admin audit.',
+    message: isAutoApproved
+      ? `Expense claim auto-approved (within ₹${autoApprovalLimit} fleet limit).`
+      : 'Expense claim lodged successfully for Admin audit.',
     claim,
   }, 201);
 });
