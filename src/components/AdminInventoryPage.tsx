@@ -134,6 +134,12 @@ export default function AdminInventoryPage() {
 
   // Modals state
   const [showRefillModal, setShowRefillModal] = useState(false);
+  const [refillProductId, setRefillProductId] = useState('');
+  const [refillQty, setRefillQty] = useState('100');
+  const [refillPlantSource, setRefillPlantSource] = useState(
+    'Indian Oil Bottling Plant - Madurai Division'
+  );
+  const [submittingRefill, setSubmittingRefill] = useState(false);
   const [showStockMovementModal, setShowStockMovementModal] = useState(false);
   const [viewPartnerDetails, setViewPartnerDetails] = useState<PartnerMovement | null>(null);
 
@@ -550,6 +556,7 @@ export default function AdminInventoryPage() {
                   : { ...item, size: productsList[idx % productsList.length].productId }
               )
             );
+            setRefillProductId((prev) => (validIds.has(prev) ? prev : productsList[0].productId));
           }
         }
       }
@@ -1355,32 +1362,42 @@ export default function AdminInventoryPage() {
                   </div>
 
                   {/* Section 2: 3-Column Custody Strip Box */}
-                  <div className="bg-[#F1F4FA] rounded-2xl p-4 sm:p-5 grid grid-cols-3 gap-2">
-                    <div>
-                      <span className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                        Agency Filled
-                      </span>
-                      <span className="text-sm sm:text-base font-extrabold text-[#047857] block">
-                        180 units ready
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
-                        Partner Custody
-                      </span>
-                      <span className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight block">
-                        10 Filled · 8<br />Empty
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1 text-right leading-tight">
-                        Today&apos;s Prev<br />Issued
-                      </span>
-                      <span className="text-sm sm:text-base font-extrabold text-[#BC0118] text-right block mt-0.5">
-                        25 units
-                      </span>
-                    </div>
-                  </div>
+                  {(() => {
+                    const selectedQuickPartner = movements.find((m) => m.id === issuePartner);
+                    return (
+                      <div className="bg-[#F1F4FA] rounded-2xl p-4 sm:p-5 grid grid-cols-3 gap-2">
+                        <div>
+                          <span className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                            Agency Filled
+                          </span>
+                          <span className="text-sm sm:text-base font-extrabold text-[#047857] block">
+                            {inventoryStats.totalFilled} units ready
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                            Partner Custody
+                          </span>
+                          <span className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight block">
+                            {selectedQuickPartner?.currentFilled ?? 0} Filled ·{' '}
+                            {selectedQuickPartner?.currentEmpty ?? 0}
+                            <br />
+                            Empty
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1 text-right leading-tight">
+                            Today&apos;s Prev
+                            <br />
+                            Issued
+                          </span>
+                          <span className="text-sm sm:text-base font-extrabold text-[#BC0118] text-right block mt-0.5">
+                            {selectedQuickPartner?.filledIssued ?? 0} units
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Cylinder Rows */}
                   <div className="space-y-3.5">
@@ -1687,7 +1704,11 @@ export default function AdminInventoryPage() {
                         {s.state === 'FILLED' ? (
                           <button
                             type="button"
-                            onClick={() => setShowRefillModal(true)}
+                            onClick={() => {
+                              const matchedProd = depotProducts.find((p) => p.label === s.type);
+                              if (matchedProd) setRefillProductId(matchedProd.productId);
+                              setShowRefillModal(true);
+                            }}
                             className={`text-xs font-bold px-3 py-1.5 rounded-lg transition cursor-pointer ${
                               s.status === 'Low Stock'
                                 ? 'bg-[#BC0118] text-white hover:bg-red-800'
@@ -2232,37 +2253,102 @@ export default function AdminInventoryPage() {
             </div>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                triggerToast('Stock refill order for 100 Domestic Filled placed with Indian Oil.');
-                setShowRefillModal(false);
+                if (submittingRefill) return;
+                const qtyNum = parseInt(refillQty, 10) || 0;
+                if (qtyNum <= 0) {
+                  triggerToast('Please specify a valid refill quantity.');
+                  return;
+                }
+                const targetProduct =
+                  depotProducts.find((p) => p.productId === refillProductId) || depotProducts[0];
+                if (!targetProduct) {
+                  triggerToast('No cylinder product available.');
+                  return;
+                }
+                setSubmittingRefill(true);
+                try {
+                  const res = await fetch('/api/inventory/depot', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      depotCode: 'MDU-HQ',
+                      movementType: 'DEPOT_REFILL',
+                      notes: `Primary Refill from ${refillPlantSource}`,
+                      items: [
+                        {
+                          productId: targetProduct.productId,
+                          state: 'FILLED',
+                          quantity: qtyNum,
+                        },
+                      ],
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok || !data.success) {
+                    triggerToast(
+                      data?.error?.message || data?.message || 'Failed to record stock refill.'
+                    );
+                    return;
+                  }
+                  await refreshInventoryData();
+                  triggerToast(
+                    `Stock refill recorded: +${qtyNum} ${targetProduct.label} from ${refillPlantSource}.`
+                  );
+                  setShowRefillModal(false);
+                } catch (err) {
+                  console.error('Error submitting stock refill:', err);
+                  triggerToast('Network error while recording stock refill.');
+                } finally {
+                  setSubmittingRefill(false);
+                }
               }}
               className="space-y-4"
             >
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Cylinder Type</label>
-                <input
-                  type="text"
-                  readOnly
-                  value="14.2 kg Domestic Filled"
-                  className="w-full bg-[#F1F4FA] rounded-xl px-4 py-2.5 text-xs font-bold text-slate-800 focus:outline-none"
-                />
+                <select
+                  value={refillProductId}
+                  onChange={(e) => setRefillProductId(e.target.value)}
+                  className="w-full bg-[#F1F4FA] rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none"
+                >
+                  {depotProducts.length === 0 ? (
+                    <option value="">Loading cylinder types...</option>
+                  ) : (
+                    depotProducts.map((prod) => (
+                      <option key={prod.productId} value={prod.productId}>
+                        {prod.label} ({prod.filled} in depot)
+                      </option>
+                    ))
+                  )}
+                </select>
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Required Quantity</label>
                 <input
                   type="number"
-                  defaultValue={100}
+                  min="1"
+                  value={refillQty}
+                  onChange={(e) => setRefillQty(e.target.value)}
                   className="w-full bg-[#F1F4FA] rounded-xl px-4 py-2.5 text-xs font-bold text-slate-800 focus:outline-none"
                 />
               </div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">Plant Indent Source</label>
-                <select className="w-full bg-[#F1F4FA] rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none">
-                  <option>Indian Oil Bottling Plant - Madurai Division</option>
-                  <option>Regional Buffer Storage - Tuticorin</option>
+                <select
+                  value={refillPlantSource}
+                  onChange={(e) => setRefillPlantSource(e.target.value)}
+                  className="w-full bg-[#F1F4FA] rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:outline-none"
+                >
+                  <option value="Indian Oil Bottling Plant - Madurai Division">
+                    Indian Oil Bottling Plant - Madurai Division
+                  </option>
+                  <option value="Regional Buffer Storage - Tuticorin">
+                    Regional Buffer Storage - Tuticorin
+                  </option>
                 </select>
               </div>
 
@@ -2276,9 +2362,10 @@ export default function AdminInventoryPage() {
                 </button>
                 <button
                   type="submit"
-                  className="bg-[#BC0118] text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs cursor-pointer"
+                  disabled={submittingRefill}
+                  className="bg-[#BC0118] disabled:opacity-60 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs cursor-pointer"
                 >
-                  Confirm Refill Request
+                  {submittingRefill ? 'Recording Refill...' : 'Confirm Refill Request'}
                 </button>
               </div>
             </form>
@@ -2564,15 +2651,25 @@ export default function AdminInventoryPage() {
                 </label>
                 <div className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 flex items-center justify-between">
                   <span className="text-sm sm:text-base font-bold text-slate-900">
-                    180 Filled Cylinders
+                    {inventoryStats.totalFilled} Filled Cylinders
                   </span>
                   <div className="text-right">
                     <span className="text-[10px] font-medium text-slate-500 block">
                       Partner Limit Status
                     </span>
-                    <span className="text-xs font-bold text-slate-900 block">
-                      Safe (&lt;30 cap)
-                    </span>
+                    {(() => {
+                      const sel = movements.find((m) => m.id === modalSelectedPartner);
+                      const held = (sel?.currentFilled ?? 0) + (sel?.currentEmpty ?? 0);
+                      return (
+                        <span
+                          className={`text-xs font-bold block ${
+                            held >= 30 ? 'text-amber-700' : 'text-slate-900'
+                          }`}
+                        >
+                          {held >= 30 ? `Near/Over Cap (${held}/30)` : `Safe (${held}/30 cap)`}
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
