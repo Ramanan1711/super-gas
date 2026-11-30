@@ -344,9 +344,15 @@ export class DeliveryTransactionService {
    */
   static async recordStockTransfer(input: StockTransferInput) {
     const depotId = input.depotId;
-    const vehicleId = input.vehicleId;
-    if (!depotId || !vehicleId) {
-      throw new Error('depotId and vehicleId are required for stock transfer.');
+    const vehicleId = input.vehicleId || undefined;
+    if (!depotId) {
+      throw new Error('depotId is required for stock transfer.');
+    }
+    if (
+      (input.transferType === 'LOAD_VEHICLE' || input.transferType === 'UNLOAD_VEHICLE') &&
+      !vehicleId
+    ) {
+      throw new Error('vehicleId is required for vehicle load/unload stock transfers.');
     }
 
     return await prisma.$transaction(async (tx) => {
@@ -394,16 +400,18 @@ export class DeliveryTransactionService {
           },
         });
 
-        const vehicleInv = await tx.vehicleInventory.findUnique({
-          where: {
-            vehicleId_productId: {
-              vehicleId,
-              productId,
-            },
-          },
-        });
+        const vehicleInv = vehicleId
+          ? await tx.vehicleInventory.findUnique({
+              where: {
+                vehicleId_productId: {
+                  vehicleId,
+                  productId,
+                },
+              },
+            })
+          : null;
 
-        if (input.transferType === 'LOAD_VEHICLE') {
+        if (input.transferType === 'LOAD_VEHICLE' && vehicleId) {
           // Depot -> Vehicle: validate sufficient depot filled stock, then deduct and add to vehicle
           const availableFilled = depotInv?.filledCount ?? 0;
           if (item.filledQuantity > 0 && availableFilled < item.filledQuantity) {
@@ -433,7 +441,7 @@ export class DeliveryTransactionService {
               damagedCount: 0,
             },
           });
-        } else if (input.transferType === 'UNLOAD_VEHICLE') {
+        } else if (input.transferType === 'UNLOAD_VEHICLE' && vehicleId) {
           // Vehicle -> Depot: validate sufficient vehicle stock, then deduct and add to depot
           const availableEmpty = vehicleInv?.emptyCount ?? 0;
           const availableDamaged = vehicleInv?.damagedCount ?? 0;
