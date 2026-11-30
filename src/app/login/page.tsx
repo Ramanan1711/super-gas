@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Sparkles,
 } from 'lucide-react';
+import LoginTruckBackground from '@/components/LoginTruckBackground';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -108,9 +109,8 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col justify-center items-center px-4 py-8 relative overflow-hidden font-sans">
-      {/* Background ambient lighting */}
-      <div className="absolute top-[-15%] left-[-10%] w-[500px] h-[500px] bg-red-600/15 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-15%] right-[-10%] w-[500px] h-[500px] bg-amber-600/10 rounded-full blur-[120px] pointer-events-none" />
+      {/* Animated moving gas delivery truck background */}
+      <LoginTruckBackground />
 
       {/* Main Container */}
       <div className="w-full max-w-[440px] z-10 flex flex-col space-y-6">
