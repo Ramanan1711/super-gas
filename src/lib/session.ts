@@ -1,5 +1,16 @@
-const SESSION_SECRET = process.env.SESSION_SECRET || 'super-gas-secret-key-9821-secure-salt';
 const MAX_SESSION_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (secret && secret.length >= 16) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('SESSION_SECRET environment variable is required in production.');
+  }
+  // Ephemeral dev-only fallback when running locally without SESSION_SECRET
+  return 'super-gas-dev-only-session-secret';
+}
 
 export interface VerifiedSession {
   userId: string;
@@ -44,7 +55,7 @@ function constantTimeEqual(a: string, b: string): boolean {
 export async function createSignedSessionToken(userId: string, role: string): Promise<string> {
   const timestamp = Date.now();
   const payload = `${userId}.${role}.${timestamp}`;
-  const hmac = await computeHmacSha256(payload, SESSION_SECRET);
+  const hmac = await computeHmacSha256(payload, getSessionSecret());
   return `sg_sess_${payload}.${hmac}`;
 }
 
@@ -59,44 +70,30 @@ export async function verifySessionToken(token: string | null | undefined): Prom
   const parts = raw.split('.');
 
   // Signed format: userId.role.timestamp.signature
-  if (parts.length === 4) {
-    const [userId, role, timestampStr, signature] = parts;
-    const payload = `${userId}.${role}.${timestampStr}`;
-    const expectedHmac = await computeHmacSha256(payload, SESSION_SECRET);
-
-    if (!constantTimeEqual(signature, expectedHmac)) {
-      return null;
-    }
-
-    const timestamp = parseInt(timestampStr, 10);
-    if (isNaN(timestamp) || Date.now() - timestamp > MAX_SESSION_AGE_MS) {
-      return null;
-    }
-
-    if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'DELIVERY_PARTNER') {
-      return null;
-    }
-
-    return {
-      userId,
-      role: role as VerifiedSession['role'],
-      timestamp,
-    };
+  if (parts.length !== 4) {
+    return null;
   }
 
-  // Fallback for legacy format: sg_sess_<userId>_<timestamp> (only within valid lifespan)
-  const legacyParts = raw.split('_');
-  if (legacyParts.length >= 2) {
-    const userId = legacyParts[0];
-    const timestamp = parseInt(legacyParts[1], 10);
-    if (userId && !isNaN(timestamp) && Date.now() - timestamp <= MAX_SESSION_AGE_MS) {
-      return {
-        userId,
-        role: 'DELIVERY_PARTNER',
-        timestamp,
-      };
-    }
+  const [userId, role, timestampStr, signature] = parts;
+  const payload = `${userId}.${role}.${timestampStr}`;
+  const expectedHmac = await computeHmacSha256(payload, getSessionSecret());
+
+  if (!constantTimeEqual(signature, expectedHmac)) {
+    return null;
   }
 
-  return null;
+  const timestamp = parseInt(timestampStr, 10);
+  if (isNaN(timestamp) || Date.now() - timestamp > MAX_SESSION_AGE_MS) {
+    return null;
+  }
+
+  if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'DELIVERY_PARTNER') {
+    return null;
+  }
+
+  return {
+    userId,
+    role: role as VerifiedSession['role'],
+    timestamp,
+  };
 }
