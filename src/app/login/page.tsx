@@ -168,9 +168,6 @@ export default function LoginPage() {
                 <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
                   Password
                 </label>
-                <span className="text-[11px] text-slate-500 font-medium">
-                  Default: supergas123
-                </span>
               </div>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">

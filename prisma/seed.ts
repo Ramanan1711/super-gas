@@ -72,7 +72,13 @@ async function main() {
 
   // 3. USERS & ROLES
   console.log("Seeding Users...");
-  const defaultSeedPasswordHash = hashSeedPassword("supergas123");
+  const seedPassword =
+    process.env.SEED_DEFAULT_PASSWORD ||
+    (process.env.NODE_ENV === "production" ? "" : "supergas123");
+  if (!seedPassword) {
+    throw new Error("SEED_DEFAULT_PASSWORD environment variable is required when seeding in production.");
+  }
+  const defaultSeedPasswordHash = hashSeedPassword(seedPassword);
 
   await prisma.user.upsert({
     where: { phone: "+919800000001" },

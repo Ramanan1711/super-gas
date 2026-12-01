@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAuth, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse } from '@/lib/api-response';
@@ -259,11 +260,19 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     depotId = defaultDepot?.id;
   }
 
-  // Password for driver user account (default to 'supergas123' if not provided)
-  const rawPassword =
-    body.password && typeof body.password === 'string' && body.password.length >= 6
-      ? body.password
-      : 'supergas123';
+  // Validate provided password or generate a cryptographically random temporary password
+  let rawPassword: string;
+  let generatedTempPassword = false;
+  if (body.password !== undefined && body.password !== null && String(body.password).trim() !== '') {
+    const provided = String(body.password).trim();
+    if (provided.length < 8) {
+      return badRequestResponse('Password must be at least 8 characters long.');
+    }
+    rawPassword = provided;
+  } else {
+    rawPassword = crypto.randomBytes(9).toString('base64url');
+    generatedTempPassword = true;
+  }
   const passwordHash = await hashPassword(rawPassword);
 
   // Execute in transaction: find or create User, then create DeliveryPartner linked to User
@@ -354,8 +363,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       partner: result.newPartner,
       credentials: {
         phone: result.user.phone,
-        defaultPassword: result.initialPassword,
         role: result.user.role,
+        ...(generatedTempPassword ? { temporaryPassword: result.initialPassword } : {}),
       },
     },
     201

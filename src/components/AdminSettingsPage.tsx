@@ -995,7 +995,7 @@ export default function AdminSettingsPage() {
                     Showing {filteredUsers.length} of {usersList.length} registered accounts
                   </span>
                   <span>
-                    Default demo credential fallback: <code className="bg-slate-200 px-1 py-0.5 rounded font-mono text-slate-800">supergas123</code>
+                    Passwords are individually hashed with scrypt; use Reset Password to issue new credentials.
                   </span>
                 </div>
               </div>

@@ -400,7 +400,12 @@ export default function AdminDeliveryPartnersPage({
         });
         setSelectedPartnerId(created.id);
         setViewMode('list');
-        triggerToast(`Partner ${p.name} (${p.partnerCode}) successfully onboarded and saved to database!`);
+        const tempPwd = json.data?.credentials?.temporaryPassword;
+        triggerToast(
+          tempPwd
+            ? `Partner ${p.name} (${p.partnerCode}) onboarded! Temporary password: ${tempPwd}`
+            : `Partner ${p.name} (${p.partnerCode}) successfully onboarded and saved to database!`
+        );
         return;
       } else if (json.error) {
         alert(json.error);
