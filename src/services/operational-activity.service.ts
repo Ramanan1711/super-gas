@@ -1,4 +1,7 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+
+type DecimalLike = Prisma.Decimal | number;
 
 export interface OperationalActivityItem {
   id: string;
@@ -40,7 +43,7 @@ interface DeliveryItemType {
   id: string;
   createdAt: Date;
   status: string;
-  amount: number;
+  amount: DecimalLike;
   quantity: number;
   cylinderType: string;
   paymentMethod: string;
@@ -51,8 +54,8 @@ interface InvoiceItemType {
   id: string;
   createdAt: Date;
   invoiceNumber: string;
-  totalAmount: number;
-  balanceDue: number;
+  totalAmount: DecimalLike;
+  balanceDue: DecimalLike;
   paymentStatus: string;
   customer: { name: string; customerCode: string | null } | null;
 }
@@ -61,9 +64,9 @@ interface LedgerItemType {
   id: string;
   createdAt: Date;
   referenceNumber: string | null;
-  runningBalance: number;
-  credit: number;
-  debit: number;
+  runningBalance: DecimalLike;
+  credit: DecimalLike;
+  debit: DecimalLike;
   notes: string | null;
   customer: { name: string; customerCode: string | null } | null;
 }
@@ -73,7 +76,7 @@ interface ExpenseItemType {
   createdAt: Date;
   claimDate: Date;
   claimNumber: string;
-  amount: number;
+  amount: DecimalLike;
   category: string;
   categoryLabel: string | null;
   status: string;
@@ -86,9 +89,9 @@ interface HandoverItemType {
   createdAt: Date;
   handoverTime: Date;
   handoverCode: string;
-  amount: number;
+  amount: DecimalLike;
   partner: { name: string; partnerCode: string } | null;
-  settlement: { shortfallAmount: number } | null;
+  settlement: { shortfallAmount: DecimalLike } | null;
 }
 
 function formatActivityDateTime(d: Date): string {
@@ -219,7 +222,7 @@ export class OperationalActivityService {
           referenceId: `DEL-${d.id.slice(-6).toUpperCase()}`,
           entityName: `${d.customer?.name || 'Customer'} (${d.customer?.customerCode || 'CUS-001'})`,
           entitySubtitle: `Payment: ${d.paymentMethod} • Refill: ${d.cylinderType}`,
-          amountVolume: `${d.quantity}x ${d.cylinderType} (₹${d.amount.toLocaleString('en-IN')})`,
+          amountVolume: `${d.quantity}x ${d.cylinderType} (₹${Number(d.amount).toLocaleString('en-IN')})`,
           status: d.status === 'DELIVERED' ? 'Completed' : d.status,
           statusType: d.status === 'DELIVERED' ? 'completed' : 'partial',
           createdAt: d.createdAt.toISOString(),
@@ -266,8 +269,8 @@ export class OperationalActivityService {
           activityLabel: 'Invoice Generated',
           referenceId: inv.invoiceNumber,
           entityName: `${inv.customer?.name || 'Customer'} (${inv.customer?.customerCode || 'CUS-001'})`,
-          entitySubtitle: `Due: ₹${inv.balanceDue.toLocaleString('en-IN')} • Status: ${inv.paymentStatus}`,
-          amountVolume: `₹${inv.totalAmount.toLocaleString('en-IN')}`,
+          entitySubtitle: `Due: ₹${Number(inv.balanceDue).toLocaleString('en-IN')} • Status: ${inv.paymentStatus}`,
+          amountVolume: `₹${Number(inv.totalAmount).toLocaleString('en-IN')}`,
           status:
             inv.paymentStatus === 'PAID'
               ? 'Fully Paid'
@@ -320,8 +323,8 @@ export class OperationalActivityService {
           activityLabel: 'Customer Payment',
           referenceId: l.referenceNumber || `PAY-${l.id.slice(-6).toUpperCase()}`,
           entityName: `${l.customer?.name || 'Customer'} (${l.customer?.customerCode || 'CUS-001'})`,
-          entitySubtitle: `Running Bal: ₹${l.runningBalance.toLocaleString('en-IN')}${l.notes ? ' • ' + l.notes : ''}`,
-          amountVolume: `₹${(l.credit > 0 ? l.credit : l.debit).toLocaleString('en-IN')}`,
+          entitySubtitle: `Running Bal: ₹${Number(l.runningBalance).toLocaleString('en-IN')}${l.notes ? ' • ' + l.notes : ''}`,
+          amountVolume: `₹${(Number(l.credit) > 0 ? Number(l.credit) : Number(l.debit)).toLocaleString('en-IN')}`,
           amountGreen: true,
           status: 'Verified (FIFO)',
           statusType: 'verified',
@@ -370,7 +373,7 @@ export class OperationalActivityService {
           referenceId: exp.claimNumber,
           entityName: `${exp.partner?.name || 'Driver'} (${exp.partner?.partnerCode || 'DP-001'})`,
           entitySubtitle: `${exp.vehicle ? exp.vehicle.regNumber + ' • ' : ''}${exp.categoryLabel || exp.category}`,
-          amountVolume: `₹${exp.amount.toLocaleString('en-IN')}`,
+          amountVolume: `₹${Number(exp.amount).toLocaleString('en-IN')}`,
           status:
             exp.status === 'APPROVED'
               ? 'Approved'
@@ -420,7 +423,7 @@ export class OperationalActivityService {
         ]);
 
         const items: OperationalActivityItem[] = (handovers as HandoverItemType[]).map((h: HandoverItemType) => {
-          const shortage = h.settlement?.shortfallAmount || 0;
+          const shortage = Number(h.settlement?.shortfallAmount || 0);
           return {
             id: h.id,
             dateTime: formatActivityDateTime(new Date(h.handoverTime || h.createdAt)),
@@ -429,7 +432,7 @@ export class OperationalActivityService {
             referenceId: h.handoverCode,
             entityName: `${h.partner?.name || 'Partner'} (${h.partner?.partnerCode || 'DP-001'})`,
             entitySubtitle: shortage > 0 ? `Shortage: ₹${shortage.toLocaleString('en-IN')}` : 'Full Handover Verified',
-            amountVolume: `₹${h.amount.toLocaleString('en-IN')}`,
+            amountVolume: `₹${Number(h.amount).toLocaleString('en-IN')}`,
             amountHighlight: shortage > 0,
             status: shortage > 0 ? 'Discrepancy Flagged' : 'Verified',
             statusType: shortage > 0 ? 'discrepancy' : 'verified',
@@ -586,7 +589,7 @@ export class OperationalActivityService {
           referenceId: `DEL-${d.id.slice(-6).toUpperCase()}`,
           entityName: `${d.customer?.name || 'Customer'} (${d.customer?.customerCode || 'CUS-001'})`,
           entitySubtitle: `Payment: ${d.paymentMethod} • Refill: ${d.cylinderType}`,
-          amountVolume: `${d.quantity}x ${d.cylinderType} (₹${d.amount.toLocaleString('en-IN')})`,
+          amountVolume: `${d.quantity}x ${d.cylinderType} (₹${Number(d.amount).toLocaleString('en-IN')})`,
           status: d.status === 'DELIVERED' ? 'Completed' : d.status,
           statusType: d.status === 'DELIVERED' ? ('completed' as const) : ('partial' as const),
           createdAt: d.createdAt.toISOString(),
@@ -598,8 +601,8 @@ export class OperationalActivityService {
           activityLabel: 'Invoice Generated',
           referenceId: inv.invoiceNumber,
           entityName: `${inv.customer?.name || 'Customer'} (${inv.customer?.customerCode || 'CUS-001'})`,
-          entitySubtitle: `Due: ₹${inv.balanceDue.toLocaleString('en-IN')} • Status: ${inv.paymentStatus}`,
-          amountVolume: `₹${inv.totalAmount.toLocaleString('en-IN')}`,
+          entitySubtitle: `Due: ₹${Number(inv.balanceDue).toLocaleString('en-IN')} • Status: ${inv.paymentStatus}`,
+          amountVolume: `₹${Number(inv.totalAmount).toLocaleString('en-IN')}`,
           status:
             inv.paymentStatus === 'PAID'
               ? 'Fully Paid'
@@ -616,8 +619,8 @@ export class OperationalActivityService {
           activityLabel: 'Customer Payment',
           referenceId: l.referenceNumber || `PAY-${l.id.slice(-6).toUpperCase()}`,
           entityName: `${l.customer?.name || 'Customer'} (${l.customer?.customerCode || 'CUS-001'})`,
-          entitySubtitle: `Running Bal: ₹${l.runningBalance.toLocaleString('en-IN')}${l.notes ? ' • ' + l.notes : ''}`,
-          amountVolume: `₹${(l.credit > 0 ? l.credit : l.debit).toLocaleString('en-IN')}`,
+          entitySubtitle: `Running Bal: ₹${Number(l.runningBalance).toLocaleString('en-IN')}${l.notes ? ' • ' + l.notes : ''}`,
+          amountVolume: `₹${(Number(l.credit) > 0 ? Number(l.credit) : Number(l.debit)).toLocaleString('en-IN')}`,
           amountGreen: true,
           status: 'Verified (FIFO)',
           statusType: 'verified' as const,
@@ -631,7 +634,7 @@ export class OperationalActivityService {
           referenceId: exp.claimNumber,
           entityName: `${exp.partner?.name || 'Driver'} (${exp.partner?.partnerCode || 'DP-001'})`,
           entitySubtitle: `${exp.vehicle ? exp.vehicle.regNumber + ' • ' : ''}${exp.categoryLabel || exp.category}`,
-          amountVolume: `₹${exp.amount.toLocaleString('en-IN')}`,
+          amountVolume: `₹${Number(exp.amount).toLocaleString('en-IN')}`,
           status:
             exp.status === 'APPROVED'
               ? 'Approved'
@@ -647,7 +650,7 @@ export class OperationalActivityService {
           createdAt: exp.createdAt.toISOString(),
         })),
         ...(handovers as HandoverItemType[]).map((h: HandoverItemType) => {
-          const shortage = h.settlement?.shortfallAmount || 0;
+          const shortage = Number(h.settlement?.shortfallAmount || 0);
           return {
             id: h.id,
             dateTime: formatActivityDateTime(new Date(h.handoverTime || h.createdAt)),
@@ -656,7 +659,7 @@ export class OperationalActivityService {
             referenceId: h.handoverCode,
             entityName: `${h.partner?.name || 'Partner'} (${h.partner?.partnerCode || 'DP-001'})`,
             entitySubtitle: shortage > 0 ? `Shortage: ₹${shortage.toLocaleString('en-IN')}` : 'Full Handover Verified',
-            amountVolume: `₹${h.amount.toLocaleString('en-IN')}`,
+            amountVolume: `₹${Number(h.amount).toLocaleString('en-IN')}`,
             amountHighlight: shortage > 0,
             status: shortage > 0 ? 'Discrepancy Flagged' : 'Verified',
             statusType: shortage > 0 ? ('discrepancy' as const) : ('verified' as const),

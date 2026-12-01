@@ -16,14 +16,14 @@ describe('PATCH /api/deliveries/[id]', () => {
 
     const driverToken = await createSignedSessionToken('driver_1', 'DELIVERY_PARTNER');
     const origFindUnique = prisma.user.findUnique;
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'driver_1',
       name: 'Driver',
       email: null,
       phone: '+919787654321',
       role: 'DELIVERY_PARTNER',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
     t.after(() => {
       prisma.user.findUnique = origFindUnique;
     });
@@ -46,14 +46,14 @@ describe('PATCH /api/deliveries/[id]', () => {
       prisma.delivery.findUnique = origDeliveryFind;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
 
     const badReq = new NextRequest('http://localhost:3000/api/deliveries/del_1', {
       method: 'PATCH',
@@ -71,7 +71,7 @@ describe('PATCH /api/deliveries/[id]', () => {
     const emptyRes = await PATCH(emptyReq, { params: Promise.resolve({ id: 'del_1' }) });
     assert.equal(emptyRes.status, 400);
 
-    prisma.delivery.findUnique = async () => null;
+    prisma.delivery.findUnique = (async () => null) as unknown as typeof prisma.delivery.findUnique;
     const missingReq = new NextRequest('http://localhost:3000/api/deliveries/missing_1', {
       method: 'PATCH',
       headers: { cookie: `auth_token=${adminToken}` },
@@ -92,25 +92,25 @@ describe('PATCH /api/deliveries/[id]', () => {
       prisma.delivery.update = origDeliveryUpdate;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
 
-    prisma.delivery.findUnique = async () => ({
+    prisma.delivery.findUnique = (async () => ({
       id: 'del_1',
       status: 'PENDING',
-    });
+    })) as unknown as typeof prisma.delivery.findUnique;
 
     let updatedData: Record<string, unknown> | null = null;
-    prisma.delivery.update = async ({ data }: { data: Record<string, unknown> }) => {
+    prisma.delivery.update = (async ({ data }: { data: Record<string, unknown> }) => {
       updatedData = data;
       return { id: 'del_1', ...data };
-    };
+    }) as unknown as typeof prisma.delivery.update;
 
     const req = new NextRequest('http://localhost:3000/api/deliveries/del_1', {
       method: 'PATCH',

@@ -49,7 +49,7 @@ describe('Session Token Signing & Verification', () => {
       prisma.user.findUnique = origFindUnique;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'user_1',
       name: 'Admin',
       email: 'admin@supergas.in',
@@ -57,7 +57,7 @@ describe('Session Token Signing & Verification', () => {
       role: 'ADMIN',
       isActive: true,
       passwordHash: 'scrypt$new_hash_after_reset',
-    });
+    })) as unknown as typeof prisma.user.findUnique;
 
     const req = new NextRequest('http://localhost:3000/api/auth/me', {
       headers: { cookie: `auth_token=${oldToken}` },
@@ -114,7 +114,7 @@ describe('API Auth & RBAC Guards', () => {
     const adminToken = await createSignedSessionToken('admin_1', 'ADMIN');
 
     const origFindUnique = prisma.user.findUnique;
-    prisma.user.findUnique = async ({ where }: { where: { id: string } }) => {
+    prisma.user.findUnique = (async ({ where }: { where: { id: string } }) => {
       if (where.id === 'driver_1') {
         return {
           id: 'driver_1',
@@ -136,7 +136,7 @@ describe('API Auth & RBAC Guards', () => {
         };
       }
       return null;
-    };
+    }) as unknown as typeof prisma.user.findUnique;
     t.after(() => {
       prisma.user.findUnique = origFindUnique;
     });

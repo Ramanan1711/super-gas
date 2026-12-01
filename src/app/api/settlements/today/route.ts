@@ -55,9 +55,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     });
   }
 
-  const expected = settlement.cashExpected;
-  const handedOver = settlement.cashHandedOver;
-  const remaining = settlement.remainingBalance;
+  const expected = Number(settlement.cashExpected);
+  const handedOver = Number(settlement.cashHandedOver);
+  const remaining = Number(settlement.remainingBalance);
   const progressPercent = expected > 0 ? Math.min(100, Math.round((handedOver / expected) * 100)) : 100;
 
   return successResponse({

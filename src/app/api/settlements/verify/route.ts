@@ -51,7 +51,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
             status: { not: 'Verified' },
           },
         });
-        if (pendingHandovers === 0 && settlement.remainingBalance <= 0) {
+        if (pendingHandovers === 0 && Number(settlement.remainingBalance) <= 0) {
           updatedSettlement = await tx.dailySettlement.update({
             where: { id: settlement.id },
             data: {

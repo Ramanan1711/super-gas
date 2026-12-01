@@ -74,7 +74,7 @@ export const POST = withApiHandler(async (
             productId: firstProduct.id,
             filledDelivered: validatedInput.quantity ?? 1,
             emptyCollected: validatedInput.emptyCollected ?? 1,
-            unitPrice: amount > 0 ? amount : firstProduct.unitPrice,
+            unitPrice: amount > 0 ? amount : Number(firstProduct.unitPrice),
           },
         ];
       }
@@ -267,8 +267,9 @@ export const POST = withApiHandler(async (
         }
       }
 
+      const finalAmountNum = Number(finalAmount);
       // 3. If CASH, record expected cash in driver daily settlement for day-end handover
-      if (paymentMethodNorm === 'CASH' && partner && finalAmount > 0) {
+      if (paymentMethodNorm === 'CASH' && partner && finalAmountNum > 0) {
         const todayDate = new Date(new Date().toISOString().slice(0, 10));
         const settlement = await tx.dailySettlement.findUnique({
           where: {
@@ -280,8 +281,8 @@ export const POST = withApiHandler(async (
         });
 
         if (settlement) {
-          const newExpected = settlement.cashExpected + finalAmount;
-          const newRemaining = Math.max(0, newExpected - settlement.cashHandedOver);
+          const newExpected = Number(settlement.cashExpected) + finalAmountNum;
+          const newRemaining = Math.max(0, newExpected - Number(settlement.cashHandedOver));
           await tx.dailySettlement.update({
             where: { id: settlement.id },
             data: {
@@ -295,9 +296,9 @@ export const POST = withApiHandler(async (
             data: {
               businessDate: todayDate,
               partnerId: partner.id,
-              cashExpected: finalAmount,
+              cashExpected: finalAmountNum,
               cashHandedOver: 0,
-              remainingBalance: finalAmount,
+              remainingBalance: finalAmountNum,
               shortfallAmount: 0,
               status: 'PARTIALLY_HANDED_OVER',
             },
@@ -311,8 +312,8 @@ export const POST = withApiHandler(async (
       });
 
       const isCredit = validatedInput.paymentMethod === 'CREDIT_TERMS';
-      const paidAmount = isCredit ? 0 : finalAmount;
-      const balanceDue = isCredit ? finalAmount : 0;
+      const paidAmount = isCredit ? 0 : finalAmountNum;
+      const balanceDue = isCredit ? finalAmountNum : 0;
       const paymentStatus = isCredit ? 'UNPAID' : 'PAID';
 
       const now = new Date();
@@ -323,9 +324,9 @@ export const POST = withApiHandler(async (
         data: {
           invoiceNumber,
           customerId: legacyDelivery.customerId,
-          subtotal: finalAmount,
+          subtotal: finalAmountNum,
           taxAmount: 0,
-          totalAmount: finalAmount,
+          totalAmount: finalAmountNum,
           paidAmount,
           balanceDue,
           paymentStatus,
@@ -356,7 +357,8 @@ export const POST = withApiHandler(async (
 
       // 7. Reconcile Customer Ledger & Outstanding Balances
       if (customer) {
-        const newBalance = customer.currentBalance + balanceDue;
+        const prevCustBalance = Number(customer.currentBalance);
+        const newBalance = prevCustBalance + balanceDue;
         await tx.customer.update({
           where: { id: customer.id },
           data: { currentBalance: newBalance },
@@ -368,9 +370,9 @@ export const POST = withApiHandler(async (
             customerId: customer.id,
             type: 'INVOICE',
             referenceNumber: invoiceNumber,
-            debit: finalAmount,
+            debit: finalAmountNum,
             credit: 0,
-            runningBalance: customer.currentBalance + finalAmount,
+            runningBalance: prevCustBalance + finalAmountNum,
             notes: `Cylinder delivery charges for ${invoiceNumber}`,
           },
         });

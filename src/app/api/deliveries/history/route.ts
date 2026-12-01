@@ -60,14 +60,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   });
 
   // Format into screen record structure
-  const formattedRecords = tasks.map((t: {
-    id: string;
-    invoice: { invoiceNumber: string; totalAmount: number; paymentStatus: string; paidAmount: number; balanceDue: number; creditDueDate: Date | null; payments: Array<{ paymentMethod: string; notes: string | null }> } | null;
-    deliveredAt: Date | null;
-    createdAt: Date;
-    customer: { name: string; customerCode: string | null; phone: string };
-    items: Array<{ filledDelivered: number; emptyCollected: number; product: { label: string } }>;
-  }) => {
+  const formattedRecords = tasks.map((t) => {
     const inv = t.invoice;
     const invNumber = inv?.invoiceNumber || `INV-${t.id.slice(-6)}`;
     const totalFilled = t.items.reduce((s: number, i: { filledDelivered: number }) => s + i.filledDelivered, 0);

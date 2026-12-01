@@ -93,9 +93,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   type CustomerInvoiceItem = CustomerWithLedger['invoices'][number];
 
   const formattedInvoices = invoices.map((inv: InvoiceWithRelations) => {
-    totalInvoiced += inv.totalAmount;
-    totalPaid += inv.paidAmount;
-    totalBalanceDue += inv.balanceDue;
+    totalInvoiced += Number(inv.totalAmount);
+    totalPaid += Number(inv.paidAmount);
+    totalBalanceDue += Number(inv.balanceDue);
 
     const partnerName = inv.task?.trip?.partner?.name || 'Assigned Driver';
     const partnerCode = inv.task?.trip?.partner?.partnerCode || 'DP-003';
@@ -232,8 +232,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     let totalDebit = 0;
     let totalCredit = 0;
     const history = c.ledgerEntries.map((le: LedgerEntryItem) => {
-      totalDebit += le.debit;
-      totalCredit += le.credit;
+      const debitVal = Number(le.debit);
+      const creditVal = Number(le.credit);
+      totalDebit += debitVal;
+      totalCredit += creditVal;
       const dateFormatted = new Intl.DateTimeFormat('en-GB', {
         day: '2-digit',
         month: 'short',
@@ -249,9 +251,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         desc: le.notes || (le.type === 'INVOICE' ? 'LPG Cylinder Delivery' : 'Payment Received'),
         description: le.notes || (le.type === 'INVOICE' ? 'LPG Cylinder Delivery' : 'Payment Received'),
         type: le.type === 'INVOICE' ? ('Invoice' as const) : ('Payment' as const),
-        debit: le.debit > 0 ? le.debit : null,
-        credit: le.credit > 0 ? le.credit : null,
-        runningBalance: le.runningBalance,
+        debit: debitVal > 0 ? debitVal : null,
+        credit: creditVal > 0 ? creditVal : null,
+        runningBalance: Number(le.runningBalance),
       };
     });
 
@@ -459,12 +461,15 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
       for (const inv of unpaidInvoices) {
         if (remainingPayment <= 0) break;
-        const due = inv.balanceDue > 0 ? inv.balanceDue : Math.max(0, inv.totalAmount - inv.paidAmount);
+        const invBalanceDue = Number(inv.balanceDue);
+        const invTotalAmount = Number(inv.totalAmount);
+        const invPaidAmount = Number(inv.paidAmount);
+        const due = invBalanceDue > 0 ? invBalanceDue : Math.max(0, invTotalAmount - invPaidAmount);
         if (due <= 0) continue;
 
         const payForThis = Math.min(due, remainingPayment);
-        const newPaid = inv.paidAmount + payForThis;
-        const newBalance = Math.max(0, inv.totalAmount - newPaid);
+        const newPaid = invPaidAmount + payForThis;
+        const newBalance = Math.max(0, invTotalAmount - newPaid);
         const newStatus = newBalance === 0 ? PaymentStatus.PAID : PaymentStatus.PARTIALLY_PAID;
 
         await tx.invoice.update({
@@ -502,7 +507,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       });
 
       // Update customer ledger
-      const prevBalance = customer.currentBalance || 0;
+      const prevBalance = Number(customer.currentBalance || 0);
       const newCustomerBalance = prevBalance - amount;
 
       await tx.customerLedgerEntry.create({
@@ -593,7 +598,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       collision = await tx.invoice.findUnique({ where: { invoiceNumber } });
     }
 
-    const prevBalance = customer.currentBalance || 0;
+    const prevBalance = Number(customer.currentBalance || 0);
     const newBalance = prevBalance + totalAmount;
 
     // Create Invoice

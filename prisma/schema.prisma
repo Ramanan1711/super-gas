@@ -132,6 +132,8 @@ model User {
   partnerProfile   DeliveryPartner?
   reviewedExpenses ExpenseClaim[]      @relation("ReviewedByAdmin")
   receivedDrops    CashHandoverEvent[] @relation("ReceivedByAdmin")
+
+  @@index([role, isActive])
 }
 
 // ==========================================
@@ -170,6 +172,8 @@ model Vehicle {
   trips            DeliveryTrip[]
   expenseClaims    ExpenseClaim[]
   transfers        StockTransferLog[]
+
+  @@index([depotId])
 }
 
 // ==========================================
@@ -207,6 +211,10 @@ model DeliveryPartner {
   cashHandovers     CashHandoverEvent[]
   paymentsCollected PaymentTransaction[]
   transfers         StockTransferLog[]
+
+  @@index([depotId])
+  @@index([assignedVehicleId])
+  @@index([status])
 }
 
 model PartnerDocument {
@@ -223,6 +231,9 @@ model PartnerDocument {
   remarks           String?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
+
+  @@index([partnerId])
+  @@index([status])
 }
 
 // ==========================================
@@ -243,9 +254,9 @@ model Customer {
   type             String               @default("Commercial") // legacy
   customerType     CustomerType         @default(COMMERCIAL)
   creditDays       Int                  @default(0) // e.g. 15 days
-  creditLimit      Float                @default(0.0)
-  currentBalance   Float                @default(0.0)
-  securityDeposit  Float                @default(0.0)
+  creditLimit      Decimal              @default(0.00) @db.Decimal(12, 2)
+  currentBalance   Decimal              @default(0.00) @db.Decimal(12, 2)
+  securityDeposit  Decimal              @default(0.00) @db.Decimal(12, 2)
   route            String?              // "Madurai North Route 4"
   notes            String?
   createdAt        DateTime             @default(now())
@@ -256,6 +267,9 @@ model Customer {
   deliveryTasks    DeliveryTask[]
   invoices         Invoice[]
   payments         PaymentTransaction[]
+
+  @@index([customerType])
+  @@index([route])
 }
 
 model CustomerLedgerEntry {
@@ -264,11 +278,13 @@ model CustomerLedgerEntry {
   customer         Customer             @relation(fields: [customerId], references: [id], onDelete: Cascade)
   type             LedgerEntryType
   referenceNumber  String               // e.g. "INV-20261024-085", "PAY-984210"
-  debit            Float                @default(0.0) // Bill amount
-  credit           Float                @default(0.0) // Payment made
-  runningBalance   Float                @default(0.0)
+  debit            Decimal              @default(0.00) @db.Decimal(12, 2) // Bill amount
+  credit           Decimal              @default(0.00) @db.Decimal(12, 2) // Payment made
+  runningBalance   Decimal              @default(0.00) @db.Decimal(12, 2)
   notes            String?
   createdAt        DateTime             @default(now())
+
+  @@index([customerId, createdAt])
 }
 
 // ==========================================
@@ -281,7 +297,7 @@ model CylinderProduct {
   label            String               // "19kg Commercial", "47.5kg Industrial"
   weightKg         Float
   tareWeightKg     Float?
-  unitPrice        Float
+  unitPrice        Decimal              @db.Decimal(12, 2)
   isActive         Boolean              @default(true)
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
@@ -335,6 +351,10 @@ model StockTransferLog {
   createdAt        DateTime             @default(now())
 
   items            StockTransferItem[]
+
+  @@index([depotId, transferDate])
+  @@index([vehicleId])
+  @@index([partnerId])
 }
 
 model StockTransferItem {
@@ -346,6 +366,9 @@ model StockTransferItem {
   filledQuantity   Int                  @default(0)
   emptyQuantity    Int                  @default(0)
   damagedQuantity  Int                  @default(0)
+
+  @@index([transferId])
+  @@index([productId])
 }
 
 // ==========================================
@@ -368,6 +391,10 @@ model DeliveryTrip {
   updatedAt        DateTime             @updatedAt
 
   tasks            DeliveryTask[]
+
+  @@index([partnerId, shiftDate])
+  @@index([vehicleId])
+  @@index([status])
 }
 
 model DeliveryTask {
@@ -386,6 +413,10 @@ model DeliveryTask {
 
   items             DeliveryItem[]
   invoice           Invoice?
+
+  @@index([tripId])
+  @@index([customerId])
+  @@index([status])
 }
 
 model DeliveryItem {
@@ -396,8 +427,11 @@ model DeliveryItem {
   product          CylinderProduct      @relation(fields: [productId], references: [id])
   filledDelivered  Int                  @default(0)
   emptyCollected   Int                  @default(0)
-  unitPrice        Float                @default(0.0)
-  totalPrice       Float                @default(0.0)
+  unitPrice        Decimal              @default(0.00) @db.Decimal(12, 2)
+  totalPrice       Decimal              @default(0.00) @db.Decimal(12, 2)
+
+  @@index([taskId])
+  @@index([productId])
 }
 
 // ==========================================
@@ -411,17 +445,20 @@ model Invoice {
   customer         Customer             @relation(fields: [customerId], references: [id])
   taskId           String?              @unique
   task             DeliveryTask?        @relation(fields: [taskId], references: [id])
-  subtotal         Float                @default(0.0)
-  taxAmount        Float                @default(0.0)
-  totalAmount      Float                @default(0.0)
-  paidAmount       Float                @default(0.0)
-  balanceDue       Float                @default(0.0)
+  subtotal         Decimal              @default(0.00) @db.Decimal(12, 2)
+  taxAmount        Decimal              @default(0.00) @db.Decimal(12, 2)
+  totalAmount      Decimal              @default(0.00) @db.Decimal(12, 2)
+  paidAmount       Decimal              @default(0.00) @db.Decimal(12, 2)
+  balanceDue       Decimal              @default(0.00) @db.Decimal(12, 2)
   paymentStatus    PaymentStatus        @default(UNPAID)
   creditDueDate    DateTime?
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 
   payments         PaymentTransaction[]
+
+  @@index([customerId, createdAt])
+  @@index([paymentStatus])
 }
 
 model PaymentTransaction {
@@ -432,13 +469,18 @@ model PaymentTransaction {
   customer         Customer             @relation(fields: [customerId], references: [id])
   partnerId        String?
   partner          DeliveryPartner?     @relation(fields: [partnerId], references: [id])
-  amount           Float
+  amount           Decimal              @db.Decimal(12, 2)
   paymentMethod    PaymentMethod        @default(CASH)
   paymentStatus    PaymentStatus        @default(PAID)
   referenceNumber  String?              // "UPI-98421092"
   transactionDate  DateTime             @default(now())
   notes            String?
   createdAt        DateTime             @default(now())
+
+  @@index([invoiceId])
+  @@index([customerId, transactionDate])
+  @@index([partnerId])
+  @@index([paymentStatus])
 }
 
 // ==========================================
@@ -454,7 +496,7 @@ model ExpenseClaim {
   vehicle          Vehicle              @relation(fields: [vehicleId], references: [id])
   category         ExpenseCategory
   categoryLabel    String?              // "Diesel / Fuel", "Vehicle Maintenance"
-  amount           Float
+  amount           Decimal              @db.Decimal(12, 2)
   description      String
   receiptUrl       String?
   status           ExpenseStatus        @default(PENDING)
@@ -463,11 +505,16 @@ model ExpenseClaim {
   reviewedBy       User?                @relation("ReviewedByAdmin", fields: [reviewedById], references: [id])
   reviewedAt       DateTime?
   paymentStatus    String               @default("Unpaid") // "Unpaid", "Paid in Full", "Partially Paid", "N/A"
-  disbursedAmount  Float                @default(0.0)
+  disbursedAmount  Decimal              @default(0.00) @db.Decimal(12, 2)
   referenceNumber  String?              // "Ref: UPI-992104"
   claimDate        DateTime             @default(now())
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
+
+  @@index([partnerId, claimDate])
+  @@index([vehicleId])
+  @@index([status])
+  @@index([reviewedById])
 }
 
 // ==========================================
@@ -479,10 +526,10 @@ model DailySettlement {
   businessDate     DateTime             // e.g. 2026-11-02
   partnerId        String
   partner          DeliveryPartner      @relation(fields: [partnerId], references: [id])
-  cashExpected     Float                @default(0.0)
-  cashHandedOver   Float                @default(0.0)
-  remainingBalance Float                @default(0.0)
-  shortfallAmount  Float                @default(0.0)
+  cashExpected     Decimal              @default(0.00) @db.Decimal(12, 2)
+  cashHandedOver   Decimal              @default(0.00) @db.Decimal(12, 2)
+  remainingBalance Decimal              @default(0.00) @db.Decimal(12, 2)
+  shortfallAmount  Decimal              @default(0.00) @db.Decimal(12, 2)
   status           SettlementStatus     @default(PARTIALLY_HANDED_OVER)
   auditRemarks     String?
   createdAt        DateTime             @default(now())
@@ -491,6 +538,9 @@ model DailySettlement {
   handovers        CashHandoverEvent[]
 
   @@unique([businessDate, partnerId])
+  @@index([partnerId])
+  @@index([status])
+  @@index([businessDate])
 }
 
 model CashHandoverEvent {
@@ -500,7 +550,7 @@ model CashHandoverEvent {
   settlement        DailySettlement     @relation(fields: [settlementId], references: [id], onDelete: Cascade)
   partnerId         String
   partner           DeliveryPartner     @relation(fields: [partnerId], references: [id])
-  amount            Float
+  amount            Decimal             @db.Decimal(12, 2)
   dropType          DropType            @default(AFTERNOON_DROP)
   receivedByAdminId String?
   receivedByAdmin   User?               @relation("ReceivedByAdmin", fields: [receivedByAdminId], references: [id])
@@ -509,6 +559,10 @@ model CashHandoverEvent {
   status            String              @default("Verified") // "Verified", "Pending Verification"
   handoverTime      DateTime            @default(now())
   createdAt         DateTime            @default(now())
+
+  @@index([settlementId])
+  @@index([partnerId, handoverTime])
+  @@index([status])
 }
 
 // ==========================================
@@ -523,13 +577,16 @@ model Delivery {
   cylinderType   String                 @default("19kg Commercial")
   quantity       Int                    @default(1)
   emptyCollected Int                    @default(0)
-  amount         Float                  @default(0.0)
+  amount         Decimal                @default(0.00) @db.Decimal(12, 2)
   paymentMethod  String                 @default("CASH") // CASH, UPI, ONLINE
   paymentStatus  String                 @default("PENDING") // PENDING, PAID
   notes          String?
   deliveredAt    DateTime?
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
+
+  @@index([customerId, createdAt])
+  @@index([status])
 }
 
 // ==========================================
@@ -550,5 +607,6 @@ model LiveDispatchAlert {
   severity  String   @default("INFO")
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@index([createdAt])
   @@map("live_dispatch_alerts")
 }

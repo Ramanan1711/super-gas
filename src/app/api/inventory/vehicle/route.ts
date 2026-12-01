@@ -52,12 +52,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalEmpty = 0;
   let totalDamaged = 0;
 
-  const stockList = vehicle.inventory.map((inv: {
-    product: { id: string; code: string; label: string; unitPrice: number; weightKg: number };
-    filledCount: number;
-    emptyCount: number;
-    damagedCount: number;
-  }) => {
+  const stockList = vehicle.inventory.map((inv) => {
     totalFilled += inv.filledCount;
     totalEmpty += inv.emptyCount;
     totalDamaged += inv.damagedCount;

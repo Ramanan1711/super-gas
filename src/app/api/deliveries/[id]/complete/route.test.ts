@@ -17,14 +17,14 @@ describe('POST /api/deliveries/[id]/complete', () => {
       prisma.delivery.findUnique = origLegacyFind;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'driver_1',
       name: 'Driver',
       email: null,
       phone: '+919787654321',
       role: 'DELIVERY_PARTNER',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
 
     // Negative amountCollected rejected by Zod
     const badReq = new NextRequest('http://localhost:3000/api/deliveries/del_legacy_1/complete', {
@@ -35,8 +35,8 @@ describe('POST /api/deliveries/[id]/complete', () => {
     const badRes = await POST(badReq, { params: Promise.resolve({ id: 'del_legacy_1' }) });
     assert.equal(badRes.status, 400);
 
-    prisma.deliveryTask.findUnique = async () => null;
-    prisma.delivery.findUnique = async () => ({
+    prisma.deliveryTask.findUnique = (async () => null) as unknown as typeof prisma.deliveryTask.findUnique;
+    prisma.delivery.findUnique = (async () => ({
       id: 'del_legacy_1',
       customerId: 'cust_1',
       status: 'PENDING',
@@ -44,7 +44,7 @@ describe('POST /api/deliveries/[id]/complete', () => {
       quantity: 1,
       emptyCollected: 0,
       amount: 850,
-    });
+    })) as unknown as typeof prisma.delivery.findUnique;
 
     const driverReq = new NextRequest('http://localhost:3000/api/deliveries/del_legacy_1/complete', {
       method: 'POST',
@@ -70,21 +70,21 @@ describe('POST /api/deliveries/[id]/complete', () => {
       prisma.$transaction = origTx;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
-    prisma.deliveryTask.findUnique = async () => null;
-    prisma.delivery.findUnique = async () => ({
+    })) as unknown as typeof prisma.user.findUnique;
+    prisma.deliveryTask.findUnique = (async () => null) as unknown as typeof prisma.deliveryTask.findUnique;
+    prisma.delivery.findUnique = (async () => ({
       id: 'del_legacy_done',
       customerId: 'cust_1',
       status: 'DELIVERED',
       amount: 850,
-    });
+    })) as unknown as typeof prisma.delivery.findUnique;
 
     let txCalled = false;
     prisma.$transaction = (async () => {
@@ -115,23 +115,23 @@ describe('POST /api/deliveries/[id]/complete', () => {
       prisma.$transaction = origTx;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
-    prisma.deliveryTask.findUnique = async () => null;
-    prisma.delivery.findUnique = async () => ({
+    })) as unknown as typeof prisma.user.findUnique;
+    prisma.deliveryTask.findUnique = (async () => null) as unknown as typeof prisma.deliveryTask.findUnique;
+    prisma.delivery.findUnique = (async () => ({
       id: 'del_legacy_2',
       customerId: 'cust_1',
       status: 'PENDING',
       quantity: 1,
       emptyCollected: 0,
       amount: 850,
-    });
+    })) as unknown as typeof prisma.delivery.findUnique;
 
     let partnerWhereArg: unknown = null;
     prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) => {

@@ -249,26 +249,31 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalGstEstimate = 0;
 
   invoices.forEach((inv: InvoiceRow) => {
-    totalInvoicedAmount += inv.totalAmount;
-    totalPaidAmount += inv.paidAmount;
+    const invTotal = Number(inv.totalAmount);
+    const invPaid = Number(inv.paidAmount);
+    const invBal = Number(inv.balanceDue);
+    const invTax = Number(inv.taxAmount);
+    totalInvoicedAmount += invTotal;
+    totalPaidAmount += invPaid;
     const due =
-      inv.balanceDue > 0
-        ? inv.balanceDue
+      invBal > 0
+        ? invBal
         : inv.paymentStatus !== 'PAID'
-        ? Math.max(0, inv.totalAmount - inv.paidAmount)
+        ? Math.max(0, invTotal - invPaid)
         : 0;
     totalBalanceDue += due;
-    totalGstEstimate += inv.taxAmount || Math.round(inv.totalAmount * 0.18 * 100) / 100;
+    totalGstEstimate += invTax || Math.round(invTotal * 0.18 * 100) / 100;
   });
 
   // If invoices table has few records, fallback to delivery amounts
   if (totalInvoicedAmount === 0 && deliveries.length > 0) {
     deliveries.forEach((d: DeliveryRow) => {
-      totalInvoicedAmount += d.amount;
+      const amt = Number(d.amount);
+      totalInvoicedAmount += amt;
       if (d.paymentStatus === 'PAID') {
-        totalPaidAmount += d.amount;
+        totalPaidAmount += amt;
       } else {
-        totalBalanceDue += d.amount;
+        totalBalanceDue += amt;
       }
     });
     totalGstEstimate = Math.round(totalInvoicedAmount * 0.18);
@@ -280,9 +285,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalRejectedExpenses = 0;
 
   expenseClaims.forEach((exp: ExpenseRow) => {
-    if (exp.status === 'APPROVED') totalApprovedExpenses += exp.amount;
-    else if (exp.status === 'PENDING') totalPendingExpenses += exp.amount;
-    else if (exp.status === 'REJECTED') totalRejectedExpenses += exp.amount;
+    const amt = Number(exp.amount);
+    if (exp.status === 'APPROVED') totalApprovedExpenses += amt;
+    else if (exp.status === 'PENDING') totalPendingExpenses += amt;
+    else if (exp.status === 'REJECTED') totalRejectedExpenses += amt;
   });
 
   // ==========================================
@@ -296,22 +302,24 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     const custInvoices = c.invoices || [];
 
     const invoiced = custInvoices.length
-      ? custInvoices.reduce((sum: number, inv: { totalAmount: number }) => sum + inv.totalAmount, 0)
-      : custDeliveries.reduce((sum: number, d: { amount: number }) => sum + d.amount, 0);
+      ? custInvoices.reduce((sum: number, inv) => sum + Number(inv.totalAmount), 0)
+      : custDeliveries.reduce((sum: number, d) => sum + Number(d.amount), 0);
 
     const paid = custInvoices.length
-      ? custInvoices.reduce((sum: number, inv: { paidAmount: number }) => sum + inv.paidAmount, 0)
-      : custDeliveries.filter((d: { status: string }) => d.status === 'DELIVERED').reduce((sum: number, d: { amount: number }) => sum + d.amount, 0);
+      ? custInvoices.reduce((sum: number, inv) => sum + Number(inv.paidAmount), 0)
+      : custDeliveries.filter((d) => d.status === 'DELIVERED').reduce((sum: number, d) => sum + Number(d.amount), 0);
 
     const balance = custInvoices.length
-      ? custInvoices.reduce((sum: number, inv: { balanceDue: number }) => sum + inv.balanceDue, 0)
-      : c.currentBalance || Math.max(0, invoiced - paid);
+      ? custInvoices.reduce((sum: number, inv) => sum + Number(inv.balanceDue), 0)
+      : Number(c.currentBalance || 0) || Math.max(0, invoiced - paid);
 
     const holdingCylinders = custDeliveries
       .filter((d: { status: string }) => d.status === 'DELIVERED')
       .reduce((sum: number, d: { quantity: number; emptyCollected: number | null }) => sum + Math.max(0, d.quantity - (d.emptyCollected || 0)), 0);
 
-    totalSecurityDeposits += c.securityDeposit || holdingCylinders * 2500;
+    const deposit = Number(c.securityDeposit || 0) || holdingCylinders * 2500;
+    const creditLim = Number(c.creditLimit || 0) || 25000;
+    totalSecurityDeposits += deposit;
     totalCustomerReceivables += balance;
 
     return {
@@ -322,13 +330,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       phone: c.phone,
       type: c.type || c.customerType || 'Commercial',
       creditDays: c.creditDays || 15,
-      creditLimit: c.creditLimit || 25000,
+      creditLimit: creditLim,
       totalInvoiced: invoiced,
       totalPaid: paid,
       outstandingBalance: balance,
-      securityDeposit: c.securityDeposit || holdingCylinders * 2500,
+      securityDeposit: deposit,
       holdingCylinders,
-      isOverCreditLimit: (c.creditLimit || 25000) > 0 && balance > (c.creditLimit || 25000),
+      isOverCreditLimit: creditLim > 0 && balance > creditLim,
       agingCategory: balance > 0 ? (balance > 10000 ? '30+ Days' : '15-30 Days') : 'Current / Clear',
     };
   });
@@ -400,9 +408,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let bankCollected = 0;
 
   if (paymentMethodAgg.length > 0) {
-    paymentMethodAgg.forEach((agg: { paymentMethod: string; _sum: { amount?: number | null } }) => {
+    paymentMethodAgg.forEach((agg) => {
       const method = (agg.paymentMethod || '').toUpperCase();
-      const amt = agg._sum.amount || 0;
+      const amt = Number(agg._sum.amount || 0);
       if (method === 'CASH') cashCollected += amt;
       else if (method.includes('UPI')) upiCollected += amt;
       else bankCollected += amt;
@@ -411,9 +419,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     deliveries.forEach((d: DeliveryRow) => {
       if (d.status === 'DELIVERED') {
         const m = d.paymentMethod.toUpperCase();
-        if (m === 'CASH') cashCollected += d.amount;
-        else if (m === 'UPI') upiCollected += d.amount;
-        else bankCollected += d.amount;
+        const amt = Number(d.amount);
+        if (m === 'CASH') cashCollected += amt;
+        else if (m === 'UPI') upiCollected += amt;
+        else bankCollected += amt;
       }
     });
   }
@@ -486,16 +495,17 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const partnerPerformance = deliveryPartners.map((dp: PartnerRow) => {
     const latestSettlement = dp.dailySettlements?.[0];
 
+    const latestHandedOver = Number(latestSettlement?.cashHandedOver || 0);
     const partnerCompletedDeliveries = Math.max(
       1,
-      latestSettlement?.cashHandedOver
-        ? Math.round(latestSettlement.cashHandedOver / 1850)
+      latestHandedOver > 0
+        ? Math.round(latestHandedOver / 1850)
         : Math.round(completedDeliveries / Math.max(1, deliveryPartners.length))
     );
 
-    const cashExpected = latestSettlement?.cashExpected || 18500;
-    const cashHandedOver = latestSettlement?.cashHandedOver || 16500;
-    const shortage = latestSettlement?.shortfallAmount || Math.max(0, cashExpected - cashHandedOver);
+    const cashExpected = Number(latestSettlement?.cashExpected || 0) || 18500;
+    const cashHandedOver = latestHandedOver || 16500;
+    const shortage = Number(latestSettlement?.shortfallAmount || 0) || Math.max(0, cashExpected - cashHandedOver);
     const status = latestSettlement?.status || (shortage > 0 ? 'DIFFERENCE_FOUND' : 'VERIFIED');
 
     return {
@@ -528,9 +538,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   };
 
   if (expensesByCategoryAgg.length > 0) {
-    expensesByCategoryAgg.forEach((agg: { category: string; _sum: { amount?: number | null }; _count: { id: number } }) => {
+    expensesByCategoryAgg.forEach((agg) => {
       const cat = agg.category.toUpperCase();
-      const amt = agg._sum.amount || 0;
+      const amt = Number(agg._sum.amount || 0);
       const count = agg._count?.id || 1;
       if (cat.includes('FUEL') || cat.includes('PETROL')) {
         expenseCategories.fuel.amount += amt;
@@ -552,20 +562,21 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   } else {
     expenseClaims.forEach((exp: ExpenseRow) => {
       const cat = (exp.categoryLabel || exp.category || '').toUpperCase();
+      const amt = Number(exp.amount);
       if (cat.includes('FUEL') || cat.includes('PETROL')) {
-        expenseCategories.fuel.amount += exp.amount;
+        expenseCategories.fuel.amount += amt;
         expenseCategories.fuel.count += 1;
       } else if (cat.includes('FOOD') || cat.includes('ALLOWANCE')) {
-        expenseCategories.allowance.amount += exp.amount;
+        expenseCategories.allowance.amount += amt;
         expenseCategories.allowance.count += 1;
       } else if (cat.includes('MAINTENANCE') || cat.includes('REPAIR')) {
-        expenseCategories.maintenance.amount += exp.amount;
+        expenseCategories.maintenance.amount += amt;
         expenseCategories.maintenance.count += 1;
       } else if (cat.includes('PARKING') || cat.includes('TOLL')) {
-        expenseCategories.other.amount += exp.amount;
+        expenseCategories.other.amount += amt;
         expenseCategories.other.count += 1;
       } else {
-        expenseCategories.utilities.amount += exp.amount;
+        expenseCategories.utilities.amount += amt;
         expenseCategories.utilities.count += 1;
       }
     });
@@ -619,11 +630,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
           return hour >= hours[idx] && hour < nextHour;
         }) || trendDays[trendDays.length - 1];
 
+      const amt = Number(d.amount);
       slot.deliveries += 1;
       if (d.status === 'DELIVERED') slot.completed += 1;
       slot.emptyCollected += d.emptyCollected || 0;
-      slot.invoiced += d.amount;
-      if (d.paymentStatus === 'PAID') slot.collected += d.amount;
+      slot.invoiced += amt;
+      if (d.paymentStatus === 'PAID') slot.collected += amt;
     });
 
     invoices.forEach((inv: InvoiceRow) => {
@@ -633,8 +645,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
           const nextHour = hours[idx + 1] || 24;
           return hour >= hours[idx] && hour < nextHour;
         }) || trendDays[trendDays.length - 1];
-      slot.invoiced += inv.totalAmount;
-      slot.collected += inv.paidAmount;
+      slot.invoiced += Number(inv.totalAmount);
+      slot.collected += Number(inv.paidAmount);
     });
   } else {
     const startOffset = Math.max(0, dayCount - 1);
@@ -657,11 +669,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       const key = new Date(d.createdAt).toISOString().slice(0, 10);
       const slot = trendDays.find((t) => t.key === key);
       if (slot) {
+        const amt = Number(d.amount);
         slot.deliveries += 1;
         if (d.status === 'DELIVERED') slot.completed += 1;
         slot.emptyCollected += d.emptyCollected || 0;
-        slot.invoiced += d.amount;
-        if (d.paymentStatus === 'PAID') slot.collected += d.amount;
+        slot.invoiced += amt;
+        if (d.paymentStatus === 'PAID') slot.collected += amt;
       }
     });
 
@@ -669,8 +682,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       const key = new Date(inv.createdAt).toISOString().slice(0, 10);
       const slot = trendDays.find((t) => t.key === key);
       if (slot) {
-        slot.invoiced += inv.totalAmount;
-        slot.collected += inv.paidAmount;
+        slot.invoiced += Number(inv.totalAmount);
+        slot.collected += Number(inv.paidAmount);
       }
     });
   }
@@ -860,7 +873,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         totalPartners: deliveryPartners.length,
         activePartners: deliveryPartners.filter((p: PartnerRow) => p.status === 'ACTIVE' || p.status === 'ON_DUTY').length,
         totalHandoversVerified: dailySettlements.filter((s: SettlementRow) => s.status === 'VERIFIED').length,
-        discrepanciesFlagged: partnerPerformance.filter((p: { shortage: number }) => p.shortage > 0).length,
+        discrepanciesFlagged: partnerPerformance.filter((p) => p.shortage > 0).length,
       },
       partnerPerformance,
     },

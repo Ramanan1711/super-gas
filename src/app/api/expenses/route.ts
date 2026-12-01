@@ -62,11 +62,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalPending = 0;
   let totalRejected = 0;
 
-  claims.forEach((c: { amount: number; status: string }) => {
-    totalSubmitted += c.amount;
-    if (c.status === 'APPROVED') totalApproved += c.amount;
-    if (c.status === 'PENDING') totalPending += c.amount;
-    if (c.status === 'REJECTED') totalRejected += c.amount;
+  claims.forEach((c) => {
+    const amt = Number(c.amount);
+    totalSubmitted += amt;
+    if (c.status === 'APPROVED') totalApproved += amt;
+    if (c.status === 'PENDING') totalPending += amt;
+    if (c.status === 'REJECTED') totalRejected += amt;
   });
 
   return successResponse({

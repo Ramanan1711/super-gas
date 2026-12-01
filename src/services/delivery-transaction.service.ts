@@ -178,7 +178,8 @@ export class DeliveryTransactionService {
       }
 
       // 8. Update Customer Ledger & Outstanding Balance
-      const newBalance = task.customer.currentBalance + balanceDue;
+      const prevCustomerBalance = Number(task.customer.currentBalance);
+      const newBalance = prevCustomerBalance + balanceDue;
       await tx.customer.update({
         where: { id: task.customerId },
         data: { currentBalance: newBalance },
@@ -192,7 +193,7 @@ export class DeliveryTransactionService {
           referenceNumber: invoice.invoiceNumber,
           debit: totalAmount,
           credit: 0,
-          runningBalance: task.customer.currentBalance + totalAmount,
+          runningBalance: prevCustomerBalance + totalAmount,
           notes: `Cylinder delivery charges for ${invoice.invoiceNumber}`,
         },
       });
@@ -226,8 +227,8 @@ export class DeliveryTransactionService {
         });
 
         if (settlement) {
-          const newExpected = settlement.cashExpected + input.amountCollected;
-          const newRemaining = Math.max(0, newExpected - settlement.cashHandedOver);
+          const newExpected = Number(settlement.cashExpected) + input.amountCollected;
+          const newRemaining = Math.max(0, newExpected - Number(settlement.cashHandedOver));
           await tx.dailySettlement.update({
             where: { id: settlement.id },
             data: {
@@ -323,8 +324,8 @@ export class DeliveryTransactionService {
       });
 
       // 4. Recalculate settlement balances
-      const newHandedOver = settlement.cashHandedOver + input.amount;
-      const newRemaining = Math.max(0, settlement.cashExpected - newHandedOver);
+      const newHandedOver = Number(settlement.cashHandedOver) + input.amount;
+      const newRemaining = Math.max(0, Number(settlement.cashExpected) - newHandedOver);
       const isCleared = newRemaining === 0;
 
       const nextStatus = isCleared

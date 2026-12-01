@@ -120,11 +120,11 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const productIds = Array.from(
     new Set(body.stops.flatMap((s) => s.items.map((i) => i.productId)))
   );
-  const products: Array<{ id: string; unitPrice: number }> = await prisma.cylinderProduct.findMany({
+  const products = await prisma.cylinderProduct.findMany({
     where: { id: { in: productIds } },
   });
   const productMap = new Map<string, { id: string; unitPrice: number }>(
-    products.map((p) => [p.id, p])
+    products.map((p) => [p.id, { id: p.id, unitPrice: Number(p.unitPrice) }])
   );
   for (const pid of productIds) {
     if (!productMap.has(pid)) {

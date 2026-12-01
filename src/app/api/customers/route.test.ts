@@ -21,27 +21,27 @@ describe('Customer PII & Financial Ledger Access Control', () => {
       prisma.customer.findMany = origCustFindMany;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'driver_1',
       name: 'Driver',
       email: null,
       phone: '+919787654321',
       role: 'DELIVERY_PARTNER',
       isActive: true,
-    });
-    prisma.deliveryPartner.findUnique = async () => ({
+    })) as unknown as typeof prisma.user.findUnique;
+    prisma.deliveryPartner.findUnique = (async () => ({
       id: 'partner_1',
       partnerCode: 'DP-003',
       name: 'Driver',
       assignedVehicleId: null,
       depotId: null,
       assignedVehicle: null,
-    });
+    })) as unknown as typeof prisma.deliveryPartner.findUnique;
 
     let capturedWhere: Record<string, unknown> = {};
     let capturedSelect: Record<string, unknown> = {};
-    prisma.customer.count = async () => 1;
-    prisma.customer.findMany = async ({
+    prisma.customer.count = (async () => 1) as unknown as typeof prisma.customer.count;
+    prisma.customer.findMany = (async ({
       where,
       select,
     }: {
@@ -51,7 +51,7 @@ describe('Customer PII & Financial Ledger Access Control', () => {
       capturedWhere = where ?? {};
       capturedSelect = select ?? {};
       return [{ id: 'cust_1', name: 'Assigned Customer', phone: '+919999999999' }];
-    };
+    }) as unknown as typeof prisma.customer.findMany;
 
     const req = new NextRequest('http://localhost:3000/api/customers', {
       method: 'GET',
@@ -69,14 +69,14 @@ describe('Customer PII & Financial Ledger Access Control', () => {
   it('blocks DELIVERY_PARTNER from GET /api/customers/[id] and GET /api/customers/[id]/ledger', async (t) => {
     const driverToken = await createSignedSessionToken('driver_1', 'DELIVERY_PARTNER');
     const origUserFind = prisma.user.findUnique;
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'driver_1',
       name: 'Driver',
       email: null,
       phone: '+919787654321',
       role: 'DELIVERY_PARTNER',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
     t.after(() => {
       prisma.user.findUnique = origUserFind;
     });

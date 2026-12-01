@@ -19,21 +19,21 @@ describe('Strict Partner Lookup (No Wrong-Partner Fallback)', () => {
       prisma.deliveryPartner.findFirst = origPartnerFindFirst;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
-    prisma.deliveryPartner.findUnique = async () => null;
+    })) as unknown as typeof prisma.user.findUnique;
+    prisma.deliveryPartner.findUnique = (async () => null) as unknown as typeof prisma.deliveryPartner.findUnique;
 
     let findFirstCalled = false;
-    prisma.deliveryPartner.findFirst = async () => {
+    prisma.deliveryPartner.findFirst = (async () => {
       findFirstCalled = true;
       return { id: 'wrong_partner', partnerCode: 'DP-WRONG' };
-    };
+    }) as unknown as typeof prisma.deliveryPartner.findFirst;
 
     const todayRes = await getTodaySettlement(
       new NextRequest('http://localhost:3000/api/settlements/today?partnerCode=DP-MISSING', {

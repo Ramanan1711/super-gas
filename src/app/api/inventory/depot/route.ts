@@ -81,12 +81,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalEmpty = 0;
   let totalDamaged = 0;
 
-  const inventory = depot.inventory.map((inv: {
-    product: { id: string; code: string; label: string; unitPrice: number };
-    filledCount: number;
-    emptyCount: number;
-    damagedCount: number;
-  }) => {
+  const inventory = depot.inventory.map((inv) => {
     totalFilled += inv.filledCount;
     totalEmpty += inv.emptyCount;
     totalDamaged += inv.damagedCount;

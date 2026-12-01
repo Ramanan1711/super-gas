@@ -19,32 +19,32 @@ describe('POST/PATCH /api/drivers/documents/puc', () => {
       prisma.partnerDocument.update = origDocUpdate;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'driver_1',
       name: 'Driver',
       email: null,
       phone: '+919787654321',
       role: 'DELIVERY_PARTNER',
       isActive: true,
-    });
-    prisma.deliveryPartner.findUnique = async () => ({
+    })) as unknown as typeof prisma.user.findUnique;
+    prisma.deliveryPartner.findUnique = (async () => ({
       id: 'partner_1',
       partnerCode: 'DP-003',
       name: 'Driver',
       assignedVehicleId: null,
       depotId: null,
       assignedVehicle: null,
-    });
-    prisma.partnerDocument.findFirst = async () => ({
+    })) as unknown as typeof prisma.deliveryPartner.findUnique;
+    prisma.partnerDocument.findFirst = (async () => ({
       id: 'doc_1',
       fileUrl: null,
-    });
+    })) as unknown as typeof prisma.partnerDocument.findFirst;
 
     let updatedData: Record<string, unknown> | null = null;
-    prisma.partnerDocument.update = async ({ data }: { data: Record<string, unknown> }) => {
+    prisma.partnerDocument.update = (async ({ data }: { data: Record<string, unknown> }) => {
       updatedData = data;
       return { id: 'doc_1', ...data };
-    };
+    }) as unknown as typeof prisma.partnerDocument.update;
 
     const req = new NextRequest('http://localhost:3000/api/drivers/documents/puc', {
       method: 'POST',
@@ -75,25 +75,25 @@ describe('POST/PATCH /api/drivers/documents/puc', () => {
       prisma.partnerDocument.create = origDocCreate;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
-    prisma.deliveryPartner.findUnique = async () => ({
+    })) as unknown as typeof prisma.user.findUnique;
+    prisma.deliveryPartner.findUnique = (async () => ({
       id: 'partner_1',
       partnerCode: 'DP-003',
-    });
-    prisma.partnerDocument.findFirst = async () => null;
+    })) as unknown as typeof prisma.deliveryPartner.findUnique;
+    prisma.partnerDocument.findFirst = (async () => null) as unknown as typeof prisma.partnerDocument.findFirst;
 
     let createdData: Record<string, unknown> | null = null;
-    prisma.partnerDocument.create = async ({ data }: { data: Record<string, unknown> }) => {
+    prisma.partnerDocument.create = (async ({ data }: { data: Record<string, unknown> }) => {
       createdData = data;
       return { id: 'doc_new', ...data };
-    };
+    }) as unknown as typeof prisma.partnerDocument.create;
 
     const req = new NextRequest('http://localhost:3000/api/drivers/documents/puc', {
       method: 'PATCH',

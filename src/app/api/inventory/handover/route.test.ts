@@ -19,14 +19,14 @@ describe('POST /api/inventory/handover', () => {
 
     const driverToken = await createSignedSessionToken('driver_1', 'DELIVERY_PARTNER');
     const origFindUnique = prisma.user.findUnique;
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'driver_1',
       name: 'Driver',
       email: null,
       phone: '+919787654321',
       role: 'DELIVERY_PARTNER',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
     t.after(() => {
       prisma.user.findUnique = origFindUnique;
     });
@@ -48,7 +48,7 @@ describe('POST /api/inventory/handover', () => {
   it('blocks ADMIN users who lack inventory.handover permission', async (t) => {
     const adminToken = await createSignedSessionToken('admin_restricted', 'ADMIN');
     const origFindUnique = prisma.user.findUnique;
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_restricted',
       name: 'Restricted Admin',
       email: 'restricted@supergas.in',
@@ -56,7 +56,7 @@ describe('POST /api/inventory/handover', () => {
       role: 'ADMIN',
       allowedPages: ['dashboard', 'customers'],
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
     t.after(() => {
       prisma.user.findUnique = origFindUnique;
     });

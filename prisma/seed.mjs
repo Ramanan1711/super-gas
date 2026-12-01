@@ -123,6 +123,7 @@ async function main() {
   const sureshBabu = await prisma.deliveryPartner.upsert({
     where: { partnerCode: "DP-003" },
     update: {
+      phone: "+919787654321",
       userId: driverUser.id,
       depotId: maduraiDepot.id,
       assignedVehicleId: van1.id,
@@ -130,7 +131,7 @@ async function main() {
     create: {
       partnerCode: "DP-003",
       name: "Suresh Babu",
-      phone: "+91 97876 54321",
+      phone: "+919787654321",
       altPhone: "+91 94440 90768",
       address: "45/B, Kamarajar Salai, East Gate, Madurai, Tamil Nadu - 625009",
       bloodGroup: "O+ (Rh Pos)",
@@ -400,7 +401,7 @@ async function main() {
     type: "Commercial",
     creditDays: 15,
     creditLimit: 30000,
-    currentBalance: 2250,
+    currentBalance: 4300,
     route: "Commercial Hub & Madurai North",
   });
 
@@ -436,21 +437,27 @@ async function main() {
     },
   });
 
+  async function ensureDeliveryTask(data) {
+    const existing = await prisma.deliveryTask.findFirst({
+      where: { tripId: data.tripId, sequence: data.sequence },
+    });
+    if (existing) return existing;
+    return prisma.deliveryTask.create({ data });
+  }
+
   // Task 1: Sri Krishna Sweets (INV-20261024-085)
-  const task1 = await prisma.deliveryTask.create({
-    data: {
-      tripId: trip.id,
-      customerId: c1.id,
-      sequence: 1,
-      status: "COMPLETED",
-      deliveredAt: new Date("2026-10-24T15:45:00Z"),
-      notes: "Front counter delivery, empty 4 zero balance verified",
-      items: {
-        create: [
-          { productId: prod19.id, filledDelivered: 2, emptyCollected: 2, unitPrice: 1850, totalPrice: 3700 },
-          { productId: prod47.id, filledDelivered: 2, emptyCollected: 2, unitPrice: 0, totalPrice: 0 },
-        ],
-      },
+  const task1 = await ensureDeliveryTask({
+    tripId: trip.id,
+    customerId: c1.id,
+    sequence: 1,
+    status: "COMPLETED",
+    deliveredAt: new Date("2026-10-24T15:45:00Z"),
+    notes: "Front counter delivery, empty 4 zero balance verified",
+    items: {
+      create: [
+        { productId: prod19.id, filledDelivered: 2, emptyCollected: 2, unitPrice: 1850, totalPrice: 3700 },
+        { productId: prod47.id, filledDelivered: 0, emptyCollected: 2, unitPrice: 4250, totalPrice: 0 },
+      ],
     },
   });
 
@@ -484,20 +491,17 @@ async function main() {
   });
 
   // Task 2: Hotel Annapoorna (INV-20261024-084)
-  const task2 = await prisma.deliveryTask.create({
-    data: {
-      tripId: trip.id,
-      customerId: c2.id,
-      sequence: 2,
-      status: "COMPLETED",
-      deliveredAt: new Date("2026-10-24T13:15:00Z"),
-      notes: "Kitchen entrance. Shortage of 1 empty cylinder reported to depot.",
-      items: {
-        create: [
-          { productId: prod19.id, filledDelivered: 2, emptyCollected: 2, unitPrice: 1850, totalPrice: 3700 },
-          { productId: prod47.id, filledDelivered: 3, emptyCollected: 3, unitPrice: 1850, totalPrice: 1850 },
-        ],
-      },
+  const task2 = await ensureDeliveryTask({
+    tripId: trip.id,
+    customerId: c2.id,
+    sequence: 2,
+    status: "COMPLETED",
+    deliveredAt: new Date("2026-10-24T13:15:00Z"),
+    notes: "Kitchen entrance. Shortage of 1 empty cylinder reported to depot.",
+    items: {
+      create: [
+        { productId: prod19.id, filledDelivered: 3, emptyCollected: 3, unitPrice: 1850, totalPrice: 5550 },
+      ],
     },
   });
 
@@ -531,19 +535,17 @@ async function main() {
   });
 
   // Task 3: Rajesh Kumar (INV-20261024-086)
-  const task3 = await prisma.deliveryTask.create({
-    data: {
-      tripId: trip.id,
-      customerId: c3.id,
-      sequence: 3,
-      status: "COMPLETED",
-      deliveredAt: new Date("2026-10-24T11:30:00Z"),
-      notes: "Cash on counter delivery",
-      items: {
-        create: [
-          { productId: prod19.id, filledDelivered: 2, emptyCollected: 2, unitPrice: 600, totalPrice: 1200 },
-        ],
-      },
+  const task3 = await ensureDeliveryTask({
+    tripId: trip.id,
+    customerId: c3.id,
+    sequence: 3,
+    status: "COMPLETED",
+    deliveredAt: new Date("2026-10-24T11:30:00Z"),
+    notes: "Cash on counter delivery",
+    items: {
+      create: [
+        { productId: prod19.id, filledDelivered: 1, emptyCollected: 1, unitPrice: 1850, totalPrice: 1850 },
+      ],
     },
   });
 
@@ -554,9 +556,9 @@ async function main() {
       invoiceNumber: "INV-20261024-086",
       customerId: c3.id,
       taskId: task3.id,
-      subtotal: 1200,
-      totalAmount: 1200,
-      paidAmount: 1200,
+      subtotal: 1850,
+      totalAmount: 1850,
+      paidAmount: 1850,
       balanceDue: 0,
       paymentStatus: "PAID",
       createdAt: new Date("2026-10-24T11:30:00Z"),
@@ -564,7 +566,7 @@ async function main() {
         create: {
           customerId: c3.id,
           partnerId: sureshBabu.id,
-          amount: 1200,
+          amount: 1850,
           paymentMethod: "CASH",
           paymentStatus: "PAID",
           referenceNumber: "CASH-REC-086",
@@ -576,20 +578,18 @@ async function main() {
   });
 
   // Task 4: Priya Stores (INV-20261024-079)
-  const task4 = await prisma.deliveryTask.create({
-    data: {
-      tripId: trip.id,
-      customerId: c4.id,
-      sequence: 4,
-      status: "COMPLETED",
-      deliveredAt: new Date("2026-10-24T09:50:00Z"),
-      notes: "Credit delivery 15 days net",
-      items: {
-        create: [
-          { productId: prod19.id, filledDelivered: 2, emptyCollected: 2, unitPrice: 1000, totalPrice: 2000 },
-          { productId: prod25.id, filledDelivered: 1, emptyCollected: 1, unitPrice: 250, totalPrice: 250 },
-        ],
-      },
+  const task4 = await ensureDeliveryTask({
+    tripId: trip.id,
+    customerId: c4.id,
+    sequence: 4,
+    status: "COMPLETED",
+    deliveredAt: new Date("2026-10-24T09:50:00Z"),
+    notes: "Credit delivery 15 days net",
+    items: {
+      create: [
+        { productId: prod19.id, filledDelivered: 1, emptyCollected: 1, unitPrice: 1850, totalPrice: 1850 },
+        { productId: prod25.id, filledDelivered: 1, emptyCollected: 1, unitPrice: 2450, totalPrice: 2450 },
+      ],
     },
   });
 
@@ -600,10 +600,10 @@ async function main() {
       invoiceNumber: "INV-20261024-079",
       customerId: c4.id,
       taskId: task4.id,
-      subtotal: 2250,
-      totalAmount: 2250,
+      subtotal: 4300,
+      totalAmount: 4300,
       paidAmount: 0,
-      balanceDue: 2250,
+      balanceDue: 4300,
       paymentStatus: "UNPAID",
       creditDueDate: new Date("2026-11-08"),
       createdAt: new Date("2026-10-24T09:50:00Z"),
@@ -711,8 +711,8 @@ async function main() {
       businessDate: new Date("2026-11-02T00:00:00Z"),
       partnerId: sureshBabu.id,
       cashExpected: 5000,
-      cashHandedOver: 3000,
-      remainingBalance: 2000,
+      cashHandedOver: 4500,
+      remainingBalance: 500,
       shortfallAmount: 0,
       status: "PARTIALLY_HANDED_OVER",
       auditRemarks: "Deposit remaining cash at Madurai Depot Counter #2 before shift closing (21:30 IST).",

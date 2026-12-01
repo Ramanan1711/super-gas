@@ -19,17 +19,17 @@ describe('GET /api/admin/invoices enum & field mappings', () => {
       prisma.customer.findMany = origCustFindMany;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
 
     const now = new Date('2026-12-01T10:00:00Z');
-    prisma.invoice.findMany = async () => [
+    prisma.invoice.findMany = (async () => [
       {
         id: 'inv_1',
         invoiceNumber: 'INV-20261201-001',
@@ -49,9 +49,9 @@ describe('GET /api/admin/invoices enum & field mappings', () => {
         task: null,
         payments: [],
       },
-    ];
+    ]) as unknown as typeof prisma.invoice.findMany;
 
-    prisma.paymentTransaction.findMany = async () => [
+    prisma.paymentTransaction.findMany = (async () => [
       {
         id: 'pay_1',
         referenceNumber: 'UPI-123456',
@@ -84,9 +84,9 @@ describe('GET /api/admin/invoices enum & field mappings', () => {
         partner: null,
         notes: null,
       },
-    ];
+    ]) as unknown as typeof prisma.paymentTransaction.findMany;
 
-    prisma.customer.findMany = async () => [];
+    prisma.customer.findMany = (async () => []) as unknown as typeof prisma.customer.findMany;
 
     const req = new NextRequest('http://localhost:3000/api/admin/invoices', {
       headers: { cookie: `auth_token=${adminToken}` },

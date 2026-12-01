@@ -98,7 +98,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         assignedVehicle: {
           include: { inventory: true },
         },
-        settlements: {
+        dailySettlements: {
           orderBy: { businessDate: 'desc' },
           take: 1,
         },
@@ -194,8 +194,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       const key = s.businessDate.toISOString().slice(0, 10);
       const bucket = map.get(key);
       if (!bucket) continue;
-      bucket.expected += s.cashExpected;
-      bucket.actual += s.cashHandedOver;
+      bucket.expected += Number(s.cashExpected);
+      bucket.actual += Number(s.cashHandedOver);
     }
 
     return Array.from(map.values());
@@ -248,35 +248,36 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   } | null = null;
 
   for (const exp of recentExpenses) {
-    monthlyExpenseTotal += exp.amount || 0;
+    const expAmount = Number(exp.amount || 0);
+    monthlyExpenseTotal += expAmount;
     const isToday = exp.claimDate >= todayStart;
-    if (isToday) expensesToday += exp.amount || 0;
+    if (isToday) expensesToday += expAmount;
     if (exp.status === 'PENDING') {
-      pendingTotal += exp.amount || 0;
+      pendingTotal += expAmount;
       if (!latestPendingClaim) {
         latestPendingClaim = {
           id: exp.id,
           claimNumber: exp.claimNumber,
           categoryLabel: exp.categoryLabel || exp.category,
-          amount: exp.amount,
+          amount: expAmount,
           description: exp.description,
           partnerName: exp.partner?.name || 'Delivery Partner',
           status: exp.status,
         };
       }
     } else if (exp.status === 'APPROVED' && isToday) {
-      approvedTodayAmount += exp.amount || 0;
+      approvedTodayAmount += expAmount;
       approvedTodayCount += 1;
     } else if (exp.status === 'REJECTED' && isToday) {
       rejectedTodayCount += 1;
     }
   }
 
-  const awaitingSettlements = recentSettlements.filter((s: { status: string }) => s.status !== 'VERIFIED');
-  const settlementExpected = recentSettlements.reduce((sum: number, s: { cashExpected: number }) => sum + (s.cashExpected || 0), 0);
-  const settlementHandedOver = recentSettlements.reduce((sum: number, s: { cashHandedOver: number }) => sum + (s.cashHandedOver || 0), 0);
-  const settlementShortfall = recentSettlements.reduce((sum: number, s: { remainingBalance: number }) => sum + (s.remainingBalance || 0), 0);
-  const flaggedSettlement = awaitingSettlements.find((s: { remainingBalance: number }) => (s.remainingBalance || 0) > 0) || awaitingSettlements[0] || null;
+  const awaitingSettlements = recentSettlements.filter((s) => s.status !== 'VERIFIED');
+  const settlementExpected = recentSettlements.reduce((sum, s) => sum + Number(s.cashExpected || 0), 0);
+  const settlementHandedOver = recentSettlements.reduce((sum, s) => sum + Number(s.cashHandedOver || 0), 0);
+  const settlementShortfall = recentSettlements.reduce((sum, s) => sum + Number(s.remainingBalance || 0), 0);
+  const flaggedSettlement = awaitingSettlements.find((s) => Number(s.remainingBalance || 0) > 0) || awaitingSettlements[0] || null;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const custodyRows = activePartnersCustody.map((p: any) => {
@@ -285,7 +286,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     const filledHeld = invList.reduce((s: number, i: any) => s + (i.filledCount || 0), 0);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const emptyHeld = invList.reduce((s: number, i: any) => s + (i.emptyCount || 0), 0);
-    const latestSet = p.settlements?.[0];
+    const latestSet = p.dailySettlements?.[0];
     const settlementStatus = !latestSet
       ? 'Not Submitted'
       : latestSet.status === 'VERIFIED'

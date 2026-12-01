@@ -16,14 +16,14 @@ describe('POST /api/settlements/verify', () => {
 
     const driverToken = await createSignedSessionToken('driver_1', 'DELIVERY_PARTNER');
     const origFindUnique = prisma.user.findUnique;
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'driver_1',
       name: 'Driver',
       email: null,
       phone: '+919787654321',
       role: 'DELIVERY_PARTNER',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
     t.after(() => {
       prisma.user.findUnique = origFindUnique;
     });
@@ -46,14 +46,14 @@ describe('POST /api/settlements/verify', () => {
       prisma.$transaction = origTx;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
 
     let updatedPayload: Record<string, unknown> | null = null;
     prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) => {
@@ -104,14 +104,14 @@ describe('POST /api/settlements/verify', () => {
       prisma.$transaction = origTx;
     });
 
-    prisma.user.findUnique = async () => ({
+    prisma.user.findUnique = (async () => ({
       id: 'admin_1',
       name: 'Admin',
       email: 'admin@supergas.in',
       phone: '+919800000002',
       role: 'ADMIN',
       isActive: true,
-    });
+    })) as unknown as typeof prisma.user.findUnique;
 
     let settlementUpdated = false;
     prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) => {
