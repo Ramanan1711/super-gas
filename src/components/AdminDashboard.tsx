@@ -34,9 +34,9 @@ export default function AdminDashboard() {
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
   const [todayCollection, setTodayCollection] = useState<number>(0);
   const [activeVehicles, setActiveVehicles] = useState<number>(0);
-  const [cylindersInCirculation, setCylindersInCirculation] = useState<number>(80);
-  const [warehouseCylinders, setWarehouseCylinders] = useState<number>(70);
-  const [vanCylinders, setVanCylinders] = useState<number>(10);
+  const [cylindersInCirculation, setCylindersInCirculation] = useState<number>(0);
+  const [warehouseCylinders, setWarehouseCylinders] = useState<number>(0);
+  const [vanCylinders, setVanCylinders] = useState<number>(0);
   const [completedDeliveries, setCompletedDeliveries] = useState<number>(0);
   const [emptyAvailable, setEmptyAvailable] = useState<number>(0);
   const [overallEmpty, setOverallEmpty] = useState<number>(0);
@@ -62,7 +62,7 @@ export default function AdminDashboard() {
   >([]);
   const [dispatchPartner, setDispatchPartner] = useState('');
   const [dispatchRows, setDispatchRows] = useState([
-    { id: '1', type: '14.2 kg Domestic', qty: 10 },
+    { id: '1', type: '14.2 kg Domestic', qty: 1 },
   ]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 

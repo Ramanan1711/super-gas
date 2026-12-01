@@ -220,10 +220,8 @@ export default function AdminInvoicesPage({
   const [cashSearchQuery, setCashSearchQuery] = useState('');
   const [cashPartnerFilter, setCashPartnerFilter] = useState('All Delivery Partners');
   const [cashStatusFilter, setCashStatusFilter] = useState('All Statuses');
-  const [cashCountedInput, setCashCountedInput] = useState('14,000');
-  const [discrepancyMemoInput, setDiscrepancyMemoInput] = useState(
-    'Physical handover short by ₹1,000. Driver reported dispute on tare weight deduction.'
-  );
+  const [cashCountedInput, setCashCountedInput] = useState('');
+  const [discrepancyMemoInput, setDiscrepancyMemoInput] = useState('');
 
   // Customer Ledger Tab State
   const [customerLedgerList, setCustomerLedgerList] = useState<CustomerLedgerRecord[]>([]);
@@ -243,16 +241,16 @@ export default function AdminInvoicesPage({
   const [isSubmittingModal, setIsSubmittingModal] = useState(false);
 
   // Record Payment form
-  const [paymentCustomer, setPaymentCustomer] = useState('Sri Krishna Sweets (CUS-00366)');
-  const [paymentAmount, setPaymentAmount] = useState('4,000');
+  const [paymentCustomer, setPaymentCustomer] = useState('');
+  const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<'Cash' | 'UPI' | 'Bank Transfer'>('Cash');
-  const [paymentRef, setPaymentRef] = useState('PAY-558802');
+  const [paymentRef, setPaymentRef] = useState('');
 
   // Create Invoice form
-  const [newCustomer, setNewCustomer] = useState('Mohammed Ali (CUS-00125)');
+  const [newCustomer, setNewCustomer] = useState('');
   const [newCylinderType, setNewCylinderType] = useState('19kg Commercial');
-  const [newQuantity, setNewQuantity] = useState('5');
-  const [newRate, setNewRate] = useState('240');
+  const [newQuantity, setNewQuantity] = useState('1');
+  const [newRate, setNewRate] = useState('');
 
   const [partnerOptions, setPartnerOptions] = useState<Array<{ code: string; name: string }>>([]);
 
@@ -4141,12 +4139,7 @@ export default function AdminInvoicesPage({
                       </option>
                     ))
                   ) : (
-                    <>
-                      <option value="Mohammed Ali (CUS-00125)">Mohammed Ali (CUS-00125) · Commercial Catering</option>
-                      <option value="Rajesh Kumar (CUS-00124)">Rajesh Kumar (CUS-00124) · Domestic</option>
-                      <option value="Priya Stores (CUS-00126)">Priya Stores (CUS-00126) · Commercial</option>
-                      <option value="Lakshmi Agencies (CUS-00128)">Lakshmi Agencies (CUS-00128) · Bulk</option>
-                    </>
+                    <option value="">No customers loaded yet</option>
                   )}
                 </select>
               </div>
@@ -4253,12 +4246,7 @@ export default function AdminInvoicesPage({
                       </option>
                     ))
                   ) : (
-                    <>
-                      <option value="Sri Krishna Sweets (CUS-00366)">Sri Krishna Sweets (CUS-00366) · ₹4,800 total due</option>
-                      <option value="Mohammed Ali (CUS-00125)">Mohammed Ali (CUS-00125) · ₹700 total due</option>
-                      <option value="Hotel Annapoorna (CUS-00542)">Hotel Annapoorna (CUS-00542) · ₹5,580 total due</option>
-                      <option value="Priya Stores (CUS-00126)">Priya Stores (CUS-00126) · ₹1,800 total due</option>
-                    </>
+                    <option value="">No customers loaded yet</option>
                   )}
                 </select>
               </div>

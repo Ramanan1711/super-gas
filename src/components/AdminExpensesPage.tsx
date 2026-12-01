@@ -107,13 +107,13 @@ export default function AdminExpensesPage() {
 
   // Add Expense Form State
   const [addExpenseType, setAddExpenseType] = useState<'Delivery Partner' | 'Agency' | 'Others'>('Delivery Partner');
-  const [addCustomExpenseName, setAddCustomExpenseName] = useState('Petrol Bunk');
-  const [addExpenseAmount, setAddExpenseAmount] = useState('3,500');
-  const [addExpensePartner, setAddExpensePartner] = useState('Varun (DP-006)');
+  const [addCustomExpenseName, setAddCustomExpenseName] = useState('');
+  const [addExpenseAmount, setAddExpenseAmount] = useState('');
+  const [addExpensePartner, setAddExpensePartner] = useState('');
   const [customExpenseDate, setCustomExpenseDate] = useState<string>('');
   const addExpenseDate = customExpenseDate || currentDate;
-  const [addExpenseVendor, setAddExpenseVendor] = useState('Petrol Bunk');
-  const [addExpenseLedgerTag, setAddExpenseLedgerTag] = useState('10');
+  const [addExpenseVendor, setAddExpenseVendor] = useState('');
+  const [addExpenseLedgerTag, setAddExpenseLedgerTag] = useState('');
   const [addExpensePaymentStatus, setAddExpensePaymentStatus] = useState<'Paid' | 'Unpaid'>('Paid');
   const [addExpensePaymentMethod, setAddExpensePaymentMethod] = useState('Bank Transfer');
   const [showPaymentMethodsDropdown, setShowPaymentMethodsDropdown] = useState(false);
@@ -212,7 +212,11 @@ export default function AdminExpensesPage() {
         const json = await res.json();
         if (!ignore && json?.success && Array.isArray(json.data?.partners)) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          setPartnerOptions(json.data.partners.map((p: any) => ({ code: p.code, name: p.name })));
+          const mapped = json.data.partners.map((p: any) => ({ code: p.code, name: p.name }));
+          setPartnerOptions(mapped);
+          if (mapped.length > 0) {
+            setAddExpensePartner((prev) => prev || `${mapped[0].name} (${mapped[0].code})`);
+          }
         }
       } catch {
         // ignore
