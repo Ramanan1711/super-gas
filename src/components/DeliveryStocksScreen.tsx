@@ -12,7 +12,6 @@ import {
   ArrowDownLeft,
   Flame,
   TableProperties,
-  Plus,
   X,
   CheckCircle2,
 } from 'lucide-react';
@@ -220,14 +219,9 @@ export default function DeliveryStocksScreen() {
             View your filled and empty stock by category.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowHandoverModal(true)}
-          className="bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-          <span>Reload / Handover</span>
-        </button>
+        <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-600 font-bold text-[11px] px-3 py-1.5 rounded-xl border border-slate-200">
+          Depot Admin Managed
+        </span>
       </div>
 
       {toastMsg && (

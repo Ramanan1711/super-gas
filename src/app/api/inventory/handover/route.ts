@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 import { stockTransferSchema } from '@/lib/validations/inventory.schema';
 import { getAgencySettings } from '@/lib/agency-settings';
@@ -10,7 +10,8 @@ import {
 } from '@/services/delivery-transaction.service';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
-  const auth = await requireAuth(req);
+  // Only authorized administrators (with inventory.handover permission) may mutate depot/vehicle stock
+  const auth = await requireAdmin(req);
   if (!auth.authorized) return auth.response;
 
   const body = await validateBody(req, stockTransferSchema);
@@ -24,14 +25,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       ? 'UNLOAD_VEHICLE'
       : rawType;
 
-  // Resolve partner (DELIVERY_PARTNER is locked to their own partner & vehicle)
+  // Resolve partner if provided
   let partnerId = body.partnerId;
   let partner = null;
-  if (auth.user.role === 'DELIVERY_PARTNER') {
-    partner = await getPartnerForUser(auth.user.id);
-    if (!partner) return notFoundResponse('Delivery partner');
-    partnerId = partner.id;
-  } else if (body.partnerCode || body.partnerId) {
+  if (body.partnerCode || body.partnerId) {
     partner = await prisma.deliveryPartner.findFirst({
       where: body.partnerId ? { id: body.partnerId } : { partnerCode: body.partnerCode },
       include: { assignedVehicle: true },
@@ -42,10 +39,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   }
 
   // Resolve vehicle strictly (no hardcoded registration fallbacks or silent auto-provisioning)
-  let vehicleId: string | undefined =
-    auth.user.role === 'DELIVERY_PARTNER'
-      ? partner?.assignedVehicleId ?? undefined
-      : body.vehicleId || partner?.assignedVehicleId || undefined;
+  let vehicleId: string | undefined = body.vehicleId || partner?.assignedVehicleId || undefined;
 
   let resolvedVehicle = null;
   if (vehicleId) {
@@ -53,7 +47,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       where: { id: vehicleId },
       include: { depot: true },
     });
-  } else if (auth.user.role !== 'DELIVERY_PARTNER' && body.vehicleReg) {
+  } else if (body.vehicleReg) {
     resolvedVehicle = await prisma.vehicle.findUnique({
       where: { regNumber: body.vehicleReg },
       include: { depot: true },
