@@ -24,18 +24,14 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     partnerId = body.partnerId;
 
     if (!partnerId || partnerId.startsWith('DP-')) {
-      let partner = await prisma.deliveryPartner.findUnique({
-        where: { partnerCode: partnerId || body.partnerCode || 'DP-003' },
-      });
-      if (!partner && body.partnerCode) {
+      let partner = null;
+      if (partnerId && partnerId.startsWith('DP-')) {
+        partner = await prisma.deliveryPartner.findUnique({
+          where: { partnerCode: partnerId },
+        });
+      } else if (body.partnerCode) {
         partner = await prisma.deliveryPartner.findUnique({
           where: { partnerCode: body.partnerCode },
-        });
-      }
-      if (!partner) {
-        partner = await prisma.deliveryPartner.findFirst({
-          where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
-          orderBy: { createdAt: 'desc' },
         });
       }
       if (!partner) {
@@ -44,6 +40,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       partnerId = partner.id;
     }
   }
+
+  const isAdminRecorded = auth.user.role === 'ADMIN' || auth.user.role === 'SUPER_ADMIN';
 
   const settings = await getAgencySettings();
   const cutoffTime = settings.fleetControls.dailyCashHandoverCutoffTime || '19:30';
@@ -58,10 +56,12 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const result = await DeliveryTransactionService.recordCashHandover({
     ...body,
     partnerId,
+    isAdminRecorded,
+    recordedByAdminId: isAdminRecorded ? auth.user.id : null,
   });
 
   return successResponse({
-    message: `Cash handover ${result.handoverEvent.handoverCode} recorded and verified with depot.${isLateDrop ? ` Flagged as late drop (past ${cutoffTime} cutoff).` : ''}${body.dropType === 'END_OF_SHIFT' ? ' Driver status updated to OFF_DUTY.' : ''}`,
+    message: `Cash handover ${result.handoverEvent.handoverCode} ${isAdminRecorded ? 'recorded and verified with depot' : 'submitted and pending admin verification'}.${isLateDrop ? ` Flagged as late drop (past ${cutoffTime} cutoff).` : ''}${body.dropType === 'END_OF_SHIFT' ? ' Driver status updated to OFF_DUTY.' : ''}`,
     isLateDrop,
     cutoffTime,
     ...result,

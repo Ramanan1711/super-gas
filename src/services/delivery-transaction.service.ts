@@ -253,8 +253,15 @@ export class DeliveryTransactionService {
   /**
    * Records physical cash handover from driver to depot admin atomically
    */
-  static async recordCashHandover(input: CreateHandoverEventInput) {
+  static async recordCashHandover(
+    input: CreateHandoverEventInput & {
+      isAdminRecorded?: boolean;
+      recordedByAdminId?: string | null;
+    }
+  ) {
     const partnerId = input.partnerId;
+    const isAdminRecorded = input.isAdminRecorded ?? false;
+    const recordedByAdminId = input.recordedByAdminId ?? null;
     if (!partnerId) {
       throw new Error('partnerId is required to record a cash handover.');
     }
@@ -278,10 +285,10 @@ export class DeliveryTransactionService {
           data: {
             businessDate: todayDate,
             partnerId,
-            cashExpected: input.amount,
+            cashExpected: 0,
             cashHandedOver: 0,
-            remainingBalance: input.amount,
-            status: 'PARTIALLY_HANDED_OVER',
+            remainingBalance: 0,
+            status: 'PENDING_VERIFICATION',
           },
         });
       }
@@ -293,7 +300,7 @@ export class DeliveryTransactionService {
       });
       const handoverCode = `#HND-${dateCode}-${String(countEvents + 1).padStart(2, '0')}`;
 
-      // 3. Create handover event
+      // 3. Create handover event (only admin-recorded handovers are pre-verified; driver drops require admin verification)
       const handoverEvent = await tx.cashHandoverEvent.create({
         data: {
           handoverCode,
@@ -301,9 +308,10 @@ export class DeliveryTransactionService {
           partnerId,
           amount: input.amount,
           dropType: input.dropType,
+          receivedByAdminId: isAdminRecorded ? recordedByAdminId : null,
           receivedByName: input.receivedByName,
           stampNumber: input.stampNumber || null,
-          status: 'Verified',
+          status: isAdminRecorded ? 'Verified' : 'Pending Verification',
           handoverTime: input.handoverTime ? new Date(input.handoverTime) : now,
         },
       });
@@ -313,13 +321,21 @@ export class DeliveryTransactionService {
       const newRemaining = Math.max(0, settlement.cashExpected - newHandedOver);
       const isCleared = newRemaining === 0;
 
+      const nextStatus = isCleared
+        ? (isAdminRecorded ? 'VERIFIED' : 'PENDING_VERIFICATION')
+        : 'PARTIALLY_HANDED_OVER';
+
+      const nextRemarks = isCleared
+        ? (isAdminRecorded ? 'Fully Cleared' : 'Awaiting Admin Verification')
+        : settlement.auditRemarks;
+
       const updatedSettlement = await tx.dailySettlement.update({
         where: { id: settlement.id },
         data: {
           cashHandedOver: newHandedOver,
           remainingBalance: newRemaining,
-          status: isCleared ? 'VERIFIED' : 'PARTIALLY_HANDED_OVER',
-          auditRemarks: isCleared ? 'Fully Cleared' : settlement.auditRemarks,
+          status: nextStatus,
+          auditRemarks: nextRemarks,
         },
       });
 

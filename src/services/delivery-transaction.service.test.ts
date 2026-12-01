@@ -180,7 +180,9 @@ describe('DeliveryTransactionService', () => {
       amount: 1000,
       dropType: 'AFTERNOON_DROP',
       receivedByName: 'S. Raman (Admin)',
+      isAdminRecorded: false,
     });
+    assert.equal(res1.handoverEvent.status, 'Pending Verification');
     assert.equal(res1.settlement.cashHandedOver, 3000);
     assert.equal(res1.settlement.remainingBalance, 2000);
     assert.equal(res1.settlement.status, 'PARTIALLY_HANDED_OVER');
@@ -190,10 +192,65 @@ describe('DeliveryTransactionService', () => {
       amount: 2000,
       dropType: 'END_OF_SHIFT',
       receivedByName: 'S. Raman (Admin)',
+      isAdminRecorded: false,
     });
+    assert.equal(res2.handoverEvent.status, 'Pending Verification');
     assert.equal(res2.settlement.cashHandedOver, 5000);
     assert.equal(res2.settlement.remainingBalance, 0);
-    assert.equal(res2.settlement.status, 'VERIFIED');
+    assert.equal(res2.settlement.status, 'PENDING_VERIFICATION');
+
+    const res3 = await DeliveryTransactionService.recordCashHandover({
+      partnerId: 'partner_1',
+      amount: 0,
+      dropType: 'END_OF_SHIFT',
+      receivedByName: 'S. Raman (Admin)',
+      isAdminRecorded: true,
+      recordedByAdminId: 'admin_1',
+    });
+    assert.equal(res3.handoverEvent.status, 'Verified');
+    assert.equal(res3.settlement.status, 'VERIFIED');
+  });
+
+  it('initializes cashExpected to 0 and keeps PENDING_VERIFICATION when no dailySettlement exists yet for driver handover', async (t) => {
+    let createdSettlement: Record<string, unknown> | null = null;
+    let updatedSettlement: Record<string, unknown> | null = null;
+
+    const mockTx = {
+      dailySettlement: {
+        findUnique: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          createdSettlement = { id: 'set_new', ...data };
+          return createdSettlement;
+        },
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          updatedSettlement = { ...(createdSettlement ?? {}), ...data };
+          return updatedSettlement;
+        },
+      },
+      cashHandoverEvent: {
+        count: async () => 0,
+        create: async ({ data }: { data: Record<string, unknown> }) => ({ id: 'hnd_1', ...data }),
+      },
+    };
+
+    const origTx = prisma.$transaction;
+    (prisma as { $transaction: unknown }).$transaction = async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+      fn(mockTx);
+    t.after(() => {
+      prisma.$transaction = origTx;
+    });
+
+    const res = await DeliveryTransactionService.recordCashHandover({
+      partnerId: 'partner_1',
+      amount: 1500,
+      dropType: 'AFTERNOON_DROP',
+      receivedByName: 'Depot Cashier',
+    });
+
+    assert.ok(createdSettlement);
+    assert.equal((createdSettlement as Record<string, unknown>).cashExpected, 0);
+    assert.equal(res.handoverEvent.status, 'Pending Verification');
+    assert.equal(res.settlement.status, 'PENDING_VERIFICATION');
   });
 
   it('rejects LOAD_VEHICLE when depot filled stock is insufficient', async (t) => {
