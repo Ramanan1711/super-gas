@@ -177,9 +177,10 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
       {/* Scrollable Screen Content */}
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-4 pb-8">
         {/* 1. Driver Profile Card */}
-        <div
+        <button
+          type="button"
           onClick={() => setShowProfilePage(true)}
-          className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center gap-3.5 cursor-pointer hover:border-slate-300 transition"
+          className="w-full text-left bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center gap-3.5 cursor-pointer hover:border-slate-300 transition"
         >
           {/* Avatar with Online/Active indicator */}
           <div className="relative shrink-0">
@@ -215,7 +216,7 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
               ID: {driverProfile.partnerCode} • {driverProfile.vehicle}
             </p>
           </div>
-        </div>
+        </button>
 
         {/* 2. ACCOUNT & IDENTIFICATION Section */}
         <div>

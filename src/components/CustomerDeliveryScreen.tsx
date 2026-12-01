@@ -66,6 +66,7 @@ export default function CustomerDeliveryScreen({
             <button
               type="button"
               onClick={onBack}
+              aria-label="Go back"
               className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-800 hover:bg-slate-200 active:scale-95 transition cursor-pointer"
             >
               <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
@@ -196,6 +197,7 @@ export default function CustomerDeliveryScreen({
                         {/* Decrement (-) Button */}
                         <button
                           type="button"
+                          aria-label={`Decrease ${category} quantity`}
                           onClick={(e) => {
                             e.stopPropagation();
                             onUpdateCategoryQuantity(category, -1);
@@ -213,6 +215,7 @@ export default function CustomerDeliveryScreen({
                         {/* Increment (+) Button */}
                         <button
                           type="button"
+                          aria-label={`Increase ${category} quantity`}
                           onClick={(e) => {
                             e.stopPropagation();
                             onUpdateCategoryQuantity(category, 1);
@@ -285,6 +288,7 @@ export default function CustomerDeliveryScreen({
                   <div className="flex items-center gap-3">
                     <button
                       type="button"
+                      aria-label={`Decrease ${category} empty returns`}
                       onClick={() => onUpdateEmptyCount(category, -1)}
                       className="w-8 h-8 rounded-lg bg-white border border-slate-200/90 shadow-2xs hover:bg-slate-50 active:scale-95 flex items-center justify-center text-slate-900 transition cursor-pointer"
                     >
@@ -297,6 +301,7 @@ export default function CustomerDeliveryScreen({
 
                     <button
                       type="button"
+                      aria-label={`Increase ${category} empty returns`}
                       onClick={() => onUpdateEmptyCount(category, 1)}
                       className="w-8 h-8 rounded-lg bg-[#E81B24] hover:bg-red-700 active:scale-95 shadow-xs flex items-center justify-center text-white transition cursor-pointer"
                     >

@@ -330,9 +330,12 @@ export default function InvoiceScreen({
         </div>
 
         {/* GST Required Card */}
-        <div
+        <button
+          type="button"
+          role="switch"
+          aria-checked={gstRequired}
           onClick={onToggleGst}
-          className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs flex items-center justify-between cursor-pointer select-none group transition hover:border-slate-300"
+          className="w-full text-left bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs flex items-center justify-between cursor-pointer select-none group transition hover:border-slate-300"
         >
           <span className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
             GST REQUIRED
@@ -344,7 +347,7 @@ export default function InvoiceScreen({
           >
             {gstRequired && <Check className="w-3.5 h-3.5 stroke-[3] text-white" />}
           </div>
-        </div>
+        </button>
 
         {/* Billing Summary */}
         <div className="space-y-2.5 px-1">

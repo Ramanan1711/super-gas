@@ -319,6 +319,8 @@ export default function PaymentScreen({
               <span className="text-base font-black text-slate-900">₹</span>
               <input
                 type="number"
+                min="0"
+                aria-label="Payment amount received"
                 value={amountReceived}
                 onChange={(e) => setAmountReceived(e.target.value)}
                 placeholder="0"
@@ -328,6 +330,7 @@ export default function PaymentScreen({
             {amountReceived && (
               <button
                 type="button"
+                aria-label="Clear payment amount"
                 onClick={() => setAmountReceived('')}
                 className="w-5 h-5 rounded-full text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer"
               >
@@ -373,11 +376,14 @@ export default function PaymentScreen({
             PAYMENT METHOD
           </h3>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Payment method">
             {/* Cash Option */}
-            <div
+            <button
+              type="button"
+              role="radio"
+              aria-checked={paymentMethod === 'CASH'}
               onClick={() => setPaymentMethod('CASH')}
-              className={`rounded-2xl p-3.5 sm:p-4 border transition cursor-pointer select-none space-y-2 shadow-2xs ${
+              className={`text-left rounded-2xl p-3.5 sm:p-4 border transition cursor-pointer select-none space-y-2 shadow-2xs ${
                 paymentMethod === 'CASH'
                   ? 'border-slate-900 bg-white ring-1 ring-slate-900'
                   : 'border-slate-200/90 bg-white hover:border-slate-300'
@@ -399,12 +405,15 @@ export default function PaymentScreen({
                 <p className="text-xs sm:text-sm font-bold text-slate-900">Cash</p>
                 <p className="text-[11px] text-slate-500 font-normal">Physical delivery notes</p>
               </div>
-            </div>
+            </button>
 
             {/* UPI / QR Option */}
-            <div
+            <button
+              type="button"
+              role="radio"
+              aria-checked={paymentMethod === 'UPI'}
               onClick={() => setPaymentMethod('UPI')}
-              className={`rounded-2xl p-3.5 sm:p-4 border transition cursor-pointer select-none space-y-2 shadow-2xs ${
+              className={`text-left rounded-2xl p-3.5 sm:p-4 border transition cursor-pointer select-none space-y-2 shadow-2xs ${
                 paymentMethod === 'UPI'
                   ? 'border-slate-900 bg-white ring-1 ring-slate-900'
                   : 'border-slate-200/90 bg-white hover:border-slate-300'
@@ -426,7 +435,7 @@ export default function PaymentScreen({
                 <p className="text-xs sm:text-sm font-bold text-slate-900">UPI / QR</p>
                 <p className="text-[11px] text-slate-500 font-normal">Instant bank transfer</p>
               </div>
-            </div>
+            </button>
           </div>
         </div>
       </div>

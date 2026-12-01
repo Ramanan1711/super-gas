@@ -236,10 +236,11 @@ export default function CustomerAllDeliveriesScreen({
           </div>
         ) : (
           filteredAndSorted.map((item) => (
-          <div
+          <button
+            type="button"
             key={item.id}
             onClick={() => setSelectedInvoice(item)}
-            className="bg-[#F8FAFC] hover:bg-slate-100/90 active:scale-99 rounded-2xl p-4 space-y-2.5 transition cursor-pointer"
+            className="w-full text-left bg-[#F8FAFC] hover:bg-slate-100/90 active:scale-99 rounded-2xl p-4 space-y-2.5 transition cursor-pointer"
           >
             {/* Card Header: Invoice & DateTime */}
             <div className="flex items-center justify-between">
@@ -289,7 +290,7 @@ export default function CustomerAllDeliveriesScreen({
                 )}
               </div>
             </div>
-          </div>
+          </button>
           ))
         )}
       </div>

@@ -269,7 +269,7 @@ export default function AdminSidebar({
         {isCollapsed ? (
           <>
             <div
-              className="w-10 h-10 rounded-full bg-[#BC0118] text-white flex items-center justify-center shadow-2xs shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-full bg-[#BC0118] text-white flex items-center justify-center shadow-2xs shrink-0"
               title={`${currentUser?.name || 'Agency Admin'} (${currentUser?.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Admin'})`}
             >
               <User className="w-5 h-5 stroke-[2.2]" />
