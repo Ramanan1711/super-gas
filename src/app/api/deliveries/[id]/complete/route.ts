@@ -52,9 +52,7 @@ export const POST = withApiHandler(async (
     }
 
     const amount =
-      body.amountCollected !== undefined
-        ? Number(body.amountCollected)
-        : (body.amount !== undefined ? Number(body.amount) : 0);
+      body.amountCollected !== undefined ? validatedInput.amountCollected : (validatedInput.amount ?? 0);
 
     let resolvedItems = validatedInput.items;
     if (!resolvedItems || resolvedItems.length === 0) {
@@ -63,7 +61,7 @@ export const POST = withApiHandler(async (
         resolvedItems = task.items.map((i: any) => ({
           productId: i.productId,
           filledDelivered: i.filledDelivered,
-          emptyCollected: body.emptyCollected !== undefined ? Number(body.emptyCollected) : i.emptyCollected,
+          emptyCollected: validatedInput.emptyCollected ?? i.emptyCollected,
           unitPrice: i.unitPrice,
         }));
       } else {
@@ -72,9 +70,9 @@ export const POST = withApiHandler(async (
         resolvedItems = [
           {
             productId: firstProduct.id,
-            filledDelivered: body.quantity ? Number(body.quantity) : 1,
-            emptyCollected: body.emptyCollected !== undefined ? Number(body.emptyCollected) : 1,
-            unitPrice: amount > 0 ? amount : firstProduct.basePrice,
+            filledDelivered: validatedInput.quantity ?? 1,
+            emptyCollected: validatedInput.emptyCollected ?? 1,
+            unitPrice: amount > 0 ? amount : firstProduct.unitPrice,
           },
         ];
       }
@@ -129,44 +127,39 @@ export const POST = withApiHandler(async (
   });
 
   if (legacyDelivery) {
+    // Legacy Delivery records have no partner/trip ownership; only ADMIN / SUPER_ADMIN may complete them.
+    if (auth.user.role === 'DELIVERY_PARTNER') {
+      return forbiddenResponse(
+        'Legacy deliveries can only be completed by administrators. Delivery partners must complete assigned DeliveryTask records.'
+      );
+    }
+
+    if (legacyDelivery.status === 'DELIVERED') {
+      return successResponse({
+        message: 'Delivery was already completed.',
+        delivery: legacyDelivery,
+      }, 200);
+    }
+
     const finalAmount =
       body.amountCollected !== undefined
-        ? Number(body.amountCollected)
-        : (body.amount !== undefined ? Number(body.amount) : legacyDelivery.amount);
-    const finalEmpty =
-      body.emptyCollected !== undefined ? Number(body.emptyCollected) : legacyDelivery.emptyCollected;
+        ? validatedInput.amountCollected
+        : (validatedInput.amount ?? legacyDelivery.amount);
+    const finalEmpty = validatedInput.emptyCollected ?? legacyDelivery.emptyCollected;
 
     const paymentMethodNorm = validatedInput.paymentMethod === 'UPI_QR' ? 'UPI' : validatedInput.paymentMethod;
-    const qtyDelivered = body.quantity ? Number(body.quantity) : legacyDelivery.quantity || 1;
-
-    // Resolve active delivery partner (from session cookies if available, or fallback to active partner)
-    const cookiePartnerCode = req.cookies.get('partner_code')?.value;
-    const cookieUserId = req.cookies.get('user_id')?.value;
+    const qtyDelivered = validatedInput.quantity ?? (legacyDelivery.quantity || 1);
 
     const result = await prisma.$transaction(async (tx) => {
-      let partner = null;
-      if (cookiePartnerCode) {
-        partner = await tx.deliveryPartner.findUnique({
-          where: { partnerCode: cookiePartnerCode },
-          include: { assignedVehicle: true },
-        });
-      } else if (cookieUserId) {
-        partner = await tx.deliveryPartner.findFirst({
-          where: { userId: cookieUserId },
-          include: { assignedVehicle: true },
-        });
-      }
+      // Resolve partner strictly from the authenticated user (never from plaintext cookies or arbitrary fallback)
+      const partner = await tx.deliveryPartner.findFirst({
+        where: { userId: auth.user.id },
+        include: { assignedVehicle: true },
+      });
 
-      if (!partner) {
-        partner = await tx.deliveryPartner.findFirst({
-          where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
-          include: { assignedVehicle: true },
-        });
-      }
-
-      // 1. Update delivery status
-      const updated = await tx.delivery.update({
-        where: { id },
+      // 1. Atomically transition delivery status to DELIVERED to prevent concurrent double-completion
+      const claimResult = await tx.delivery.updateMany({
+        where: { id, status: { not: 'DELIVERED' } },
         data: {
           status: 'DELIVERED',
           emptyCollected: finalEmpty,
@@ -175,6 +168,23 @@ export const POST = withApiHandler(async (
           paymentStatus: 'PAID',
           deliveredAt: new Date(),
         },
+      });
+
+      if (claimResult.count === 0) {
+        const alreadyCompleted = await tx.delivery.findUnique({
+          where: { id },
+          include: { customer: true },
+        });
+        return {
+          alreadyCompleted: true as const,
+          delivery: alreadyCompleted,
+          invoice: null,
+          payment: null,
+        };
+      }
+
+      const updated = await tx.delivery.findUnique({
+        where: { id },
         include: { customer: true },
       });
 
@@ -191,8 +201,8 @@ export const POST = withApiHandler(async (
         })) || (await tx.cylinderProduct.findFirst());
 
       if (vehicleId) {
-        if (body.items && Array.isArray(body.items) && body.items.length > 0) {
-          for (const item of body.items) {
+        if (validatedInput.items && validatedInput.items.length > 0) {
+          for (const item of validatedInput.items) {
             const p = await tx.cylinderProduct.findFirst({
               where: {
                 OR: [
@@ -385,6 +395,13 @@ export const POST = withApiHandler(async (
         payment: paymentTx,
       };
     });
+
+    if ('alreadyCompleted' in result && result.alreadyCompleted) {
+      return successResponse({
+        message: 'Delivery was already completed.',
+        delivery: result.delivery,
+      }, 200);
+    }
 
     return successResponse({
       message: 'Delivery completed successfully and reconciled with customer ledger & inventory.',
