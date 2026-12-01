@@ -169,6 +169,14 @@ export default function DeliveryExpensesScreen() {
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (receiptPreview && receiptPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(receiptPreview);
+      }
+    };
+  }, [receiptPreview]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
@@ -192,10 +200,12 @@ export default function DeliveryExpensesScreen() {
           method: 'POST',
           body: formData,
         });
-        const uploadJson = await uploadRes.json();
-        if (uploadRes.ok && uploadJson.success && (uploadJson.data?.url || uploadJson.data?.fileUrl)) {
-          receiptUrl = uploadJson.data.url || uploadJson.data.fileUrl;
+        const uploadJson = await uploadRes.json().catch(() => ({}));
+        const uploadedUrl = uploadJson?.data?.url || uploadJson?.data?.fileUrl;
+        if (!uploadRes.ok || !uploadJson?.success || !uploadedUrl) {
+          throw new Error(uploadJson?.error?.message || 'Failed to upload receipt image. Please try again.');
         }
+        receiptUrl = uploadedUrl;
       }
 
       // 2. Map category enum

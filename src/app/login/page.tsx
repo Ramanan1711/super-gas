@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { clearAdminPermissionsCache } from '@/hooks/useAdminPermissions';
@@ -15,6 +15,21 @@ import {
 } from 'lucide-react';
 import LoginTruckBackground from '@/components/LoginTruckBackground';
 
+function getSafeCallbackUrl(raw: string | null, role?: string): string {
+  const defaultPath = role === 'DELIVERY_PARTNER' ? '/' : '/admin';
+  if (!raw) return defaultPath;
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
+    return defaultPath;
+  }
+  if (raw === '/login' || raw.startsWith('/login?')) {
+    return defaultPath;
+  }
+  if (role === 'DELIVERY_PARTNER' && raw.startsWith('/admin')) {
+    return '/';
+  }
+  return raw;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [phoneOrEmail, setPhoneOrEmail] = useState('');
@@ -23,10 +38,19 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successInfo, setSuccessInfo] = useState<{ role: string; name: string } | null>(null);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || successInfo) return;
     setErrorMessage(null);
 
     const cleanInput = phoneOrEmail.trim();
@@ -61,22 +85,25 @@ export default function LoginPage() {
       clearAdminPermissionsCache();
       setSuccessInfo({ role, name });
 
-      // Short delay for smooth UI feedback then redirect based on role
-      setTimeout(() => {
-        if (role === 'DELIVERY_PARTNER') {
-          // Delivery Partner flow goes to Delivery Terminal (/)
-          router.push('/');
-        } else {
-          // Admin & Super Admin flow goes to Admin Dashboard (/admin)
-          router.push('/admin');
-        }
+      const rawCallbackUrl =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('callbackUrl')
+          : null;
+      const targetUrl = getSafeCallbackUrl(rawCallbackUrl, role);
+
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+
+      // Short delay for smooth UI feedback then redirect; keep loading=true to prevent double-submit
+      redirectTimerRef.current = setTimeout(() => {
+        router.push(targetUrl);
         router.refresh();
       }, 600);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Login failed. Please check your credentials.';
       setErrorMessage(message);
       setSuccessInfo(null);
-    } finally {
       setLoading(false);
     }
   };

@@ -63,12 +63,41 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
 
   // Cash drop handover modal state
   const [showDropModal, setShowDropModal] = useState(false);
-  const [dropAmount, setDropAmount] = useState('2000');
+  const [dropAmount, setDropAmount] = useState('');
   const [dropType, setDropType] = useState<'AFTERNOON_DROP' | 'EVENING_VAULT' | 'END_OF_SHIFT'>('EVENING_VAULT');
   const [receivedByAdmin, setReceivedByAdmin] = useState('S. Raman (Admin)');
   const [stampNumber, setStampNumber] = useState('');
   const [isSubmittingDrop, setIsSubmittingDrop] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const applyTodaySettlement = (d: any) => {
+    if (d.partnerCode) setCurrentPartnerCode(d.partnerCode);
+    setCashExpected(d.cashExpected ?? 0);
+    setCashHandedOver(d.cashHandedOver ?? 0);
+    setRemainingBalance(d.remainingBalance ?? 0);
+    setProgressPercent(d.progressPercent ?? 0);
+    if (d.status === 'VERIFIED') setTodayStatus('Verified');
+    else if (d.status === 'PARTIALLY_HANDED_OVER') setTodayStatus('Partially Handed Over');
+    else if (d.status === 'DIFFERENCE_FOUND') setTodayStatus('Difference Found');
+    else setTodayStatus('Pending Verification');
+
+    if (d.depotCounterInstruction) setDepotInstruction(d.depotCounterInstruction);
+    if (Array.isArray(d.handovers)) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mappedHandovers: HandoverRecord[] = d.handovers.map((h: any) => ({
+        id: h.id,
+        handoverCode: h.handoverCode,
+        dateStr: new Date(h.handoverTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        amount: h.amount,
+        timeTag: `${h.dropType.replace(/_/g, ' ')}`,
+        status: h.status === 'VERIFIED' ? 'Verified' : 'Pending Verification',
+        receivedBy: h.receivedByName || 'S. Raman (Admin)',
+        stampOrReceipt: h.stampNumber ? `Stamp: ${h.stampNumber}` : 'Depot vault receipt',
+      }));
+      setHandoversList(mappedHandovers);
+    }
+  };
 
   // Fetch today's financial summary
   const fetchTodaySettlement = async () => {
@@ -77,32 +106,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
       if (!res.ok) return;
       const result = await res.json();
       if (result.success && result.data) {
-        const d = result.data;
-        if (d.partnerCode) setCurrentPartnerCode(d.partnerCode);
-        setCashExpected(d.cashExpected ?? 5000);
-        setCashHandedOver(d.cashHandedOver ?? 3000);
-        setRemainingBalance(d.remainingBalance ?? 2000);
-        setProgressPercent(d.progressPercent ?? 60);
-        if (d.status === 'VERIFIED') setTodayStatus('Verified');
-        else if (d.status === 'PARTIALLY_HANDED_OVER') setTodayStatus('Partially Handed Over');
-        else if (d.status === 'DIFFERENCE_FOUND') setTodayStatus('Difference Found');
-        else setTodayStatus('Pending Verification');
-
-        if (d.depotCounterInstruction) setDepotInstruction(d.depotCounterInstruction);
-        if (Array.isArray(d.handovers) && d.handovers.length > 0) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const mappedHandovers: HandoverRecord[] = d.handovers.map((h: any) => ({
-            id: h.id,
-            handoverCode: h.handoverCode,
-            dateStr: new Date(h.handoverTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-            amount: h.amount,
-            timeTag: `${h.dropType.replace(/_/g, ' ')}`,
-            status: h.status === 'VERIFIED' ? 'Verified' : 'Pending Verification',
-            receivedBy: h.receivedByName || 'S. Raman (Admin)',
-            stampOrReceipt: h.stampNumber ? `Stamp: ${h.stampNumber}` : 'Depot vault receipt',
-          }));
-          setHandoversList(mappedHandovers);
-        }
+        applyTodaySettlement(result.data);
       }
     } catch (err) {
       console.warn('Could not load today settlement from DB:', err);
@@ -154,32 +158,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
         }
         const result = await res.json();
         if (!ignore && result.success && result.data) {
-          const d = result.data;
-          if (d.partnerCode) setCurrentPartnerCode(d.partnerCode);
-          setCashExpected(d.cashExpected ?? 0);
-          setCashHandedOver(d.cashHandedOver ?? 0);
-          setRemainingBalance(d.remainingBalance ?? 0);
-          setProgressPercent(d.progressPercent ?? 100);
-          if (d.status === 'VERIFIED') setTodayStatus('Verified');
-          else if (d.status === 'PARTIALLY_HANDED_OVER') setTodayStatus('Partially Handed Over');
-          else if (d.status === 'DIFFERENCE_FOUND') setTodayStatus('Difference Found');
-          else setTodayStatus('Pending Verification');
-
-          if (d.depotCounterInstruction) setDepotInstruction(d.depotCounterInstruction);
-          if (Array.isArray(d.handovers)) {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const mappedHandovers: HandoverRecord[] = d.handovers.map((h: any) => ({
-              id: h.id,
-              handoverCode: h.handoverCode,
-              dateStr: new Date(h.handoverTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-              amount: h.amount,
-              timeTag: `${h.dropType.replace(/_/g, ' ')}`,
-              status: h.status === 'VERIFIED' ? 'Verified' : 'Pending Verification',
-              receivedBy: h.receivedByName || 'S. Raman (Admin)',
-              stampOrReceipt: h.stampNumber ? `Stamp: ${h.stampNumber}` : 'Depot vault receipt',
-            }));
-            setHandoversList(mappedHandovers);
-          }
+          applyTodaySettlement(result.data);
         }
       } catch (err) {
         console.warn('Could not load today settlement from DB:', err);
@@ -198,7 +177,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
     let ignore = false;
     async function loadHistory() {
       try {
-        const res = await fetch(`/api/settlements/history?partnerCode=${currentPartnerCode}&filter=${activeFilter}`);
+        const res = await fetch(`/api/settlements/history?filter=${encodeURIComponent(activeFilter)}`);
         if (!res.ok) return;
         const result = await res.json();
         const rawList = Array.isArray(result.data?.settlements)
@@ -229,7 +208,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
     return () => {
       ignore = true;
     };
-  }, [activeFilter, currentPartnerCode]);
+  }, [activeFilter]);
 
   // Submit cash handover drop (#HND)
   const handleHandoverDropSubmit = async (e: React.FormEvent) => {
@@ -294,7 +273,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
         <button
           type="button"
           onClick={() => {
-            setDropAmount(String(remainingBalance || 2000));
+            setDropAmount(remainingBalance > 0 ? String(remainingBalance) : '');
             setShowDropModal(true);
           }}
           className="bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs px-3.5 py-1.5 rounded-xl flex items-center gap-1.5 shadow-xs transition cursor-pointer"

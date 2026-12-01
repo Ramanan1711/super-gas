@@ -217,11 +217,12 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
           body: formData,
         });
 
-        const uploadJson = await uploadRes.json();
-        if (!uploadRes.ok || !uploadJson.success || !uploadJson.data?.url) {
-          throw new Error(uploadJson.error?.message || 'Failed to upload certificate attachment.');
+        const uploadJson = await uploadRes.json().catch(() => ({}));
+        const fileUrl = uploadJson?.data?.url || uploadJson?.data?.fileUrl;
+        if (!uploadRes.ok || !uploadJson?.success || !fileUrl) {
+          throw new Error(uploadJson?.error?.message || 'Failed to upload certificate attachment.');
         }
-        uploadedFileUrl = uploadJson.data.url;
+        uploadedFileUrl = fileUrl;
       }
 
       setUploadStatus('Submitting PUC certificate for verification...');
@@ -236,8 +237,8 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
         }),
       });
 
-      const json = await res.json();
-      if (json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
         setPucNumber(pucInput.trim());
         setPucUpdated(true);
         setShowPucModal(false);
@@ -250,7 +251,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
       }
     } catch (err) {
       console.error('Failed to sync PUC update:', err);
-      showToast('Error updating PUC certificate.');
+      showToast(err instanceof Error ? err.message : 'Error updating PUC certificate.');
     } finally {
       setIsSavingPuc(false);
       setUploadStatus(null);

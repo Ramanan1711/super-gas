@@ -49,18 +49,18 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
   };
 
   // Profile data from database
-  const [driverName, setDriverName] = useState('Suresh Babu');
+  const [driverName, setDriverName] = useState('');
   const [partnerCode, setPartnerCode] = useState('...');
-  const [hubName, setHubName] = useState('Madurai Central Hub');
+  const [hubName, setHubName] = useState('—');
   const [assignedVan, setAssignedVan] = useState('Assigned Van');
   const [vehicleReg, setVehicleReg] = useState('—');
-  const [bloodGroup, setBloodGroup] = useState('O+ (Rh Pos)');
+  const [bloodGroup, setBloodGroup] = useState('—');
 
   // Editable contact state
-  const [primaryPhone, setPrimaryPhone] = useState('+91 97876 54321');
-  const [altPhone, setAltPhone] = useState('+91 94440 90768');
-  const [addressLine1, setAddressLine1] = useState('42/B, Kamarajar Salai, East Gate');
-  const [addressLine2, setAddressLine2] = useState('Madurai, Tamil Nadu - 625009');
+  const [primaryPhone, setPrimaryPhone] = useState('');
+  const [altPhone, setAltPhone] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [addressLine2, setAddressLine2] = useState('');
 
   // Fetch live driver profile on mount
   useEffect(() => {
@@ -246,9 +246,9 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             <div className="w-20 h-20 rounded-full bg-[#B30014] text-white font-black text-2xl flex items-center justify-center shadow-sm tracking-wide mx-auto overflow-hidden">
               {photoUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={photoUrl} alt={driverName} className="w-full h-full object-cover" />
+                <img src={photoUrl} alt={driverName || 'Driver'} className="w-full h-full object-cover" />
               ) : (
-                driverName.split(' ').map((n) => n[0]).join('').slice(0, 2)
+                (driverName || 'DP').split(' ').filter(Boolean).map((n) => n[0]).join('').slice(0, 2).toUpperCase()
               )}
             </div>
             <input
@@ -270,7 +270,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
 
           {/* Name & Hub */}
           <h2 className="text-xl font-black text-slate-900 tracking-tight mt-2.5">
-            {driverName}
+            {driverName || 'Delivery Partner'}
           </h2>
           <div className="flex items-center justify-center gap-1.5 text-xs text-slate-500 font-medium mt-0.5">
             <Building2 className="w-3.5 h-3.5 text-[#BC0118]" />
@@ -370,7 +370,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 <Check className="w-3 h-3 stroke-[2.5]" /> Verified
               </span>
             </div>
-            <p className="text-xs font-bold text-slate-900 mt-0.5">{primaryPhone}</p>
+            <p className="text-xs font-bold text-slate-900 mt-0.5">{primaryPhone || '—'}</p>
             <p className="text-[10px] text-slate-400 font-normal mt-0.5">Changes require OTP verification</p>
           </div>
 
@@ -380,14 +380,14 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
               <span className="text-[10px] text-slate-400 font-medium">Alternate Mobile</span>
               <span className="text-[10px] text-slate-400 font-medium">Family Backup</span>
             </div>
-            <p className="text-xs font-bold text-slate-900 mt-0.5">{altPhone}</p>
+            <p className="text-xs font-bold text-slate-900 mt-0.5">{altPhone || '—'}</p>
           </div>
 
           {/* Residential / Delivery Base */}
           <div className="bg-[#F0F3FF] rounded-xl p-3">
             <span className="text-[10px] text-slate-400 font-medium block">Residential / Delivery Base</span>
-            <p className="text-xs font-bold text-slate-900 mt-0.5">{addressLine1}</p>
-            <p className="text-xs text-slate-700 font-bold mt-0.5">{addressLine2}</p>
+            <p className="text-xs font-bold text-slate-900 mt-0.5">{addressLine1 || '—'}</p>
+            {addressLine2 && <p className="text-xs text-slate-700 font-bold mt-0.5">{addressLine2}</p>}
           </div>
         </div>
 
