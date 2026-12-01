@@ -120,10 +120,19 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
     const statusMap: Record<string, 'Paid' | 'Partially Paid' | 'Unpaid'> = {
       PAID: 'Paid',
+      PARTIALLY_PAID: 'Partially Paid',
       PARTIAL: 'Partially Paid',
       UNPAID: 'Unpaid',
       OVERDUE: 'Unpaid',
     };
+
+    const custType = (inv.customer.customerType || inv.customer.type || '').toUpperCase();
+    const categoryLabel =
+      custType === 'INDUSTRIAL'
+        ? 'Industrial'
+        : custType === 'COMMERCIAL'
+        ? 'Commercial'
+        : 'Domestic';
 
     return {
       id: inv.id,
@@ -132,7 +141,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       time: formattedTime,
       customerName: inv.customer.name,
       customerCode: inv.customer.customerCode || 'CUS-001',
-      category: inv.customer.type === 'COMMERCIAL' ? 'Commercial' : 'Domestic',
+      category: categoryLabel,
       deliveryPartnerName: partnerName,
       deliveryPartnerCode: partnerCode,
       vehicle: vehicleReg,
@@ -175,6 +184,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       ? `${p.partner.partnerCode} ${p.partner.name}`
       : 'DP-003 Suresh';
 
+    const methodMap: Record<string, string> = {
+      CASH: 'Cash',
+      UPI_QR: 'UPI',
+      UPI: 'UPI',
+      BANK_TRANSFER: 'Bank Transfer',
+      CREDIT_TERMS: 'Credit Terms',
+    };
+    const displayMethod = methodMap[String(p.paymentMethod).toUpperCase()] || 'Cash';
+
     return {
       id: p.id,
       paymentRef: p.referenceNumber || `PAY-${p.id.slice(-6).toUpperCase()}`,
@@ -185,7 +203,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       relatedInvoicesText: p.invoice ? p.invoice.invoiceNumber : 'Direct Payment',
       deliveryPartner: partnerLabel,
       receivedAmount: p.amount,
-      method: p.paymentMethod === 'UPI' ? 'UPI' : 'Cash',
+      method: displayMethod,
       allocatedAmount: p.amount,
       advanceAmount: 0,
       verification: p.paymentMethod === 'CASH' ? 'Pending Verif.' : 'Verified',
@@ -277,7 +295,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       phone: c.phone,
       address: c.address || '',
       route: c.address || 'Madurai Route',
-      category: c.type === 'COMMERCIAL' || c.customerType === 'COMMERCIAL' ? 'Commercial Client' : 'Domestic Consumer',
+      category:
+        (c.customerType || c.type || '').toUpperCase() === 'INDUSTRIAL'
+          ? 'Industrial Client'
+          : (c.customerType || c.type || '').toUpperCase() === 'COMMERCIAL'
+          ? 'Commercial Client'
+          : 'Domestic Consumer',
       assignedPartner: partnerName,
       assignedPartnerCode: partnerCode,
       assignedPartnerLabel: partnerLabel,

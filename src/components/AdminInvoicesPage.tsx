@@ -54,7 +54,7 @@ export interface InvoiceRecord {
   time: string;
   customerName: string;
   customerCode: string;
-  category: 'Domestic' | 'Commercial' | 'Bulk Commercial' | 'Small Business';
+  category: 'Domestic' | 'Commercial' | 'Industrial' | 'Bulk Commercial' | 'Small Business';
   deliveryPartnerName: string;
   deliveryPartnerCode: string;
   vehicle: string;
@@ -87,7 +87,7 @@ export interface PaymentRecord {
   isSpecialRelated?: boolean;
   deliveryPartner: string;
   receivedAmount: number;
-  method: 'Cash' | 'UPI';
+  method: 'Cash' | 'UPI' | 'Bank Transfer' | 'Credit Terms';
   allocatedAmount: number;
   advanceAmount: number;
   verification: 'Verified' | 'Pending Verif.' | 'Not Applicable';
@@ -505,7 +505,7 @@ export default function AdminInvoicesPage({
       .filter((p) => p.method === 'Cash')
       .reduce((sum, p) => sum + (p.receivedAmount || 0), 0);
     const upiCollected = paymentsList
-      .filter((p) => p.method === 'UPI')
+      .filter((p) => p.method === 'UPI' || p.method === 'Bank Transfer')
       .reduce((sum, p) => sum + (p.receivedAmount || 0), 0);
 
     const cashPct = totalCollected > 0 ? Math.round((cashCollected / totalCollected) * 100) : 0;
@@ -1177,7 +1177,7 @@ export default function AdminInvoicesPage({
                                 ) : (
                                   <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-100/80 px-2 py-0.5 rounded-full text-[10px] font-bold">
                                     <QrCode className="w-3 h-3" />
-                                    <span>UPI</span>
+                                    <span>{pay.method}</span>
                                   </span>
                                 )}
                               </td>
