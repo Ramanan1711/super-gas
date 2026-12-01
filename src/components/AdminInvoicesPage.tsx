@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AdminSidebar from '@/components/AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Bell,
   Download,
@@ -193,6 +194,7 @@ interface AdminInvoicesPageProps {
 export default function AdminInvoicesPage({
   initialTab = 'Overview',
 }: AdminInvoicesPageProps) {
+  const { can } = useAdminPermissions();
   const [activeTab, setActiveTab] = useState<'Overview' | 'Invoices' | 'Payments' | 'Cash Reconciliation' | 'Customer Ledger'>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -883,7 +885,7 @@ export default function AdminInvoicesPage({
                       <span>{activeTab === 'Payments' ? 'Export Payments' : 'Export'}</span>
                     </button>
 
-                    {activeTab === 'Invoices' ? (
+                    {can('invoices.payments') && (activeTab === 'Invoices' ? (
                       <button
                         type="button"
                         onClick={() => setShowCreateInvoiceModal(true)}
@@ -901,7 +903,7 @@ export default function AdminInvoicesPage({
                         <CreditCard className="w-4 h-4 stroke-[2.2]" />
                         <span>Record Payment</span>
                       </button>
-                    )}
+                    ))}
                   </>
                 )}
               </div>

@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Users,
   Search,
@@ -81,6 +82,7 @@ interface AdminDeliveryPartnersPageProps {
 export default function AdminDeliveryPartnersPage({
   initialViewMode = 'list',
 }: AdminDeliveryPartnersPageProps) {
+  const { can } = useAdminPermissions();
   const [viewMode, setViewMode] = useState<'list' | 'add'>(initialViewMode);
   const [partners, setPartners] = useState<PartnerRecord[]>(initialPartners);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('');
@@ -1305,14 +1307,16 @@ export default function AdminDeliveryPartnersPage({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setViewMode('add')}
-                className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer shrink-0"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Add Delivery Partner</span>
-              </button>
+              {can('delivery-partners.add') && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('add')}
+                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Add Delivery Partner</span>
+                </button>
+              )}
             </div>
 
             {/* 4 Metric KPI Cards */}

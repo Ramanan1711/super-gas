@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Search,
   Bell,
@@ -58,6 +59,7 @@ export interface SettlementLedgerRecord {
 
 
 export default function AdminSettlementsPage() {
+  const { can } = useAdminPermissions();
   const [ledgerRecords, setLedgerRecords] = useState<SettlementLedgerRecord[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -1316,7 +1318,7 @@ export default function AdminSettlementsPage() {
 
                       {/* Actions */}
                       <td className="py-3.5 px-3.5 text-center whitespace-nowrap">
-                        {rec.hasActionReview ? (
+                        {rec.hasActionReview && can('settlements.verify') ? (
                           <button
                             type="button"
                             onClick={() => setReviewModalRecord(rec)}
@@ -1461,49 +1463,51 @@ export default function AdminSettlementsPage() {
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={async () => {
-                  const targetRecord = reviewModalRecord;
-                  if (targetRecord.recordId?.startsWith('EXP-')) {
-                    await fetch(`/api/expenses/${targetRecord.id}/review`, {
-                      method: 'PATCH',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({
-                        status: 'REJECTED',
-                        adminRemark: 'Flagged for supervisor discrepancy inquiry',
-                      }),
-                    }).catch(() => null);
-                  }
-                  setLedgerRecords((prev) =>
-                    prev.map((rec) =>
-                      rec.id === targetRecord.id
-                        ? {
-                            ...rec,
-                            auditStatus: 'Rejected',
-                            hasActionReview: false,
-                            amountNote: 'Discrepancy Flagged',
-                            amountNoteType: 'danger',
-                          }
-                        : rec
-                    )
-                  );
-                  setReviewModalRecord(null);
-                  triggerToast(`Flagged ${targetRecord.recordId} for supervisor discrepancy inquiry`);
-                }}
-                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl transition cursor-pointer text-center"
-              >
-                Flag Discrepancy
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApproveRecord(reviewModalRecord.id)}
-                className="flex-1 bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-xs transition cursor-pointer text-center"
-              >
-                Approve &amp; Reconcile
-              </button>
-            </div>
+            {can('settlements.verify') && (
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const targetRecord = reviewModalRecord;
+                    if (targetRecord.recordId?.startsWith('EXP-')) {
+                      await fetch(`/api/expenses/${targetRecord.id}/review`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          status: 'REJECTED',
+                          adminRemark: 'Flagged for supervisor discrepancy inquiry',
+                        }),
+                      }).catch(() => null);
+                    }
+                    setLedgerRecords((prev) =>
+                      prev.map((rec) =>
+                        rec.id === targetRecord.id
+                          ? {
+                              ...rec,
+                              auditStatus: 'Rejected',
+                              hasActionReview: false,
+                              amountNote: 'Discrepancy Flagged',
+                              amountNoteType: 'danger',
+                            }
+                          : rec
+                      )
+                    );
+                    setReviewModalRecord(null);
+                    triggerToast(`Flagged ${targetRecord.recordId} for supervisor discrepancy inquiry`);
+                  }}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl transition cursor-pointer text-center"
+                >
+                  Flag Discrepancy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApproveRecord(reviewModalRecord.id)}
+                  className="flex-1 bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-xs transition cursor-pointer text-center"
+                >
+                  Approve &amp; Reconcile
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

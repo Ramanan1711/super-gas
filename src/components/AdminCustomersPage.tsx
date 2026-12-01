@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Users,
   Search,
@@ -117,6 +118,7 @@ function mapDbCustomerToRecord(dbCust: any): CustomerRecord {
 }
 
 export default function AdminCustomersPage() {
+  const { can } = useAdminPermissions();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [partnerFilter, setPartnerFilter] = useState('All');
@@ -579,17 +581,19 @@ export default function AdminCustomersPage() {
               </button>
 
               {/* Add Customer Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  fetchPartners();
-                  setShowAddCustomerModal(true);
-                }}
-                className="bg-[#E81B24] hover:bg-red-700 active:scale-95 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm shadow-red-600/30 cursor-pointer transition"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Add Customer</span>
-              </button>
+              {can('customers.manage') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    fetchPartners();
+                    setShowAddCustomerModal(true);
+                  }}
+                  className="bg-[#E81B24] hover:bg-red-700 active:scale-95 text-white font-bold text-xs px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-sm shadow-red-600/30 cursor-pointer transition"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Add Customer</span>
+                </button>
+              )}
             </div>
           </div>
 

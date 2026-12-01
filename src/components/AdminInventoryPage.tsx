@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Bell,
   Download,
@@ -68,6 +69,7 @@ interface AuditRecord {
 
 
 export default function AdminInventoryPage() {
+  const { can } = useAdminPermissions();
   const [showAlertBanner, setShowAlertBanner] = useState(true);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [depotProducts, setDepotProducts] = useState<
@@ -1086,14 +1088,16 @@ export default function AdminInventoryPage() {
                 <span>Export Ledger</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setShowStockMovementModal(true)}
-                className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Record Stock Movement</span>
-              </button>
+              {can('inventory.movements') && (
+                <button
+                  type="button"
+                  onClick={() => setShowStockMovementModal(true)}
+                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Record Stock Movement</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1115,13 +1119,15 @@ export default function AdminInventoryPage() {
               </div>
 
               <div className="flex items-center gap-3 shrink-0 self-end md:self-auto">
-                <button
-                  type="button"
-                  onClick={() => setShowStockMovementModal(true)}
-                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition cursor-pointer"
-                >
-                  Record Stock Inward
-                </button>
+                {can('inventory.movements') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowStockMovementModal(true)}
+                    className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs px-4 py-2 rounded-xl shadow-xs transition cursor-pointer"
+                  >
+                    Record Stock Inward
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowAlertBanner(false)}
@@ -1250,14 +1256,16 @@ export default function AdminInventoryPage() {
                     Record fast dispatch from warehouse to delivery partners
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowRecordCylinderIssueModal(true)}
-                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                  <span>Record Cylinder Issue</span>
-                </button>
+                {can('inventory.handover') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowRecordCylinderIssueModal(true)}
+                    className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                    <span>Record Cylinder Issue</span>
+                  </button>
+                )}
               </div>
 
               {/* 3 Sub-stat counters */}
@@ -1551,8 +1559,8 @@ export default function AdminInventoryPage() {
                   {/* Confirm & Issue Gate Pass Button */}
                   <button
                     type="submit"
-                    disabled={issuingQuick}
-                    className="w-full bg-[#BC0118] hover:bg-red-800 disabled:opacity-60 active:scale-98 text-white font-bold text-sm sm:text-base py-4 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
+                    disabled={issuingQuick || !can('inventory.handover')}
+                    className="w-full bg-[#BC0118] hover:bg-red-800 disabled:opacity-60 disabled:cursor-not-allowed active:scale-98 text-white font-bold text-sm sm:text-base py-4 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
                   >
                     <Printer className="w-5 h-5 text-white stroke-[2.2]" />
                     <span>{issuingQuick ? 'Issuing Gate Pass...' : 'Confirm & Issue Gate Pass'}</span>
@@ -1772,7 +1780,9 @@ export default function AdminInventoryPage() {
                         </span>
                       </td>
                       <td className="py-4 text-center pr-6">
-                        {s.state === 'FILLED' ? (
+                        {!can('inventory.movements') ? (
+                          <span className="text-[11px] font-medium text-slate-400">View only</span>
+                        ) : s.state === 'FILLED' ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -2071,8 +2081,8 @@ export default function AdminInventoryPage() {
                   {/* Submit Button */}
                   <button
                     type="submit"
-                    disabled={returningEmpty}
-                    className="w-full bg-[#101828] hover:bg-slate-800 disabled:opacity-60 active:scale-98 text-white font-bold text-sm sm:text-base py-3.5 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
+                    disabled={returningEmpty || !can('inventory.handover')}
+                    className="w-full bg-[#101828] hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed active:scale-98 text-white font-bold text-sm sm:text-base py-3.5 rounded-2xl shadow-xs transition flex items-center justify-center gap-2.5 cursor-pointer mt-2"
                   >
                     <CheckCircle2 className="w-5 h-5 text-white stroke-[2.2]" />
                     <span>

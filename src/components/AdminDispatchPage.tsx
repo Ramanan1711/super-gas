@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Truck,
   MapPin,
@@ -81,6 +82,7 @@ interface StopDraft {
 }
 
 export default function AdminDispatchPage() {
+  const { can } = useAdminPermissions();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [partners, setPartners] = useState<PartnerOption[]>([]);
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
@@ -640,10 +642,16 @@ export default function AdminDispatchPage() {
               </div>
             )}
 
+            {!can('dispatch.create') && (
+              <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                Read-only access: dispatch creation permission is required to create trips.
+              </p>
+            )}
+
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full py-3 rounded-xl bg-[#BC0118] hover:bg-red-700 text-white font-bold text-xs shadow-sm transition cursor-pointer disabled:opacity-50"
+              disabled={isSubmitting || !can('dispatch.create')}
+              className="w-full py-3 rounded-xl bg-[#BC0118] hover:bg-red-700 text-white font-bold text-xs shadow-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? 'Creating Trip & Loading Stock...' : 'Create Trip & Dispatch Vehicle'}
             </button>

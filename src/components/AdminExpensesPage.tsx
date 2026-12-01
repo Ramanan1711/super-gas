@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Search,
   Bell,
@@ -82,6 +83,7 @@ function useCurrentDateFormatted(): string {
 }
 
 export default function AdminExpensesPage() {
+  const { can } = useAdminPermissions();
   const currentDate = useCurrentDateFormatted();
   const todayDateStr = currentDate || 'Today';
   const [pendingClaims, setPendingClaims] = useState<PendingClaim[]>(initialPendingClaims);
@@ -708,16 +710,18 @@ export default function AdminExpensesPage() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto text-xs font-bold">
-                  <span className="text-slate-400 font-medium text-[11px]">Auto-batch approval:</span>
-                  <button
-                    type="button"
-                    onClick={() => triggerToast('Select claims using checkboxes for bulk approval')}
-                    className="bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-200 transition cursor-pointer"
-                  >
-                    Approve Selected (0)
-                  </button>
-                </div>
+                {can('expenses.review') && (
+                  <div className="flex items-center gap-2 self-start sm:self-auto text-xs font-bold">
+                    <span className="text-slate-400 font-medium text-[11px]">Auto-batch approval:</span>
+                    <button
+                      type="button"
+                      onClick={() => triggerToast('Select claims using checkboxes for bulk approval')}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-200 transition cursor-pointer"
+                    >
+                      Approve Selected (0)
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Claims Queue Table */}
@@ -928,25 +932,27 @@ export default function AdminExpensesPage() {
                   </div>
 
                   {/* Actions */}
-                  <div className="space-y-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={handleApproveCurrentClaim}
-                      className="w-full bg-[#059669] hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <Check className="w-4 h-4 stroke-[3]" />
-                      <span>Approve Claim (₹{selectedClaim.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })})</span>
-                    </button>
+                  {can('expenses.review') && (
+                    <div className="space-y-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={handleApproveCurrentClaim}
+                        className="w-full bg-[#059669] hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Check className="w-4 h-4 stroke-[3]" />
+                        <span>Approve Claim (₹{selectedClaim.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })})</span>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setShowRejectModal(true)}
-                      className="w-full border border-red-200 hover:bg-red-50 text-[#BC0118] font-bold text-xs py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <XCircle className="w-4 h-4" />
-                      <span>Reject Claim (Reason Required)</span>
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowRejectModal(true)}
+                        className="w-full border border-red-200 hover:bg-red-50 text-[#BC0118] font-bold text-xs py-2 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        <span>Reject Claim (Reason Required)</span>
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="text-center py-12 text-slate-400 text-xs">
