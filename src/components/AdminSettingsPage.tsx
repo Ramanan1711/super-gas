@@ -30,6 +30,7 @@ import {
   Clock,
   ShieldCheck,
   Fuel,
+  MoreVertical,
 } from 'lucide-react';
 
 interface UserItem {
@@ -141,6 +142,23 @@ export default function AdminSettingsPage() {
   // Delete User Confirmation Modal
   const [deleteTargetUser, setDeleteTargetUser] = useState<UserItem | null>(null);
   const [isDeletingUser, setIsDeletingUser] = useState(false);
+
+  // Row Actions Dropdown
+  const [openActionUserId, setOpenActionUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openActionUserId) return;
+    const handleOutsideClick = () => setOpenActionUserId(null);
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenActionUserId(null);
+    };
+    document.addEventListener('click', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('click', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [openActionUserId]);
 
   // Reset Password Modal
   const [resetTargetUser, setResetTargetUser] = useState<UserItem | null>(null);
@@ -942,7 +960,7 @@ export default function AdminSettingsPage() {
                           </td>
                         </tr>
                       ) : (
-                        filteredUsers.map((user) => {
+                        filteredUsers.map((user, idx) => {
                           const initials = user.name
                             .split(' ')
                             .map((p) => p[0])
@@ -1059,60 +1077,90 @@ export default function AdminSettingsPage() {
                               {/* Actions */}
                               <td className="py-3.5 px-4 text-center whitespace-nowrap">
                                 {currentUserRole === 'SUPER_ADMIN' ? (
-                                  <div className="flex items-center justify-center gap-2">
-                                    {/* Edit Page Access (ADMIN only) */}
-                                    {user.role === 'ADMIN' && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setPermissionsTargetUser(user);
-                                          setEditAllowedPages(
-                                            Array.isArray(user.allowedPages)
-                                              ? user.allowedPages
-                                              : ALL_ADMIN_PERMISSION_KEYS
-                                          );
-                                        }}
-                                        className="border border-blue-200 hover:bg-blue-50 text-blue-700 font-bold text-xs px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1"
-                                        title="Manage Page & Sub-Page Access"
+                                  <div
+                                    className="relative inline-block text-left"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setOpenActionUserId((prev) => (prev === user.id ? null : user.id))
+                                      }
+                                      className="p-1.5 border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-lg transition cursor-pointer inline-flex items-center justify-center"
+                                      title="User Actions"
+                                      aria-label={`Actions for ${user.name}`}
+                                      aria-expanded={openActionUserId === user.id}
+                                    >
+                                      <MoreVertical className="w-4 h-4" />
+                                    </button>
+
+                                    {openActionUserId === user.id && (
+                                      <div
+                                        className={`absolute right-0 w-48 bg-white rounded-xl border border-slate-200 shadow-lg py-1.5 z-30 text-left ${
+                                          idx >= filteredUsers.length - 2 && filteredUsers.length > 2
+                                            ? 'bottom-full mb-1.5'
+                                            : 'top-full mt-1.5'
+                                        }`}
                                       >
-                                        <ShieldCheck className="w-3 h-3" />
-                                        <span>Pages</span>
-                                      </button>
+                                        {user.role === 'ADMIN' && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenActionUserId(null);
+                                              setPermissionsTargetUser(user);
+                                              setEditAllowedPages(
+                                                Array.isArray(user.allowedPages)
+                                                  ? user.allowedPages
+                                                  : ALL_ADMIN_PERMISSION_KEYS
+                                              );
+                                            }}
+                                            className="w-full px-3.5 py-2 text-xs font-bold text-blue-700 hover:bg-blue-50 flex items-center gap-2 transition cursor-pointer"
+                                          >
+                                            <ShieldCheck className="w-3.5 h-3.5" />
+                                            <span>Manage Pages</span>
+                                          </button>
+                                        )}
+
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionUserId(null);
+                                            setResetTargetUser(user);
+                                            setNewPasswordInput(generateStrongPassword());
+                                          }}
+                                          className="w-full px-3.5 py-2 text-xs font-bold text-[#BC0118] hover:bg-red-50 flex items-center gap-2 transition cursor-pointer"
+                                        >
+                                          <KeyRound className="w-3.5 h-3.5" />
+                                          <span>Reset Password</span>
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionUserId(null);
+                                            handleToggleActive(user);
+                                          }}
+                                          className="w-full px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition cursor-pointer"
+                                        >
+                                          <PowerIcon active={user.isActive} />
+                                          <span>{user.isActive ? 'Deactivate User' : 'Activate User'}</span>
+                                        </button>
+
+                                        <div className="my-1 border-t border-slate-100" />
+
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionUserId(null);
+                                            setDeleteTargetUser(user);
+                                          }}
+                                          className="w-full px-3.5 py-2 text-xs font-bold text-red-600 hover:bg-red-50 flex items-center gap-2 transition cursor-pointer"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                          <span>Delete User</span>
+                                        </button>
+                                      </div>
                                     )}
-
-                                    {/* Reset Password */}
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setResetTargetUser(user);
-                                        setNewPasswordInput(generateStrongPassword());
-                                      }}
-                                      className="border border-red-200 hover:bg-red-50 text-[#BC0118] font-bold text-xs px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1"
-                                      title="Reset Password"
-                                    >
-                                      <KeyRound className="w-3 h-3" />
-                                      <span>Reset Pwd</span>
-                                    </button>
-
-                                    {/* Toggle Active */}
-                                    <button
-                                      type="button"
-                                      onClick={() => handleToggleActive(user)}
-                                      className="p-1.5 border border-slate-200 hover:bg-slate-100 text-slate-600 rounded-lg transition cursor-pointer"
-                                      title={user.isActive ? 'Deactivate User' : 'Activate User'}
-                                    >
-                                      <PowerIcon active={user.isActive} />
-                                    </button>
-
-                                    {/* Delete */}
-                                    <button
-                                      type="button"
-                                      onClick={() => setDeleteTargetUser(user)}
-                                      className="p-1.5 border border-slate-200 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-lg transition cursor-pointer"
-                                      title="Delete User"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
                                   </div>
                                 ) : (
                                   <span className="text-[11px] text-slate-400 font-medium italic">
