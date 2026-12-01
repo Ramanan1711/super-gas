@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody, requireAuth, requireAdmin, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, conflictResponse } from '@/lib/api-response';
 import { createCustomerSchema } from '@/lib/validations/customer.schema';
+import { getAgencySettings } from '@/lib/agency-settings';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -161,6 +162,14 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       : body.deliveryPartnerName;
   }
 
+  const settings = await getAgencySettings();
+  const defaultSecurityDeposit =
+    typeEnum === 'INDUSTRIAL'
+      ? settings.commercialPricing.cylinderDeposit47kg
+      : typeEnum === 'DOMESTIC'
+      ? settings.commercialPricing.cylinderDeposit14kg
+      : settings.commercialPricing.cylinderDeposit19kg;
+
   const customer = await prisma.customer.create({
     data: {
       customerCode,
@@ -172,8 +181,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       address: body.address.trim(),
       customerType: typeEnum,
       type: body.customerType === 'B2B' ? 'B2B' : typeEnum === 'DOMESTIC' ? 'Residential' : 'Commercial',
-      creditDays: body.creditDays || 0,
-      creditLimit: body.creditLimit || 0,
+      creditDays: body.creditDays ?? settings.commercialPricing.defaultCreditDays,
+      creditLimit: body.creditLimit ?? settings.commercialPricing.defaultCreditLimit,
+      securityDeposit: body.securityDeposit ?? defaultSecurityDeposit,
       currentBalance: 0,
       route: assignedRoute || null,
       notes: body.notes || (body.deliveryPartnerName ? `Assigned to: ${body.deliveryPartnerName}` : null),

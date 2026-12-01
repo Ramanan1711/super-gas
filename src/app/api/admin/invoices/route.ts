@@ -25,6 +25,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     ];
   }
 
+  const settings = await getAgencySettings();
+
   const [invoices, payments, customersWithLedger] = await Promise.all([
     prisma.invoice.findMany({
       where: whereClause,
@@ -318,7 +320,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       paidInvoicesCount,
       pendingInvoicesCount,
       status: ledgerStatus,
-      creditLimit: c.creditLimit || 15000,
+      creditLimit: Number(c.creditLimit) || settings.commercialPricing.defaultCreditLimit,
       transactions: history.length > 0 ? history : [
         {
           id: `hist-${c.id}`,
@@ -356,6 +358,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       totalBalanceDue,
       count: formattedInvoices.length,
     },
+    agency: settings.agency,
     invoices: formattedInvoices,
     payments: formattedPayments,
     customerLedgers: formattedLedgers,
@@ -643,6 +646,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   return successResponse(
     {
       invoice: result.invoice,
+      agency: settings.agency,
       customerName: result.customer.name,
       message: `Invoice ${result.invoice.invoiceNumber} created successfully`,
     },
