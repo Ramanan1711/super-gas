@@ -146,40 +146,55 @@ export default function AdminSettingsPage() {
 
   // Settings State
   const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [systemInfo, setSystemInfo] = useState<{
+    appVersion: string;
+    framework: string;
+    databaseProvider: string;
+    environment: string;
+    lastSyncTimestamp: string;
+  } | null>(null);
+  const [dbStats, setDbStats] = useState<{
+    customerCount: number;
+    partnerCount: number;
+    vehicleCount: number;
+    depotCount: number;
+    dbStatus: string;
+  } | null>(null);
+
   const [agencyForm, setAgencyForm] = useState({
-    name: 'Super Gas Logistics Private Limited',
-    brandName: 'Super Gas Direct Dispatch',
-    gstin: '33AAACH1234F1Z8',
-    pan: 'AAACH1234F',
-    cin: 'U40200TN2022PTC148921',
-    headOfficeAddress: 'Plot 18/A, Logistics Corridor, Ring Road Bypass, Madurai - 625020, Tamil Nadu',
-    contactPhone: '+91 452 2345678',
-    dispatchHotline: '+91 98421 54321',
-    accountsEmail: 'accounts@supergas.in',
-    supportEmail: 'care@supergas.in',
+    name: '',
+    brandName: '',
+    gstin: '',
+    pan: '',
+    cin: '',
+    headOfficeAddress: '',
+    contactPhone: '',
+    dispatchHotline: '',
+    accountsEmail: '',
+    supportEmail: '',
   });
 
   const [pricingForm, setPricingForm] = useState({
-    cylinder19kgCommercial: 1850,
-    cylinder47kgIndustrial: 4200,
-    cylinder14kgDomestic: 850,
-    cylinder5kgMiniCommercial: 620,
-    commercialGstPercent: 18,
-    domesticGstPercent: 5,
-    cylinderDeposit19kg: 2500,
-    cylinderDeposit47kg: 6000,
-    cylinderDeposit14kg: 1500,
-    defaultCreditDays: 15,
-    defaultCreditLimit: 25000,
+    cylinder19kgCommercial: 0,
+    cylinder47kgIndustrial: 0,
+    cylinder14kgDomestic: 0,
+    cylinder5kgMiniCommercial: 0,
+    commercialGstPercent: 0,
+    domesticGstPercent: 0,
+    cylinderDeposit19kg: 0,
+    cylinderDeposit47kg: 0,
+    cylinderDeposit14kg: 0,
+    defaultCreditDays: 0,
+    defaultCreditLimit: 0,
   });
 
   const [fleetForm, setFleetForm] = useState({
-    maxVanCapacity: 30,
-    dailyCashHandoverCutoffTime: '19:30',
-    mandatorySignaturePod: true,
-    emptyCylinderAuditRequired: true,
-    autoRescheduleFailedDrops: true,
-    expenseAutoApprovalLimit: 500,
+    maxVanCapacity: 0,
+    dailyCashHandoverCutoffTime: '',
+    mandatorySignaturePod: false,
+    emptyCylinderAuditRequired: false,
+    autoRescheduleFailedDrops: false,
+    expenseAutoApprovalLimit: 0,
   });
 
   const triggerToast = (msg: string) => {
@@ -248,6 +263,10 @@ export default function AdminSettingsPage() {
           if (s.agency) setAgencyForm(s.agency);
           if (s.commercialPricing) setPricingForm(s.commercialPricing);
           if (s.fleetControls) setFleetForm(s.fleetControls);
+          if (s.systemInfo) setSystemInfo(s.systemInfo);
+        }
+        if (json.success && json.data?.stats) {
+          setDbStats(json.data.stats);
         }
       }
     } catch (err) {
@@ -997,12 +1016,12 @@ export default function AdminSettingsPage() {
                                 {user.partnerProfile ? (
                                   <div>
                                     <div className="font-bold text-slate-800">
-                                      {user.partnerProfile.depot?.name || 'Madurai Central Hub'}
+                                      {user.partnerProfile.depot?.name || 'No depot assigned'}
                                     </div>
                                     <div className="text-[11px] text-slate-400 font-medium mt-0.5">
                                       {user.partnerProfile.assignedVehicle
                                         ? `${user.partnerProfile.assignedVehicle.regNumber} (${user.partnerProfile.assignedVehicle.model})`
-                                        : 'Van TN 58 AX 4821'}
+                                        : 'No vehicle assigned'}
                                     </div>
                                   </div>
                                 ) : (
@@ -1584,22 +1603,46 @@ export default function AdminSettingsPage() {
                 <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold text-slate-400 uppercase">Database Server</span>
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        dbStats?.dbStatus === 'CONNECTED'
+                          ? 'bg-emerald-500 animate-pulse'
+                          : 'bg-slate-400'
+                      }`}
+                    ></span>
                   </div>
-                  <div className="text-base font-black text-slate-900 mt-2">PostgreSQL (AWS Neon)</div>
-                  <div className="text-[11px] text-emerald-600 font-bold mt-1">Status: Operational &amp; Replicating</div>
+                  <div className="text-base font-black text-slate-900 mt-2">
+                    {systemInfo?.databaseProvider || 'Loading...'}
+                  </div>
+                  <div className="text-[11px] text-emerald-600 font-bold mt-1">
+                    Status: {dbStats?.dbStatus || 'Checking...'}
+                  </div>
                 </div>
 
                 <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl p-4">
                   <span className="text-[10px] font-bold text-slate-400 uppercase">Application Build</span>
-                  <div className="text-base font-black text-slate-900 mt-2">Next.js 16 (Webpack)</div>
-                  <div className="text-[11px] text-slate-500 font-semibold mt-1">Prisma Client v7.10.1</div>
+                  <div className="text-base font-black text-slate-900 mt-2">
+                    {systemInfo?.framework || 'Loading...'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-semibold mt-1">
+                    {systemInfo
+                      ? `${systemInfo.appVersion} (${systemInfo.environment})`
+                      : 'Checking runtime...'}
+                  </div>
                 </div>
 
                 <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl p-4">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Security Protocol</span>
-                  <div className="text-base font-black text-slate-900 mt-2">Session Auth &amp; Role Guard</div>
-                  <div className="text-[11px] text-slate-500 font-semibold mt-1">Bearer Token &amp; Cookie Store</div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Live Record Counts</span>
+                  <div className="text-base font-black text-slate-900 mt-2">
+                    {dbStats
+                      ? `${dbStats.customerCount} Customers · ${dbStats.partnerCount} Partners`
+                      : 'Loading...'}
+                  </div>
+                  <div className="text-[11px] text-slate-500 font-semibold mt-1">
+                    {dbStats
+                      ? `${dbStats.depotCount} Depots · ${dbStats.vehicleCount} Vehicles`
+                      : 'Querying live counts...'}
+                  </div>
                 </div>
               </div>
 
