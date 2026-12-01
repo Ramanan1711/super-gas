@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import {
   Truck,
@@ -326,10 +327,29 @@ export default function AdminDispatchPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col lg:flex-row">
-      <AdminSidebar activeItem="Dispatch & Trips" />
+    <div className="min-h-screen bg-[#F8FAFC] flex text-slate-800 font-sans antialiased">
+      <AdminSidebar
+        activeItem="Dispatch & Trips"
+        className="sticky top-0 h-screen z-30 border-r border-slate-200/90 rounded-none shrink-0"
+      />
 
-      <main className="flex-1 p-5 lg:p-8 overflow-y-auto space-y-6">
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 bg-white border-b border-slate-200/90 px-6 flex items-center justify-between sticky top-0 z-20">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="w-4 h-4 rounded-full bg-[#E81B24] inline-block shrink-0"></span>
+            <Link href="/admin" className="text-slate-500 hover:text-slate-800 font-medium transition">
+              Dashboard
+            </Link>
+            <span className="text-slate-400">/</span>
+            <span className="text-slate-900 font-extrabold">Dispatch &amp; Trips</span>
+          </div>
+          <span className="inline-flex items-center gap-1.5 bg-[#DCFCE7] text-[#16A34A] text-xs font-bold px-3 py-1 rounded-full shadow-2xs">
+            <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse"></span>
+            <span>Agency: Operational</span>
+          </span>
+        </header>
+
+        <main className="p-6 sm:p-8 space-y-6 max-w-[1600px] w-full mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -705,6 +725,7 @@ export default function AdminDispatchPage() {
           </div>
         </div>
       </main>
+      </div>
     </div>
   );
 }
