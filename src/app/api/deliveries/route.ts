@@ -185,7 +185,24 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 2. Fallback to legacy delivery table if no DeliveryTask found
+    // 2. For delivery partners or driver-scoped queries, do not leak global legacy deliveries
+    if (auth.user.role === 'DELIVERY_PARTNER' || driverCode) {
+      return NextResponse.json({
+        stats: {
+          totalDeliveries: 0,
+          completedDeliveries: 0,
+          pendingDeliveries: 0,
+          cancelledDeliveries: 0,
+          emptyCylindersCollected: 0,
+          totalCollected: 0,
+          cashInHand: 0,
+          onlineCollected: 0,
+        },
+        deliveries: [],
+      });
+    }
+
+    // 3. Admin fallback to legacy delivery table if no DeliveryTask found
     const deliveries = (await prisma.delivery.findMany({
       include: {
         customer: true,

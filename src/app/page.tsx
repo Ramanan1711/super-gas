@@ -1,11 +1,10 @@
 import { Suspense } from 'react';
-import { prisma } from '@/lib/prisma';
 import DeliveryScreen, { DeliveryStats, Delivery } from '@/components/DeliveryScreen';
 import AdminLinkButton from '@/components/AdminLinkButton';
 import AuthGuard from '@/components/AuthGuard';
 
 async function DeliveryContainer() {
-  let stats: DeliveryStats = {
+  const stats: DeliveryStats = {
     totalDeliveries: 0,
     completedDeliveries: 0,
     pendingDeliveries: 0,
@@ -15,41 +14,7 @@ async function DeliveryContainer() {
     cashInHand: 0,
     onlineCollected: 0,
   };
-  let deliveries: Delivery[] = [];
-
-  try {
-    const dbDeliveries = await prisma.delivery.findMany({
-      include: { customer: true },
-      orderBy: [
-        { status: 'asc' },
-        { createdAt: 'desc' },
-      ],
-    });
-
-    if (dbDeliveries.length > 0) {
-      deliveries = JSON.parse(JSON.stringify(dbDeliveries));
-      stats = {
-        totalDeliveries: deliveries.length,
-        completedDeliveries: deliveries.filter((d: Delivery) => d.status === 'DELIVERED').length,
-        pendingDeliveries: deliveries.filter((d: Delivery) => d.status === 'PENDING').length,
-        cancelledDeliveries: deliveries.filter((d: Delivery) => d.status === 'CANCELLED').length,
-        emptyCylindersCollected: deliveries
-          .filter((d: Delivery) => d.status === 'DELIVERED')
-          .reduce((sum: number, d: Delivery) => sum + (d.emptyCollected || 0), 0),
-        totalCollected: deliveries
-          .filter((d: Delivery) => d.status === 'DELIVERED')
-          .reduce((sum: number, d: Delivery) => sum + d.amount, 0),
-        cashInHand: deliveries
-          .filter((d: Delivery) => d.status === 'DELIVERED' && d.paymentMethod === 'CASH')
-          .reduce((sum: number, d: Delivery) => sum + d.amount, 0),
-        onlineCollected: deliveries
-          .filter((d: Delivery) => d.status === 'DELIVERED' && (d.paymentMethod === 'UPI' || d.paymentMethod === 'ONLINE'))
-          .reduce((sum: number, d: Delivery) => sum + d.amount, 0),
-      };
-    }
-  } catch (err) {
-    console.error('Error loading initial deliveries:', err);
-  }
+  const deliveries: Delivery[] = [];
 
   return <DeliveryScreen initialStats={stats} initialDeliveries={deliveries} />;
 }
