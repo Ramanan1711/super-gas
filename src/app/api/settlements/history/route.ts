@@ -20,20 +20,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
     where.partnerId = ownPartner.id;
   } else if (partnerCode && partnerCode !== 'ALL' && partnerCode !== 'all') {
-    let partner = await prisma.deliveryPartner.findUnique({
+    const partner = await prisma.deliveryPartner.findUnique({
       where: { partnerCode },
     });
 
     if (!partner) {
-      partner = await prisma.deliveryPartner.findFirst({
-        where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
-        orderBy: { createdAt: 'desc' },
-      });
+      return successResponse({ settlements: [], count: 0 });
     }
 
-    if (partner) {
-      where.partnerId = partner.id;
-    }
+    where.partnerId = partner.id;
   }
 
   if (filter === 'Verified') {

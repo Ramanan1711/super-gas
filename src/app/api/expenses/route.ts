@@ -25,20 +25,18 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
     where.partnerId = ownPartner.id;
   } else if (partnerCode && partnerCode !== 'ALL' && partnerCode !== 'all') {
-    let partner = await prisma.deliveryPartner.findUnique({
+    const partner = await prisma.deliveryPartner.findUnique({
       where: { partnerCode },
     });
 
     if (!partner) {
-      partner = await prisma.deliveryPartner.findFirst({
-        where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
-        orderBy: { createdAt: 'desc' },
+      return successResponse({
+        metrics: { totalSubmitted: 0, totalApproved: 0, totalPending: 0, totalRejected: 0, entryCount: 0 },
+        claims: [],
       });
     }
 
-    if (partner) {
-      where.partnerId = partner.id;
-    }
+    where.partnerId = partner.id;
   }
 
   if (status && status !== 'All' && status !== 'ALL') {
@@ -94,28 +92,21 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   if (auth.user.role === 'DELIVERY_PARTNER') {
     partner = await getPartnerForUser(auth.user.id);
   } else {
-    const partnerCode = body.partnerCode || (partnerId && partnerId.startsWith('DP-') ? partnerId : 'DP-003');
+    const partnerCode = body.partnerCode || (partnerId && partnerId.startsWith('DP-') ? partnerId : undefined);
+    if (!partnerCode && (!partnerId || partnerId.startsWith('DP-'))) {
+      return notFoundResponse('Delivery partner');
+    }
     partner = await prisma.deliveryPartner.findFirst({
       where: {
         OR: [
           ...(partnerId && !partnerId.startsWith('DP-') ? [{ id: partnerId }] : []),
-          { partnerCode },
+          ...(partnerCode ? [{ partnerCode }] : []),
         ],
       },
       include: {
         assignedVehicle: true,
       },
     });
-
-    if (!partner) {
-      partner = await prisma.deliveryPartner.findFirst({
-        where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
-        include: {
-          assignedVehicle: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-    }
   }
 
   if (!partner) {

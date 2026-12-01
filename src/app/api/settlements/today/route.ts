@@ -17,22 +17,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       });
     }
   } else {
-    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
-
-    partner = await prisma.deliveryPartner.findUnique({
-      where: { partnerCode },
-      include: {
-        depot: true,
-      },
-    });
-
-    if (!partner) {
-      partner = await prisma.deliveryPartner.findFirst({
-        where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode');
+    if (partnerCode) {
+      partner = await prisma.deliveryPartner.findUnique({
+        where: { partnerCode },
         include: {
           depot: true,
         },
-        orderBy: { createdAt: 'desc' },
       });
     }
   }

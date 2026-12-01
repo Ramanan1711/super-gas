@@ -379,8 +379,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       if (customer) return customer;
     }
 
-    // 5. Fallback to first available customer
-    return tx.customer.findFirst({ orderBy: { createdAt: 'asc' } });
+    // 5. Do not fall back to an arbitrary customer on lookup miss
+    return null;
   };
 
   // Case 1: RECORD_PAYMENT (Offline Payment with FIFO Allocation)
