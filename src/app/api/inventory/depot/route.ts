@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAuth, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
@@ -154,18 +155,38 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   });
 });
 
+const depotMovementItemSchema = z.object({
+  productId: z.string().optional(),
+  productCode: z.string().optional(),
+  size: z.string().optional(),
+  cylinderType: z.string().optional(),
+  label: z.string().optional(),
+  state: z.string().optional(),
+  isFilled: z.boolean().optional(),
+  quantity: z.coerce.number().int('Quantity must be an integer').optional(),
+  qty: z.coerce.number().int('Quantity must be an integer').optional(),
+});
+
+const depotMovementSchema = z.object({
+  depotCode: z.string().min(1).default('MDU-HQ'),
+  movementType: z
+    .enum(['DEPOT_REFILL', 'PLANT_DISPATCH', 'STOCK_ADJUSTMENT'])
+    .default('DEPOT_REFILL'),
+  referenceNumber: z.string().max(100).optional(),
+  notes: z.string().max(500).optional(),
+  items: z.array(depotMovementItemSchema).min(1).optional(),
+});
+
 export const POST = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
   if (!auth.authorized) return auth.response;
 
-  const body = await req.json();
-  const depotCode = body.depotCode || 'MDU-HQ';
-  const movementType: 'DEPOT_REFILL' | 'PLANT_DISPATCH' | 'STOCK_ADJUSTMENT' =
-    body.movementType === 'PLANT_DISPATCH' || body.movementType === 'STOCK_ADJUSTMENT'
-      ? body.movementType
-      : 'DEPOT_REFILL';
-  const referenceNumber = typeof body.referenceNumber === 'string' ? body.referenceNumber.trim() : '';
-  const notesInput = typeof body.notes === 'string' ? body.notes.trim() : '';
+  const rawBody = await req.json();
+  const parsedBody = depotMovementSchema.parse(rawBody);
+  const depotCode = parsedBody.depotCode;
+  const movementType = parsedBody.movementType;
+  const referenceNumber = parsedBody.referenceNumber?.trim() || '';
+  const notesInput = parsedBody.notes?.trim() || '';
 
   const depot = await prisma.depot.findUnique({
     where: { code: depotCode },
@@ -175,7 +196,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return notFoundResponse('Depot');
   }
 
-  const rawItems = Array.isArray(body.items) ? body.items : [body];
+  const rawItems = parsedBody.items ?? [depotMovementItemSchema.parse(rawBody)];
   if (rawItems.length === 0) {
     return badRequestResponse('At least one cylinder movement item is required.');
   }
@@ -189,7 +210,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   // Resolve products strictly (no loose prefix matching, no auto-creating orphan CylinderProducts)
   const normalizedItems: NormalizedItem[] = [];
   for (const item of rawItems) {
-    const qty = parseInt(item.quantity ?? item.qty ?? '0', 10);
+    const qty = item.quantity ?? item.qty ?? 0;
     if (!Number.isFinite(qty) || qty === 0) continue;
     if (movementType !== 'STOCK_ADJUSTMENT' && qty < 0) {
       return badRequestResponse('Quantity must be a positive integer.');
@@ -319,9 +340,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           data: {
             transferId: transferLog.id,
             productId: item.productId,
-            filledQuantity: item.state === 'FILLED' ? Math.abs(item.qty) : 0,
-            emptyQuantity: item.state === 'EMPTY' ? Math.abs(item.qty) : 0,
-            damagedQuantity: item.state === 'DAMAGED' ? Math.abs(item.qty) : 0,
+            filledQuantity: item.state === 'FILLED' ? item.qty : 0,
+            emptyQuantity: item.state === 'EMPTY' ? item.qty : 0,
+            damagedQuantity: item.state === 'DAMAGED' ? item.qty : 0,
           },
         });
 

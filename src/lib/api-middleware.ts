@@ -255,9 +255,13 @@ export function withApiHandler(handler: RouteHandler): (
         }
       }
 
-      // Handle generic standard errors
+      // Handle generic standard errors without leaking internal error details
       if (err instanceof Error) {
-        return errorResponse(err.message, 'INTERNAL_SERVER_ERROR', 500);
+        return errorResponse(
+          'An internal server error occurred. Please try again later.',
+          'INTERNAL_SERVER_ERROR',
+          500
+        );
       }
 
       return errorResponse('An unexpected server error occurred', 'UNKNOWN_ERROR', 500);

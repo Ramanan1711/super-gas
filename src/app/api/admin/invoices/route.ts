@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, errorResponse } from '@/lib/api-response';
@@ -542,14 +543,32 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   }
 
   // Case 2: CREATE_INVOICE (Ad-hoc Invoice Generation)
+  const createInvoiceSchema = z.object({
+    customerId: z.string().min(1).optional(),
+    customer: z.string().min(1).optional(),
+    customerName: z.string().min(1).optional(),
+    cylinderType: z.string().min(1).default('19kg Commercial'),
+    quantity: z.coerce.number().int().min(1, 'Quantity must be at least 1').default(1),
+    rate: z.coerce.number().min(0, 'Rate cannot be negative').optional(),
+    taxAmount: z.preprocess(
+      (v) => (v === '' || v === null || v === undefined ? undefined : v),
+      z.coerce.number().min(0, 'Tax amount cannot be negative').optional()
+    ),
+  });
+
+  const validatedInvoice = createInvoiceSchema.parse(body);
   const settings = await getAgencySettings();
-  const customerInput = body.customerId || body.customer || body.customerName;
-  const cylinderType = body.cylinderType || '19kg Commercial';
-  const quantity = Math.max(1, parseInt(String(body.quantity || '1'), 10) || 1);
-  const parsedRate = parseFloat(String(body.rate ?? ''));
-  const rate = !isNaN(parsedRate) && parsedRate > 0
-    ? parsedRate
-    : getDefaultCylinderPrice(cylinderType, settings.commercialPricing);
+  const customerInput =
+    validatedInvoice.customerId || validatedInvoice.customer || validatedInvoice.customerName;
+  if (!customerInput) {
+    return errorResponse('Customer is required to create an invoice', 'BAD_REQUEST', 400);
+  }
+  const cylinderType = validatedInvoice.cylinderType;
+  const quantity = validatedInvoice.quantity;
+  const rate =
+    validatedInvoice.rate !== undefined && validatedInvoice.rate > 0
+      ? validatedInvoice.rate
+      : getDefaultCylinderPrice(cylinderType, settings.commercialPricing);
   const subtotal = quantity * rate;
 
   const result = await prisma.$transaction(async (tx) => {
@@ -558,9 +577,11 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       throw new Error('Customer not found for invoice creation');
     }
 
-    const explicitTax = body.taxAmount !== undefined && body.taxAmount !== '' ? parseFloat(String(body.taxAmount)) : NaN;
     const gstPercent = getGstPercentForCustomerType(customer.customerType, settings.commercialPricing);
-    const taxAmount = !isNaN(explicitTax) ? explicitTax : Math.round(subtotal * (gstPercent / 100) * 100) / 100;
+    const taxAmount =
+      validatedInvoice.taxAmount !== undefined
+        ? validatedInvoice.taxAmount
+        : Math.round(subtotal * (gstPercent / 100) * 100) / 100;
     const totalAmount = subtotal + taxAmount;
 
     // Generate unique invoice number

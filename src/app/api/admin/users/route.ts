@@ -1,14 +1,34 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, requireAdmin, requireSuperAdmin } from '@/lib/api-middleware';
+import { withApiHandler, requireAdmin, requireSuperAdmin, validateBody } from '@/lib/api-middleware';
 import {
   successResponse,
-  badRequestResponse,
   conflictResponse,
 } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
 import { hashPassword } from '@/lib/password';
 import { normalizeAllowedPages } from '@/lib/admin-permissions';
+
+const createAdminUserSchema = z.object({
+  name: z.string().trim().min(2, 'Full name is required (minimum 2 characters).').max(120),
+  phone: z.string().trim().min(8, 'Valid User ID / Phone number is required.').max(25),
+  email: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+    z.string().trim().email('Invalid email address.').nullable().optional()
+  ),
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters.')
+    .max(128, 'Password cannot exceed 128 characters.'),
+  role: z.enum(['SUPER_ADMIN', 'ADMIN', 'DELIVERY_PARTNER']).default('ADMIN'),
+  partnerId: z.string().optional(),
+  createPartnerProfile: z.boolean().optional(),
+  partnerCode: z.string().optional(),
+  depotId: z.string().optional(),
+  assignedVehicleId: z.string().optional(),
+  allowedPages: z.array(z.string()).nullable().optional(),
+});
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
@@ -112,13 +132,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const auth = await requireSuperAdmin(req);
   if (!auth.authorized) return auth.response;
 
-  const body = await req.json().catch(() => ({}));
+  const body = await validateBody(req, createAdminUserSchema);
   const {
     name,
     phone,
     email,
     password,
-    role = 'ADMIN',
+    role,
     partnerId,
     createPartnerProfile,
     partnerCode,
@@ -126,25 +146,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     assignedVehicleId,
   } = body;
 
-  if (!name || typeof name !== 'string' || name.trim().length < 2) {
-    return badRequestResponse('Full name is required (minimum 2 characters).');
-  }
-
-  if (!phone || typeof phone !== 'string' || phone.trim().length < 8) {
-    return badRequestResponse('Valid User ID / Phone number is required.');
-  }
-
-  if (!password || typeof password !== 'string' || password.length < 6) {
-    return badRequestResponse('Password must be at least 6 characters.');
-  }
-
-  const validRoles: UserRole[] = [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.DELIVERY_PARTNER];
-  if (!validRoles.includes(role as UserRole)) {
-    return badRequestResponse('Invalid role. Must be ADMIN, SUPER_ADMIN, or DELIVERY_PARTNER.');
-  }
-
   const cleanPhone = phone.trim();
-  const cleanEmail = email && typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
+  const cleanEmail = email ? email.trim().toLowerCase() : null;
 
   // Check unique phone
   const existingPhone = await prisma.user.findFirst({

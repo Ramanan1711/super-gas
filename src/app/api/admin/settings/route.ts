@@ -1,8 +1,54 @@
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
+import { withApiHandler, requireAdmin, validateBody } from '@/lib/api-middleware';
 import { successResponse, forbiddenResponse } from '@/lib/api-response';
 import { getAgencySettings, saveAgencySettings } from '@/lib/agency-settings';
+
+const agencySettingsUpdateSchema = z.object({
+  agency: z
+    .object({
+      name: z.string().min(1).max(200).optional(),
+      brandName: z.string().min(1).max(200).optional(),
+      gstin: z.string().max(30).optional(),
+      pan: z.string().max(20).optional(),
+      cin: z.string().max(40).optional(),
+      headOfficeAddress: z.string().max(500).optional(),
+      contactPhone: z.string().max(40).optional(),
+      dispatchHotline: z.string().max(40).optional(),
+      accountsEmail: z.string().email().or(z.literal('')).optional(),
+      supportEmail: z.string().email().or(z.literal('')).optional(),
+    })
+    .optional(),
+  commercialPricing: z
+    .object({
+      cylinder19kgCommercial: z.number().positive().optional(),
+      cylinder47kgIndustrial: z.number().positive().optional(),
+      cylinder14kgDomestic: z.number().positive().optional(),
+      cylinder5kgMiniCommercial: z.number().positive().optional(),
+      commercialGstPercent: z.number().min(0).max(100).optional(),
+      domesticGstPercent: z.number().min(0).max(100).optional(),
+      cylinderDeposit19kg: z.number().min(0).optional(),
+      cylinderDeposit47kg: z.number().min(0).optional(),
+      cylinderDeposit14kg: z.number().min(0).optional(),
+      defaultCreditDays: z.number().int().min(0).max(365).optional(),
+      defaultCreditLimit: z.number().min(0).optional(),
+    })
+    .optional(),
+  fleetControls: z
+    .object({
+      maxVanCapacity: z.number().int().min(1).max(500).optional(),
+      dailyCashHandoverCutoffTime: z
+        .string()
+        .regex(/^\d{2}:\d{2}$/, 'Cutoff time must be HH:MM')
+        .optional(),
+      mandatorySignaturePod: z.boolean().optional(),
+      emptyCylinderAuditRequired: z.boolean().optional(),
+      autoRescheduleFailedDrops: z.boolean().optional(),
+      expenseAutoApprovalLimit: z.number().min(0).optional(),
+    })
+    .optional(),
+});
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
@@ -76,8 +122,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
   if (!auth.authorized) return auth.response;
 
-  const body = await req.json().catch(() => ({}));
-  const { agency, commercialPricing, fleetControls } = body;
+  const { agency, commercialPricing, fleetControls } = await validateBody(
+    req,
+    agencySettingsUpdateSchema
+  );
 
   const settings = await saveAgencySettings({
     agency,

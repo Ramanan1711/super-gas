@@ -19,6 +19,32 @@ const ALLOWED_MIME_TYPES = new Map<string, string>([
   ['application/pdf', '.pdf'],
 ]);
 
+function matchesMagicBytes(buf: Buffer, mimeType: string): boolean {
+  if (mimeType === 'image/jpeg') {
+    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mimeType === 'image/png') {
+    return (
+      buf.length >= 4 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47
+    );
+  }
+  if (mimeType === 'image/webp') {
+    return (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  if (mimeType === 'application/pdf') {
+    return buf.length >= 5 && buf.subarray(0, 5).toString('ascii') === '%PDF-';
+  }
+  return false;
+}
+
 export const POST = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
   if (!auth.authorized) return auth.response;
@@ -73,8 +99,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     .slice(0, 30);
   const uniqueFilename = `${safeBaseName}_${timestamp}_${randomSuffix}${finalExt}`;
 
-  // 5. Read file buffer
+  // 5. Read file buffer and verify magic bytes match declared MIME type
   const buffer = Buffer.from(await file.arrayBuffer());
+  if (!matchesMagicBytes(buffer, mimeType)) {
+    return badRequestResponse(
+      `File content does not match declared type '${file.type}'.`
+    );
+  }
   const targetSubfolder = ['receipts', 'documents', 'kyc', 'general'].includes(folder)
     ? folder
     : 'general';
@@ -93,7 +124,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     const signedUrl = getSignedDownloadUrl(objectKey, 300);
     return successResponse(
       {
-        url: fileUrl,
+        url: signedUrl,
         fileUrl,
         signedUrl,
         storage: 's3',
