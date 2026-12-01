@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import AdminSidebar from './AdminSidebar';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
@@ -189,27 +189,39 @@ function computeSvgDualTrendPath(
   return { linePath, points, peakIndex };
 }
 
+const emptySubscribe = () => () => {};
+
 export default function AdminReportsPage() {
   const { can } = useAdminPermissions();
-  const currentDate = new Date();
-  const currentMonthStr = currentDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-  const prevMonthDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
-  const prevMonthStr = prevMonthDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
-  const todayLabel = `Today (${currentDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})`;
-  const thisMonthLabel = `This Month (${currentMonthStr})`;
-  const prevMonthLabel = `Previous Month (${prevMonthStr})`;
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const currentDate = isClient ? new Date() : null;
+  const currentMonthStr = currentDate
+    ? currentDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+    : '';
+  const prevMonthDate = currentDate
+    ? new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1)
+    : null;
+  const prevMonthStr = prevMonthDate
+    ? prevMonthDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
+    : '';
+  const todayLabel = currentDate
+    ? `Today (${currentDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})`
+    : 'Today';
+  const thisMonthLabel = currentMonthStr ? `This Month (${currentMonthStr})` : 'This Month';
+  const prevMonthLabel = prevMonthStr ? `Previous Month (${prevMonthStr})` : 'Previous Month';
+  const yearNum = currentDate ? currentDate.getFullYear() : 2026;
 
   const periodOptions = [
     todayLabel,
     'Last 7 Days',
     thisMonthLabel,
     prevMonthLabel,
-    `Q3 ${currentDate.getFullYear()} (Jul - Sep)`,
-    `Q4 ${currentDate.getFullYear()} Comprehensive`,
+    `Q3 ${yearNum} (Jul - Sep)`,
+    `Q4 ${yearNum} Comprehensive`,
   ];
 
   const [activeTab, setActiveTab] = useState('Overall Branch Report');
-  const [selectedPeriod, setSelectedPeriod] = useState(thisMonthLabel);
+  const [selectedPeriod, setSelectedPeriod] = useState('This Month');
   const [showPeriodDropdown, setShowPeriodDropdown] = useState(false);
   const [showExportDropdown, setShowExportDropdown] = useState(false);
   const [chartTimeRange, setChartTimeRange] = useState<'7 D' | '30 D' | 'Custom'>('30 D');
@@ -873,18 +885,23 @@ export default function AdminReportsPage() {
                 const formatCurrencyK = (num: number) =>
                   num >= 1000 ? `₹${Math.round(num / 1000)}k` : `₹${Math.round(num)}`;
 
-                const firstDayOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).toLocaleDateString('en-IN', {
-                  day: '2-digit',
-                  month: 'short',
-                });
-                const todayFullStr = currentDate.toLocaleDateString('en-IN', {
-                  day: '2-digit',
-                  month: 'short',
-                  year: 'numeric',
-                });
-                const fulfillmentVolumeSubtitle = selectedPeriod.includes('Month')
-                  ? `Fulfillment volume across branches (${firstDayOfMonth} – ${todayFullStr})`
-                  : `Fulfillment volume across branches (${selectedPeriod})`;
+                const firstDayOfMonth = currentDate
+                  ? new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                    })
+                  : '';
+                const todayFullStr = currentDate
+                  ? currentDate.toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : '';
+                const fulfillmentVolumeSubtitle =
+                  selectedPeriod.includes('Month') && firstDayOfMonth && todayFullStr
+                    ? `Fulfillment volume across branches (${firstDayOfMonth} – ${todayFullStr})`
+                    : `Fulfillment volume across branches (${selectedPeriod})`;
 
                 return (
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

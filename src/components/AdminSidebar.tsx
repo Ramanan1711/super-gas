@@ -44,20 +44,7 @@ export default function AdminSidebar({
     name: string;
     role: string;
     allowedPages?: string[] | null;
-  } | null>(() => {
-    if (typeof document !== 'undefined') {
-      const matchRole = document.cookie.match(/(?:^|;\s*)user_role=([^;]+)/);
-      const matchName = document.cookie.match(/(?:^|;\s*)user_name=([^;]+)/);
-      if (matchRole || matchName) {
-        return {
-          name: matchName ? decodeURIComponent(matchName[1]) : 'Agency Admin',
-          role: matchRole ? decodeURIComponent(matchRole[1]) : 'ADMIN',
-          allowedPages: null,
-        };
-      }
-    }
-    return null;
-  });
+  } | null>(null);
 
   useEffect(() => {
     fetch('/api/auth/me')

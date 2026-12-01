@@ -80,29 +80,9 @@ export default function AdminSettingsPage() {
     'users' | 'agency' | 'pricing' | 'fleet' | 'backup'
   >('users');
 
-  // Authentication role of current viewer
-  const [currentUserRole, setCurrentUserRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'DELIVERY_PARTNER' | null>(() => {
-    if (typeof document !== 'undefined') {
-      const matchRole = document.cookie.match(/(?:^|;\s*)user_role=([^;]+)/);
-      if (matchRole && matchRole[1]) {
-        const val = decodeURIComponent(matchRole[1]);
-        if (val === 'SUPER_ADMIN' || val === 'ADMIN' || val === 'DELIVERY_PARTNER') {
-          return val;
-        }
-      }
-    }
-    return null;
-  });
-
-  const [currentUserName, setCurrentUserName] = useState<string>(() => {
-    if (typeof document !== 'undefined') {
-      const matchName = document.cookie.match(/(?:^|;\s*)user_name=([^;]+)/);
-      if (matchName && matchName[1]) {
-        return decodeURIComponent(matchName[1]);
-      }
-    }
-    return '';
-  });
+  // Authentication role of current viewer (populated from /api/auth/me in useEffect to prevent SSR hydration mismatch)
+  const [currentUserRole, setCurrentUserRole] = useState<'SUPER_ADMIN' | 'ADMIN' | 'DELIVERY_PARTNER' | null>(null);
+  const [currentUserName, setCurrentUserName] = useState<string>('');
   const [currentAllowedPages, setCurrentAllowedPages] = useState<string[] | null>(null);
 
   // Loading & notification states
