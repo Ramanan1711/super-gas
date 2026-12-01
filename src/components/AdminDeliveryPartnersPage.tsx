@@ -5,6 +5,7 @@ import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { getCanonicalProductCode } from '@/lib/product-codes';
+import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
 import {
   Users,
   Search,
@@ -98,6 +99,8 @@ export default function AdminDeliveryPartnersPage({
 
   // Detail Drawer Active Tab
   const [detailTab, setDetailTab] = useState<'Custody Ledger' | 'Customers' | 'Settlement'>('Custody Ledger');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Toast State
   const [actionToast, setActionToast] = useState<string | null>(null);
@@ -1547,7 +1550,7 @@ export default function AdminDeliveryPartnersPage({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredPartners.map((partner, index) => {
+                      {paginateItems(filteredPartners, currentPage, pageSize).items.map((partner, index) => {
                         const rowKey = partner.id || partner.code || `partner-${index}`;
                         const isSelected = rowKey === selectedPartnerId || partner.code === selectedPartnerId;
                         return (
@@ -1638,47 +1641,74 @@ export default function AdminDeliveryPartnersPage({
                 </div>
 
                 {/* Table Pagination Footer */}
-                <div className="p-4 px-6 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-500">
-                  <span>
-                    Showing <strong className="text-slate-800">1</strong> to{' '}
-                    <strong className="text-slate-800">{filteredPartners.length}</strong> of{' '}
-                    <strong className="text-slate-800">{filteredPartners.length}</strong> delivery partners
-                  </span>
+                {(() => {
+                  const dpPage = paginateItems(filteredPartners, currentPage, pageSize);
+                  const dpNums = getVisiblePageNumbers(dpPage.currentPage, dpPage.totalPages);
+                  return (
+                    <div className="p-4 px-6 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-500">
+                      <span>
+                        Showing <strong className="text-slate-800">{dpPage.startIndex}</strong> to{' '}
+                        <strong className="text-slate-800">{dpPage.endIndex}</strong> of{' '}
+                        <strong className="text-slate-800">{dpPage.totalItems}</strong> delivery partners
+                      </span>
 
-                  <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-2">
-                      <span>Rows per page:</span>
-                      <select className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-800 font-bold focus:outline-none">
-                        <option>10 per page</option>
-                        <option>25 per page</option>
-                        <option>50 per page</option>
-                      </select>
-                    </div>
+                      <div className="flex items-center gap-4">
+                        <div className="flex items-center gap-2">
+                          <span>Rows per page:</span>
+                          <select
+                            value={pageSize}
+                            onChange={(e) => {
+                              setPageSize(Number(e.target.value));
+                              setCurrentPage(1);
+                            }}
+                            className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-800 font-bold focus:outline-none cursor-pointer"
+                          >
+                            <option value={10}>10 per page</option>
+                            <option value={25}>25 per page</option>
+                            <option value={50}>50 per page</option>
+                          </select>
+                        </div>
 
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled
-                        className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-300 disabled:opacity-40"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className="w-8 h-8 rounded-lg bg-[#BC0118] text-white font-bold flex items-center justify-center shadow-xs"
-                      >
-                        1
-                      </button>
-                      <button
-                        type="button"
-                        disabled
-                        className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-300 disabled:opacity-40"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={dpPage.currentPage <= 1}
+                            onClick={() => setCurrentPage(Math.max(1, dpPage.currentPage - 1))}
+                            className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          {dpNums.map((p, idx) =>
+                            p === 'ellipsis' ? (
+                              <span key={`dp-el-${idx}`} className="px-1 text-slate-400">...</span>
+                            ) : (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => setCurrentPage(p)}
+                                className={`w-8 h-8 rounded-lg font-bold flex items-center justify-center cursor-pointer ${
+                                  p === dpPage.currentPage
+                                    ? 'bg-[#BC0118] text-white shadow-xs'
+                                    : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+                                }`}
+                              >
+                                {p}
+                              </button>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            disabled={dpPage.currentPage >= dpPage.totalPages}
+                            onClick={() => setCurrentPage(Math.min(dpPage.totalPages, dpPage.currentPage + 1))}
+                            className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
 
               {/* Right Column: Selected Partner Detail Drawer */}
@@ -1771,104 +1801,200 @@ export default function AdminDeliveryPartnersPage({
                       </button>
                     </div>
 
-                    {/* 2 Side-by-Side Van Custody Cards */}
-                    <div className="grid grid-cols-2 gap-3">
-                      {/* Left Card: Current Filled In Van */}
-                      <div className="bg-[#FFF5F5] border border-red-100 rounded-2xl p-4 space-y-1">
-                        <span className="text-xs font-bold text-red-500 block">Current Filled In Van</span>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-2xl font-black text-[#BC0118]">
-                            {selectedPartner.filledCylinders}
-                          </span>
-                          <span className="text-sm font-bold text-slate-900">Cylinders</span>
-                        </div>
-                        <span className="text-[11px] text-slate-500 font-medium block">
-                          {selectedPartner.cylinderTypeLabel || '14.2 kg Domestic'}
-                        </span>
-                      </div>
-
-                      {/* Right Card: Picked Empty In Van */}
-                      <div className="bg-[#F4F7FB] border border-slate-100 rounded-2xl p-4 space-y-1">
-                        <span className="text-xs font-bold text-slate-500 block">Picked Empty In Van</span>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-2xl font-black text-slate-900">
-                            {selectedPartner.emptyCylinders}
-                          </span>
-                          <span className="text-sm font-bold text-slate-900">Cylinders</span>
-                        </div>
-                        <span className="text-[11px] text-slate-400 font-medium block">
-                          Pending Depot Unload
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Active Gate Pass Card */}
-                    <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-2xl p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase text-slate-500 tracking-wider">
-                          Active Gate Pass
-                        </span>
-                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2 py-0.5 rounded-md">
-                          Confirmed
-                        </span>
-                      </div>
-
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <span className="text-sm font-black text-slate-900 block">
-                            {selectedPartner.activeGatePass?.code || '#GP-1094'}
-                          </span>
-                          <span className="text-xs text-slate-400 font-medium block mt-0.5">
-                            {selectedPartner.activeGatePass?.issuedAt || 'Issued today at 08:15 AM'}
-                          </span>
-                        </div>
-                        <div className="text-right">
-                          <span className="text-sm font-black text-slate-900 block">
-                            {selectedPartner.activeGatePass?.loadedUnits || 25} Loaded
-                          </span>
-                          <span className="text-xs text-slate-400 font-medium block mt-0.5">
-                            {selectedPartner.activeGatePass?.operator || 'Gate Operator: S. Raman'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Recent Custody Logs */}
-                    <div className="space-y-2">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
-                        Recent Custody Logs
-                      </span>
-
-                      {selectedPartner.custodyLogs.length > 0 ? (
-                        selectedPartner.custodyLogs.map((log) => (
-                          <div
-                            key={log.id}
-                            className="bg-[#F4F8FA] rounded-xl p-3 flex items-center justify-between gap-3 text-xs"
-                          >
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                                <Package className="w-3.5 h-3.5" />
-                              </div>
-                              <div>
-                                <span className="font-bold text-slate-900 block text-xs">
-                                  {log.action}
-                                </span>
-                                <span className="text-[11px] text-slate-400 font-medium">
-                                  {log.customer} · {log.time}
-                                </span>
-                              </div>
+                    {detailTab === 'Custody Ledger' && (
+                      <>
+                        {/* 2 Side-by-Side Van Custody Cards */}
+                        <div className="grid grid-cols-2 gap-3">
+                          {/* Left Card: Current Filled In Van */}
+                          <div className="bg-[#FFF5F5] border border-red-100 rounded-2xl p-4 space-y-1">
+                            <span className="text-xs font-bold text-red-500 block">Current Filled In Van</span>
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-2xl font-black text-[#BC0118]">
+                                {selectedPartner.filledCylinders}
+                              </span>
+                              <span className="text-sm font-bold text-slate-900">Cylinders</span>
                             </div>
-                            <span className="text-emerald-700 font-extrabold text-xs text-right shrink-0">
-                              {log.changeText}
+                            <span className="text-[11px] text-slate-500 font-medium block">
+                              {selectedPartner.cylinderTypeLabel || '14.2 kg Domestic'}
                             </span>
                           </div>
-                        ))
-                      ) : (
-                        <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl">
-                          No recent custody transactions recorded for this partner today.
+
+                          {/* Right Card: Picked Empty In Van */}
+                          <div className="bg-[#F4F7FB] border border-slate-100 rounded-2xl p-4 space-y-1">
+                            <span className="text-xs font-bold text-slate-500 block">Picked Empty In Van</span>
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-2xl font-black text-slate-900">
+                                {selectedPartner.emptyCylinders}
+                              </span>
+                              <span className="text-sm font-bold text-slate-900">Cylinders</span>
+                            </div>
+                            <span className="text-[11px] text-slate-400 font-medium block">
+                              Pending Depot Unload
+                            </span>
+                          </div>
                         </div>
-                      )}
-                    </div>
+
+                        {/* Active Gate Pass Card */}
+                        <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-2xl p-4 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold uppercase text-slate-500 tracking-wider">
+                              Active Gate Pass
+                            </span>
+                            <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2 py-0.5 rounded-md">
+                              Confirmed
+                            </span>
+                          </div>
+
+                          <div className="flex items-start justify-between">
+                            <div>
+                              <span className="text-sm font-black text-slate-900 block">
+                                {selectedPartner.activeGatePass?.code || '#GP-1094'}
+                              </span>
+                              <span className="text-xs text-slate-400 font-medium block mt-0.5">
+                                {selectedPartner.activeGatePass?.issuedAt || 'Issued today at 08:15 AM'}
+                              </span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-sm font-black text-slate-900 block">
+                                {selectedPartner.activeGatePass?.loadedUnits || 25} Loaded
+                              </span>
+                              <span className="text-xs text-slate-400 font-medium block mt-0.5">
+                                {selectedPartner.activeGatePass?.operator || 'Gate Operator: S. Raman'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Recent Custody Logs */}
+                        <div className="space-y-2">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
+                            Recent Custody Logs
+                          </span>
+
+                          {selectedPartner.custodyLogs.length > 0 ? (
+                            selectedPartner.custodyLogs.map((log) => (
+                              <div
+                                key={log.id}
+                                className="bg-[#F4F8FA] rounded-xl p-3 flex items-center justify-between gap-3 text-xs"
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                                    <Package className="w-3.5 h-3.5" />
+                                  </div>
+                                  <div>
+                                    <span className="font-bold text-slate-900 block text-xs">
+                                      {log.action}
+                                    </span>
+                                    <span className="text-[11px] text-slate-400 font-medium">
+                                      {log.customer} · {log.time}
+                                    </span>
+                                  </div>
+                                </div>
+                                <span className="text-emerald-700 font-extrabold text-xs text-right shrink-0">
+                                  {log.changeText}
+                                </span>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="p-4 text-center text-xs text-slate-400 bg-slate-50 rounded-xl">
+                              No recent custody transactions recorded for this partner today.
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {detailTab === 'Customers' && (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-2xl p-4 space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
+                              Assigned Customers
+                            </span>
+                            <span className="text-2xl font-black text-slate-900 block">
+                              {selectedPartner.customersCount}
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-medium block">
+                              Active accounts on beat
+                            </span>
+                          </div>
+                          <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-2xl p-4 space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider block">
+                              Assigned Beat / Area
+                            </span>
+                            <span className="text-sm font-black text-slate-900 block pt-1">
+                              {selectedPartner.area}
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-medium block">
+                              {selectedPartner.phone}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="bg-[#F4F8FA] rounded-2xl p-4 space-y-2 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-700">Joined Agency</span>
+                            <span className="font-extrabold text-slate-900">{selectedPartner.joinedDate}</span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-700">Deliveries Completed Today</span>
+                            <span className="font-extrabold text-emerald-700">{selectedPartner.todayDeliveries}</span>
+                          </div>
+                        </div>
+
+                        <Link
+                          href="/admin/customers"
+                          className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-3 rounded-xl transition flex items-center justify-center gap-2"
+                        >
+                          <Users className="w-4 h-4" />
+                          <span>View Beat Customers Directory</span>
+                        </Link>
+                      </div>
+                    )}
+
+                    {detailTab === 'Settlement' && (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="bg-[#EDF4FF] rounded-2xl p-4 space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-slate-500 tracking-wider block">
+                              Today&apos;s Deliveries
+                            </span>
+                            <span className="text-2xl font-black text-slate-900 block">
+                              {selectedPartner.todayDeliveries}
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-medium block">
+                              Trips logged today
+                            </span>
+                          </div>
+                          <div className="bg-[#FFF5F5] border border-red-100 rounded-2xl p-4 space-y-1">
+                            <span className="text-[10px] font-bold uppercase text-red-500 tracking-wider block">
+                              Empties Pending Unload
+                            </span>
+                            <span className="text-2xl font-black text-[#BC0118] block">
+                              {selectedPartner.emptyCylinders}
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-medium block">
+                              {selectedPartner.filledCylinders} filled still in van
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-2xl p-4 text-xs space-y-1.5">
+                          <span className="font-bold text-slate-800 block">Cash &amp; Shift Reconciliation</span>
+                          <p className="text-slate-500 leading-relaxed">
+                            Review {selectedPartner.name} ({selectedPartner.code}) cash handovers, vault drops, and shortfall flags on the Settlements ledger.
+                          </p>
+                        </div>
+
+                        <Link
+                          href="/admin/settlements"
+                          className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs py-3 rounded-xl transition flex items-center justify-center gap-2"
+                        >
+                          <CreditCard className="w-4 h-4" />
+                          <span>Open Partner Settlements</span>
+                        </Link>
+                      </div>
+                    )}
 
                     {/* Bottom Issue New Gate Pass Button */}
                     <button

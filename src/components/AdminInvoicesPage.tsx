@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AdminSidebar from '@/components/AdminSidebar';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
+import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
 import {
   Bell,
   Download,
@@ -223,6 +224,14 @@ export default function AdminInvoicesPage({
   const [cashPartnerFilter, setCashPartnerFilter] = useState('All Delivery Partners');
   const [cashStatusFilter, setCashStatusFilter] = useState('All Statuses');
   const [cashCountedInput, setCashCountedInput] = useState('');
+
+  // Pagination state per tab
+  const [paymentsPage, setPaymentsPage] = useState(1);
+  const [invoicesPage, setInvoicesPage] = useState(1);
+  const [cashRecPage, setCashRecPage] = useState(1);
+  const [cashRecPageSize, setCashRecPageSize] = useState(10);
+  const [ledgerPage, setLedgerPage] = useState(1);
+  const [ledgerPageSize, setLedgerPageSize] = useState(10);
   const [discrepancyMemoInput, setDiscrepancyMemoInput] = useState('');
 
   // Customer Ledger Tab State
@@ -1096,7 +1105,7 @@ export default function AdminInvoicesPage({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                        {filteredPayments.map((pay) => {
+                        {paginateItems(filteredPayments, paymentsPage, 10).items.map((pay) => {
                           const isInspected = inspectedPayment?.id === pay.id;
                           const isChecked = selectedPaymentIds.includes(pay.id);
 
@@ -1226,64 +1235,62 @@ export default function AdminInvoicesPage({
                   </div>
 
                   {/* Pagination Footer */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 text-xs text-slate-500 font-medium">
-                    <div className="flex items-center gap-3">
-                      <span>
-                        Showing <strong className="text-slate-900">1 to 6</strong> of <strong className="text-slate-900">58</strong> payments
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] text-slate-400">Rows per page:</span>
-                        <span className="bg-slate-100 font-extrabold text-slate-800 px-2 py-0.5 rounded-md">
-                          10
-                        </span>
-                      </div>
-                    </div>
+                  {(() => {
+                    const pPage = paginateItems(filteredPayments, paymentsPage, 10);
+                    const pNums = getVisiblePageNumbers(pPage.currentPage, pPage.totalPages);
+                    return (
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 text-xs text-slate-500 font-medium">
+                        <div className="flex items-center gap-3">
+                          <span>
+                            Showing <strong className="text-slate-900">{pPage.startIndex} to {pPage.endIndex}</strong> of <strong className="text-slate-900">{pPage.totalItems}</strong> payments
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-400">Rows per page:</span>
+                            <span className="bg-slate-100 font-extrabold text-slate-800 px-2 py-0.5 rounded-md">
+                              10
+                            </span>
+                          </div>
+                        </div>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Page 1 active')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="w-7 h-7 bg-[#BC0118] text-white rounded-lg font-black flex items-center justify-center cursor-pointer shadow-2xs"
-                      >
-                        1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to page 2')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        2
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to page 3')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        3
-                      </button>
-                      <span className="px-1 text-slate-400">..</span>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to page 6')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        6
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to next page')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={pPage.currentPage <= 1}
+                            onClick={() => setPaymentsPage(Math.max(1, pPage.currentPage - 1))}
+                            className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          {pNums.map((p, idx) =>
+                            p === 'ellipsis' ? (
+                              <span key={`pay-el-${idx}`} className="px-1 text-slate-400">..</span>
+                            ) : (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => setPaymentsPage(p)}
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer ${
+                                  p === pPage.currentPage
+                                    ? 'bg-[#BC0118] text-white font-black shadow-2xs'
+                                    : 'bg-white border border-slate-200 text-slate-600 font-bold hover:bg-slate-50'
+                                }`}
+                              >
+                                {p}
+                              </button>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            disabled={pPage.currentPage >= pPage.totalPages}
+                            onClick={() => setPaymentsPage(Math.min(pPage.totalPages, pPage.currentPage + 1))}
+                            className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Right Flyout / Inspection Card (Cols 4) */}
@@ -1645,7 +1652,7 @@ export default function AdminInvoicesPage({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                        {filteredInvoices.map((inv) => {
+                        {paginateItems(filteredInvoices, invoicesPage, 10).items.map((inv) => {
                           const isInspected = inspectedInvoice?.id === inv.id;
                           const isChecked = selectedInvoiceIds.includes(inv.id);
 
@@ -1747,64 +1754,62 @@ export default function AdminInvoicesPage({
                   </div>
 
                   {/* Pagination Footer */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 text-xs text-slate-500 font-medium">
-                    <div className="flex items-center gap-3">
-                      <span>
-                        Showing <strong className="text-slate-900">1 to 6</strong> of <strong className="text-slate-900">86</strong> invoices
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] text-slate-400">Rows per page:</span>
-                        <span className="bg-slate-100 font-extrabold text-slate-800 px-2 py-0.5 rounded-md">
-                          10
-                        </span>
-                      </div>
-                    </div>
+                  {(() => {
+                    const invPage = paginateItems(filteredInvoices, invoicesPage, 10);
+                    const invNums = getVisiblePageNumbers(invPage.currentPage, invPage.totalPages);
+                    return (
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 text-xs text-slate-500 font-medium">
+                        <div className="flex items-center gap-3">
+                          <span>
+                            Showing <strong className="text-slate-900">{invPage.startIndex} to {invPage.endIndex}</strong> of <strong className="text-slate-900">{invPage.totalItems}</strong> invoices
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-400">Rows per page:</span>
+                            <span className="bg-slate-100 font-extrabold text-slate-800 px-2 py-0.5 rounded-md">
+                              10
+                            </span>
+                          </div>
+                        </div>
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Page 1 active')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="w-7 h-7 bg-[#BC0118] text-white rounded-lg font-black flex items-center justify-center cursor-pointer shadow-2xs"
-                      >
-                        1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to page 2')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        2
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to page 3')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        3
-                      </button>
-                      <span className="px-1 text-slate-400">..</span>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to page 9')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        9
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Navigating to next page')}
-                        className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer"
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={invPage.currentPage <= 1}
+                            onClick={() => setInvoicesPage(Math.max(1, invPage.currentPage - 1))}
+                            className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          {invNums.map((p, idx) =>
+                            p === 'ellipsis' ? (
+                              <span key={`inv-el-${idx}`} className="px-1 text-slate-400">..</span>
+                            ) : (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => setInvoicesPage(p)}
+                                className={`w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer ${
+                                  p === invPage.currentPage
+                                    ? 'bg-[#BC0118] text-white font-black shadow-2xs'
+                                    : 'bg-white border border-slate-200 text-slate-600 font-bold hover:bg-slate-50'
+                                }`}
+                              >
+                                {p}
+                              </button>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            disabled={invPage.currentPage >= invPage.totalPages}
+                            onClick={() => setInvoicesPage(Math.min(invPage.totalPages, invPage.currentPage + 1))}
+                            className="w-7 h-7 bg-white border border-slate-200 text-slate-600 rounded-lg font-bold flex items-center justify-center hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Right Flyout / Inspection Card (Cols 4) */}
@@ -2684,7 +2689,7 @@ export default function AdminInvoicesPage({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                        {filteredCashReconciliations.map((rec) => {
+                        {paginateItems(filteredCashReconciliations, cashRecPage, cashRecPageSize).items.map((rec) => {
                           const isInspected = inspectedCashRecord?.id === rec.id;
 
                           return (
@@ -2839,60 +2844,73 @@ export default function AdminInvoicesPage({
                   </div>
 
                   {/* Pagination */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-500">
-                    <div className="flex items-center gap-2">
-                      <span>Showing 1 to 5 of 28 records</span>
-                      <span>•</span>
-                      <div className="flex items-center gap-1.5">
-                        <span>Rows per page:</span>
-                        <div className="relative">
-                          <select className="bg-white border border-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-md appearance-none pr-5 text-xs focus:outline-none cursor-pointer">
-                            <option>10</option>
-                            <option>25</option>
-                            <option>50</option>
-                          </select>
-                          <ChevronDown className="w-3 h-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  {(() => {
+                    const crPage = paginateItems(filteredCashReconciliations, cashRecPage, cashRecPageSize);
+                    const crNums = getVisiblePageNumbers(crPage.currentPage, crPage.totalPages);
+                    return (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-500">
+                        <div className="flex items-center gap-2">
+                          <span>Showing {crPage.startIndex} to {crPage.endIndex} of {crPage.totalItems} records</span>
+                          <span>•</span>
+                          <div className="flex items-center gap-1.5">
+                            <span>Rows per page:</span>
+                            <div className="relative">
+                              <select
+                                value={cashRecPageSize}
+                                onChange={(e) => {
+                                  setCashRecPageSize(Number(e.target.value));
+                                  setCashRecPage(1);
+                                }}
+                                className="bg-white border border-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-md appearance-none pr-5 text-xs focus:outline-none cursor-pointer"
+                              >
+                                <option value={10}>10</option>
+                                <option value={25}>25</option>
+                                <option value={50}>50</option>
+                              </select>
+                              <ChevronDown className="w-3 h-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 font-bold">
+                          <button
+                            type="button"
+                            disabled={crPage.currentPage <= 1}
+                            onClick={() => setCashRecPage(Math.max(1, crPage.currentPage - 1))}
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs"
+                          >
+                            Previous
+                          </button>
+                          {crNums.map((p, idx) =>
+                            p === 'ellipsis' ? (
+                              <span key={`cr-el-${idx}`} className="px-1.5 text-slate-400">...</span>
+                            ) : (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => setCashRecPage(p)}
+                                className={`px-3 py-1 rounded-lg text-xs transition cursor-pointer ${
+                                  p === crPage.currentPage
+                                    ? 'bg-[#BC0118] text-white font-black shadow-xs'
+                                    : 'border border-slate-200 hover:bg-slate-50 text-slate-600'
+                                }`}
+                              >
+                                {p}
+                              </button>
+                            )
+                          )}
+                          <button
+                            type="button"
+                            disabled={crPage.currentPage >= crPage.totalPages}
+                            onClick={() => setCashRecPage(Math.min(crPage.totalPages, crPage.currentPage + 1))}
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs"
+                          >
+                            Next
+                          </button>
                         </div>
                       </div>
-                    </div>
-
-                    <div className="flex items-center gap-1 font-bold">
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Previous page')}
-                        className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                      >
-                        Previous
-                      </button>
-                      <button
-                        type="button"
-                        className="px-3 py-1 rounded-lg bg-[#BC0118] text-white font-black text-xs shadow-xs"
-                      >
-                        1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Page 2')}
-                        className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                      >
-                        2
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Page 3')}
-                        className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                      >
-                        3
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => triggerToast('Next page')}
-                        className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Right Inspection Flyout */}
@@ -3750,7 +3768,7 @@ export default function AdminInvoicesPage({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                      {filteredLedgerCustomers.map((cust) => (
+                      {paginateItems(filteredLedgerCustomers, ledgerPage, ledgerPageSize).items.map((cust) => (
                         <tr
                           key={cust.id}
                           className="hover:bg-slate-50/80 transition"
@@ -3879,70 +3897,75 @@ export default function AdminInvoicesPage({
                 </div>
 
                 {/* Pagination */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-500">
-                  <div className="flex items-center gap-2">
-                    <span>
-                      Showing {filteredLedgerCustomers.length > 0 ? 1 : 0} to {filteredLedgerCustomers.length} of {customerLedgerList.length} customers
-                    </span>
-                    <span>•</span>
-                    <div className="flex items-center gap-1.5">
-                      <span>Rows per page:</span>
-                      <div className="relative">
-                        <select className="bg-white border border-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-md appearance-none pr-5 text-xs focus:outline-none cursor-pointer">
-                          <option>10</option>
-                          <option>25</option>
-                          <option>50</option>
-                        </select>
-                        <ChevronDown className="w-3 h-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {(() => {
+                  const ledPage = paginateItems(filteredLedgerCustomers, ledgerPage, ledgerPageSize);
+                  const ledNums = getVisiblePageNumbers(ledPage.currentPage, ledPage.totalPages);
+                  return (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-500">
+                      <div className="flex items-center gap-2">
+                        <span>
+                          Showing {ledPage.startIndex} to {ledPage.endIndex} of {ledPage.totalItems} customers
+                        </span>
+                        <span>•</span>
+                        <div className="flex items-center gap-1.5">
+                          <span>Rows per page:</span>
+                          <div className="relative">
+                            <select
+                              value={ledgerPageSize}
+                              onChange={(e) => {
+                                setLedgerPageSize(Number(e.target.value));
+                                setLedgerPage(1);
+                              }}
+                              className="bg-white border border-slate-200 text-slate-800 font-bold px-2 py-0.5 rounded-md appearance-none pr-5 text-xs focus:outline-none cursor-pointer"
+                            >
+                              <option value={10}>10</option>
+                              <option value={25}>25</option>
+                              <option value={50}>50</option>
+                            </select>
+                            <ChevronDown className="w-3 h-3 text-slate-400 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 font-bold">
+                        <button
+                          type="button"
+                          disabled={ledPage.currentPage <= 1}
+                          onClick={() => setLedgerPage(Math.max(1, ledPage.currentPage - 1))}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs"
+                        >
+                          &lt; Previous
+                        </button>
+                        {ledNums.map((p, idx) =>
+                          p === 'ellipsis' ? (
+                            <span key={`led-el-${idx}`} className="px-1 text-slate-400">...</span>
+                          ) : (
+                            <button
+                              key={p}
+                              type="button"
+                              onClick={() => setLedgerPage(p)}
+                              className={`px-3 py-1 rounded-lg text-xs transition cursor-pointer ${
+                                p === ledPage.currentPage
+                                  ? 'bg-[#BC0118] text-white font-black shadow-xs'
+                                  : 'border border-slate-200 hover:bg-slate-50 text-slate-600'
+                              }`}
+                            >
+                              {p}
+                            </button>
+                          )
+                        )}
+                        <button
+                          type="button"
+                          disabled={ledPage.currentPage >= ledPage.totalPages}
+                          onClick={() => setLedgerPage(Math.min(ledPage.totalPages, ledPage.currentPage + 1))}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs"
+                        >
+                          Next &gt;
+                        </button>
                       </div>
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 font-bold">
-                    <button
-                      type="button"
-                      onClick={() => triggerToast('Previous page')}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                    >
-                      &lt; Previous
-                    </button>
-                    <button
-                      type="button"
-                      className="px-3 py-1 rounded-lg bg-[#BC0118] text-white font-black text-xs shadow-xs"
-                    >
-                      1
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => triggerToast('Page 2')}
-                      className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                    >
-                      2
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => triggerToast('Page 3')}
-                      className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                    >
-                      3
-                    </button>
-                    <span className="px-1 text-slate-400">...</span>
-                    <button
-                      type="button"
-                      onClick={() => triggerToast('Page 125')}
-                      className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                    >
-                      125
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => triggerToast('Next page')}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                    >
-                      Next &gt;
-                    </button>
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
             </div>
             )

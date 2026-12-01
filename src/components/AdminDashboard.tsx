@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import AdminSidebar from './AdminSidebar';
 import { getCanonicalProductCode } from '@/lib/product-codes';
 import {
@@ -27,9 +28,13 @@ import {
 } from 'lucide-react';
 
 export default function AdminDashboard() {
+  const router = useRouter();
   const [chart1Period, setChart1Period] = useState<'Today' | '7 Days' | '30 Days'>('Today');
   const [chart2Period, setChart2Period] = useState<'Today' | '7 Days' | '30 Days'>('Today');
   const [fuelClaimStatus, setFuelClaimStatus] = useState<'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
+  const [headerSearch, setHeaderSearch] = useState('');
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [alertsMarkedRead, setAlertsMarkedRead] = useState(false);
 
   // Live KPI counters
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
@@ -349,20 +354,139 @@ export default function AdminDashboard() {
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search customer, cylinder batch, invoice..."
+                value={headerSearch}
+                onChange={(e) => setHeaderSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && headerSearch.trim()) {
+                    router.push('/admin/customers');
+                  }
+                }}
+                placeholder="Search customer, partner, invoice..."
                 className="w-full bg-slate-50 border border-slate-200/90 rounded-xl pl-9 pr-3.5 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 transition"
               />
+              {headerSearch.trim() && (
+                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg z-40 p-2 space-y-1 text-xs">
+                  {custodyRows
+                    .filter(
+                      (r) =>
+                        r.name.toLowerCase().includes(headerSearch.toLowerCase()) ||
+                        r.partnerCode.toLowerCase().includes(headerSearch.toLowerCase())
+                    )
+                    .slice(0, 3)
+                    .map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => {
+                          setHeaderSearch('');
+                          router.push('/admin/delivery-partners');
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                      >
+                        <span className="font-bold text-slate-800">{r.name}</span>
+                        <span className="text-[10px] font-bold text-slate-400">{r.partnerCode}</span>
+                      </button>
+                    ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeaderSearch('');
+                      router.push('/admin/customers');
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    Search &ldquo;{headerSearch.trim()}&rdquo; in Customers &rarr;
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHeaderSearch('');
+                      router.push('/admin/invoices-payments');
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+                  >
+                    Search &ldquo;{headerSearch.trim()}&rdquo; in Invoices &amp; Payments &rarr;
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Notification Bell */}
-            <button
-              type="button"
-              className="relative p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
-              title="Notifications"
-            >
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#E81B24]"></span>
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowNotifications((prev) => !prev)}
+                className="relative p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {!alertsMarkedRead &&
+                  [
+                    depotFilled < 200,
+                    settlementSummary.totalShortfall > 0,
+                    (highestEmptiesPartner?.emptyHeld ?? 0) > 0,
+                    expenseSummary.pendingCount > 0,
+                    partiallyPaidCount > 0,
+                  ].some(Boolean) && (
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#E81B24]"></span>
+                  )}
+              </button>
+
+              {showNotifications && (
+                <div className="absolute right-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl z-40 p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-100">
+                    <span className="font-extrabold text-slate-900">Operational Alerts</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlertsMarkedRead(true);
+                        setShowNotifications(false);
+                      }}
+                      className="text-[11px] font-bold text-[#E81B24] hover:underline cursor-pointer"
+                    >
+                      Mark all read
+                    </button>
+                  </div>
+                  {[
+                    depotFilled < 200 && {
+                      label: `Low Cylinder Stock (${depotFilled} units)`,
+                      href: '/admin/inventory',
+                    },
+                    settlementSummary.totalShortfall > 0 && {
+                      label: `Cash Shortfall (₹${settlementSummary.totalShortfall.toLocaleString('en-IN')})`,
+                      href: '/admin/settlements',
+                    },
+                    (highestEmptiesPartner?.emptyHeld ?? 0) > 0 && {
+                      label: `Field Empties Held (${highestEmptiesPartner?.emptyHeld ?? 0} cylinders)`,
+                      href: '/admin/delivery-partners',
+                    },
+                    expenseSummary.pendingCount > 0 && {
+                      label: `${expenseSummary.pendingCount} Pending Expense Claims`,
+                      href: '/admin/expenses',
+                    },
+                    partiallyPaidCount > 0 && {
+                      label: `${partiallyPaidCount} Partially Paid Invoices`,
+                      href: '/admin/invoices-payments',
+                    },
+                  ]
+                    .filter((item): item is { label: string; href: string } => Boolean(item))
+                    .map((item) => (
+                      <button
+                        key={item.href}
+                        type="button"
+                        onClick={() => {
+                          setShowNotifications(false);
+                          router.push(item.href);
+                        }}
+                        className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-slate-50 font-semibold text-slate-700 flex items-center justify-between cursor-pointer"
+                      >
+                        <span>{item.label}</span>
+                        <span className="text-[#E81B24] font-bold">&rarr;</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+            </div>
 
             {/* Admin User Profile */}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200/90">
@@ -902,6 +1026,7 @@ export default function AdminDashboard() {
                   </div>
                   <button
                     type="button"
+                    onClick={() => router.push('/admin/inventory')}
                     className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 cursor-pointer"
                   >
                     <span>View Inventory</span>
@@ -969,6 +1094,7 @@ export default function AdminDashboard() {
                   </div>
                   <button
                     type="button"
+                    onClick={() => router.push('/admin/settlements')}
                     className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 cursor-pointer"
                   >
                     <span>View Settlements</span>
@@ -1455,22 +1581,29 @@ export default function AdminDashboard() {
                   Operational Alerts & Exceptions
                 </h3>
                 <span className="bg-[#FEE2E2] text-[#DC2626] font-bold text-[10px] px-2 py-0.5 rounded-md">
-                  {[
-                    depotFilled < 200,
-                    settlementSummary.totalShortfall > 0,
-                    (highestEmptiesPartner?.emptyHeld ?? 0) > 0,
-                    expenseSummary.pendingCount > 0,
-                    partiallyPaidCount > 0,
-                  ].filter(Boolean).length}{' '}
-                  Active
+                  {alertsMarkedRead
+                    ? 0
+                    : [
+                        depotFilled < 200,
+                        settlementSummary.totalShortfall > 0,
+                        (highestEmptiesPartner?.emptyHeld ?? 0) > 0,
+                        expenseSummary.pendingCount > 0,
+                        partiallyPaidCount > 0,
+                      ].filter(Boolean).length}{' '}
+                  {alertsMarkedRead ? 'Unread' : 'Active'}
                 </span>
               </div>
               <button
                 type="button"
+                onClick={() => {
+                  setAlertsMarkedRead(true);
+                  setToastMessage('All operational alerts marked as read.');
+                  setTimeout(() => setToastMessage(null), 3000);
+                }}
                 className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                <span>Mark All Read</span>
+                <span>{alertsMarkedRead ? 'All Read' : 'Mark All Read'}</span>
               </button>
             </div>
             <p className="text-xs text-slate-400 font-medium -mt-2">
@@ -1499,6 +1632,7 @@ export default function AdminDashboard() {
                 </div>
                 <button
                   type="button"
+                  onClick={() => router.push('/admin/inventory')}
                   className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 pt-1 cursor-pointer"
                 >
                   <span>Order Indent</span>
@@ -1527,6 +1661,7 @@ export default function AdminDashboard() {
                 </div>
                 <button
                   type="button"
+                  onClick={() => router.push('/admin/settlements')}
                   className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 pt-1 cursor-pointer"
                 >
                   <span>View Discrepancy</span>
@@ -1558,6 +1693,7 @@ export default function AdminDashboard() {
                 </div>
                 <button
                   type="button"
+                  onClick={() => router.push('/admin/delivery-partners')}
                   className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 pt-1 cursor-pointer"
                 >
                   <span>Reconcile Stock</span>
@@ -1584,6 +1720,7 @@ export default function AdminDashboard() {
                 </div>
                 <button
                   type="button"
+                  onClick={() => router.push('/admin/expenses')}
                   className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 pt-1 cursor-pointer"
                 >
                   <span>Review Claims</span>
@@ -1611,6 +1748,7 @@ export default function AdminDashboard() {
                 </div>
                 <button
                   type="button"
+                  onClick={() => router.push('/admin/invoices-payments')}
                   className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 pt-1 cursor-pointer"
                 >
                   <span>View Accounts</span>

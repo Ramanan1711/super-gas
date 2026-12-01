@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
+import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
 import {
   Users,
   Search,
@@ -823,7 +824,7 @@ export default function AdminCustomersPage() {
                       </td>
                     </tr>
                   ) : (
-                    filteredCustomers.map((cust) => (
+                    paginateItems(filteredCustomers, currentPage, 10).items.map((cust) => (
                       <tr key={cust.id} className="hover:bg-slate-50/80 transition group">
                         {/* 1. Customer Name & Code */}
                         <td className="py-4 pl-6">
@@ -1004,71 +1005,67 @@ export default function AdminCustomersPage() {
             </div>
 
             {/* Pagination Controls Footer */}
-            <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 font-medium">
-              <div className="flex items-center gap-3">
-                <p>
-                  Showing {filteredCustomers.length > 0 ? 1 : 0} to {filteredCustomers.length} of {customerStats.total.toLocaleString('en-IN')} customers
-                </p>
-                <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
-                  <span>Rows per page:</span>
-                  <span className="bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 font-bold text-slate-800">
-                    10
-                  </span>
+            {(() => {
+              const custPage = paginateItems(filteredCustomers, currentPage, 10);
+              const pageNums = getVisiblePageNumbers(custPage.currentPage, custPage.totalPages);
+              return (
+                <div className="px-6 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-500 font-medium">
+                  <div className="flex items-center gap-3">
+                    <p>
+                      Showing {custPage.startIndex} to {custPage.endIndex} of {custPage.totalItems.toLocaleString('en-IN')} customers
+                    </p>
+                    <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
+                      <span>Rows per page:</span>
+                      <span className="bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5 font-bold text-slate-800">
+                        10
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Page Numbers */}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={custPage.currentPage <= 1}
+                      onClick={() => setCurrentPage(Math.max(1, custPage.currentPage - 1))}
+                      className="px-2.5 py-1 text-slate-400 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1 font-semibold"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Previous</span>
+                    </button>
+
+                    {pageNums.map((p, idx) =>
+                      p === 'ellipsis' ? (
+                        <span key={`cust-el-${idx}`} className="px-1 text-slate-400">...</span>
+                      ) : (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => setCurrentPage(p)}
+                          className={`w-7 h-7 rounded-md font-semibold text-xs flex items-center justify-center transition cursor-pointer ${
+                            p === custPage.currentPage
+                              ? 'bg-[#BC0118] text-white font-bold shadow-2xs'
+                              : 'hover:bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      )
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={custPage.currentPage >= custPage.totalPages}
+                      onClick={() => setCurrentPage(Math.min(custPage.totalPages, custPage.currentPage + 1))}
+                      className="px-2.5 py-1 text-slate-700 hover:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1 font-semibold"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-              {/* Page Numbers */}
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="px-2.5 py-1 text-slate-400 hover:text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1 font-semibold"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  <span>Previous</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(1)}
-                  className="w-7 h-7 rounded-md bg-[#BC0118] text-white font-bold text-xs flex items-center justify-center shadow-2xs"
-                >
-                  1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(2)}
-                  className="w-7 h-7 rounded-md hover:bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center transition cursor-pointer"
-                >
-                  2
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(3)}
-                  className="w-7 h-7 rounded-md hover:bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center transition cursor-pointer"
-                >
-                  3
-                </button>
-                <span className="px-1 text-slate-400">...</span>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage(125)}
-                  className="w-7 h-7 rounded-md hover:bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center transition cursor-pointer"
-                >
-                  125
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => p + 1)}
-                  className="px-2.5 py-1 text-slate-700 hover:text-slate-900 cursor-pointer flex items-center gap-1 font-semibold"
-                >
-                  <span>Next</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+              );
+            })()}
           </div>
         </main>
       </div>

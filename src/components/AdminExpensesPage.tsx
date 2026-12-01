@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
+import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
 import {
   Search,
   Bell,
@@ -98,6 +99,7 @@ export default function AdminExpensesPage() {
   const [categoryFilter, setCategoryFilter] = useState('All Categories');
   const [approvalStatusFilter, setApprovalStatusFilter] = useState('All Approval Status');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('All Payment Status');
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Modals
   const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
@@ -1179,7 +1181,7 @@ export default function AdminExpensesPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                    {filteredExpenseRecords.map((rec) => (
+                    {paginateItems(filteredExpenseRecords, currentPage, 10).items.map((rec) => (
                       <tr key={rec.id} className="hover:bg-slate-50/80 transition">
                         {/* Expense ID */}
                         <td className="py-3.5 px-3 whitespace-nowrap font-bold text-slate-900">
@@ -1303,48 +1305,56 @@ export default function AdminExpensesPage() {
               </div>
 
               {/* Pagination */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-500">
-                <div className="flex items-center gap-2">
-                  <span>Showing 5 of 18 delivery partner entries recorded for this cycle</span>
-                </div>
+              {(() => {
+                const expPage = paginateItems(filteredExpenseRecords, currentPage, 10);
+                const pageNums = getVisiblePageNumbers(expPage.currentPage, expPage.totalPages);
+                return (
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 text-xs text-slate-500">
+                    <div className="flex items-center gap-2">
+                      <span>
+                        Showing {expPage.startIndex} to {expPage.endIndex} of {expPage.totalItems} entries recorded for this cycle
+                      </span>
+                    </div>
 
-                <div className="flex items-center gap-1 font-bold">
-                  <button
-                    type="button"
-                    onClick={() => triggerToast('Previous page')}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                  >
-                    &lt;
-                  </button>
-                  <button
-                    type="button"
-                    className="px-3 py-1 rounded-lg bg-[#BC0118] text-white font-black text-xs shadow-xs"
-                  >
-                    1
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => triggerToast('Page 2')}
-                    className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                  >
-                    2
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => triggerToast('Page 3')}
-                    className="px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                  >
-                    3
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => triggerToast('Next page')}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer text-xs"
-                  >
-                    &gt;
-                  </button>
-                </div>
-              </div>
+                    <div className="flex items-center gap-1 font-bold">
+                      <button
+                        type="button"
+                        disabled={expPage.currentPage <= 1}
+                        onClick={() => setCurrentPage(Math.max(1, expPage.currentPage - 1))}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs"
+                      >
+                        &lt;
+                      </button>
+                      {pageNums.map((p, idx) =>
+                        p === 'ellipsis' ? (
+                          <span key={`exp-el-${idx}`} className="px-1.5 text-slate-400">...</span>
+                        ) : (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => setCurrentPage(p)}
+                            className={`px-3 py-1 rounded-lg text-xs transition cursor-pointer ${
+                              p === expPage.currentPage
+                                ? 'bg-[#BC0118] text-white font-black shadow-xs'
+                                : 'border border-slate-200 hover:bg-slate-50 text-slate-600'
+                            }`}
+                          >
+                            {p}
+                          </button>
+                        )
+                      )}
+                      <button
+                        type="button"
+                        disabled={expPage.currentPage >= expPage.totalPages}
+                        onClick={() => setCurrentPage(Math.min(expPage.totalPages, expPage.currentPage + 1))}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed text-xs"
+                      >
+                        &gt;
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </main>
