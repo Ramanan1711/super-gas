@@ -177,62 +177,69 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       ? normalizeAllowedPages(body.allowedPages)
       : null;
 
-  // 1. Create User
-  const newUser = await prisma.user.create({
-    data: {
-      name: name.trim(),
-      phone: cleanPhone.startsWith('+91') ? cleanPhone : `+91${cleanPhone.replace(/^0+/, '')}`,
-      email: cleanEmail,
-      passwordHash,
-      role: role as UserRole,
-      allowedPages: resolvedAllowedPages ?? undefined,
-      isActive: true,
-    },
-  });
+  // 1 & 2. Create User and optionally link/create Delivery Partner inside a single transaction
+  const { newUser, linkedPartner } = await prisma.$transaction(async (tx) => {
+    const createdUser = await tx.user.create({
+      data: {
+        name: name.trim(),
+        phone: cleanPhone.startsWith('+91') ? cleanPhone : `+91${cleanPhone.replace(/^0+/, '')}`,
+        email: cleanEmail,
+        passwordHash,
+        role: role as UserRole,
+        allowedPages: resolvedAllowedPages ?? undefined,
+        isActive: true,
+      },
+    });
 
-  // 2. Link or Create Delivery Partner Profile if role is DELIVERY_PARTNER
-  let linkedPartner = null;
+    let partnerRecord = null;
 
-  if (role === 'DELIVERY_PARTNER') {
-    if (partnerId) {
-      // Connect existing delivery partner
-      linkedPartner = await prisma.deliveryPartner.update({
-        where: { id: partnerId },
-        data: {
-          userId: newUser.id,
-          depotId: depotId || undefined,
-          assignedVehicleId: assignedVehicleId || undefined,
-        },
-        include: {
-          depot: true,
-          assignedVehicle: true,
-        },
-      });
-    } else if (createPartnerProfile !== false) {
-      // Create new Delivery Partner profile
-      let codeToUse = partnerCode?.trim();
-      if (!codeToUse) {
-        const count = await prisma.deliveryPartner.count();
-        codeToUse = `DP-${String(count + 1).padStart(3, '0')}`;
+    if (role === 'DELIVERY_PARTNER') {
+      if (partnerId) {
+        // Connect existing delivery partner
+        partnerRecord = await tx.deliveryPartner.update({
+          where: { id: partnerId },
+          data: {
+            userId: createdUser.id,
+            depotId: depotId || undefined,
+            assignedVehicleId: assignedVehicleId || undefined,
+          },
+          include: {
+            depot: true,
+            assignedVehicle: true,
+          },
+        });
+      } else if (createPartnerProfile !== false) {
+        // Create new Delivery Partner profile
+        let codeToUse = partnerCode?.trim();
+        if (!codeToUse) {
+          const count = await tx.deliveryPartner.count();
+          codeToUse = `DP-${String(count + 1).padStart(3, '0')}`;
+          const existingCode = await tx.deliveryPartner.findUnique({ where: { partnerCode: codeToUse } });
+          if (existingCode) {
+            codeToUse = `DP-${Date.now().toString().slice(-4)}`;
+          }
+        }
+
+        partnerRecord = await tx.deliveryPartner.create({
+          data: {
+            partnerCode: codeToUse,
+            name: name.trim(),
+            phone: createdUser.phone,
+            userId: createdUser.id,
+            depotId: depotId || undefined,
+            assignedVehicleId: assignedVehicleId || undefined,
+            status: 'ACTIVE',
+          },
+          include: {
+            depot: true,
+            assignedVehicle: true,
+          },
+        });
       }
-
-      linkedPartner = await prisma.deliveryPartner.create({
-        data: {
-          partnerCode: codeToUse,
-          name: name.trim(),
-          phone: newUser.phone,
-          userId: newUser.id,
-          depotId: depotId || undefined,
-          assignedVehicleId: assignedVehicleId || undefined,
-          status: 'ACTIVE',
-        },
-        include: {
-          depot: true,
-          assignedVehicle: true,
-        },
-      });
     }
-  }
+
+    return { newUser: createdUser, linkedPartner: partnerRecord };
+  });
 
   return successResponse(
     {

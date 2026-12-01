@@ -147,16 +147,18 @@ export const DELETE = withApiHandler(
       return notFoundResponse('User');
     }
 
-    // Unlink delivery partner if present before deleting
-    if (user.partnerProfile) {
-      await prisma.deliveryPartner.update({
-        where: { id: user.partnerProfile.id },
-        data: { userId: null },
-      });
-    }
+    // Unlink delivery partner and delete user atomically
+    await prisma.$transaction(async (tx) => {
+      if (user.partnerProfile) {
+        await tx.deliveryPartner.update({
+          where: { id: user.partnerProfile.id },
+          data: { userId: null },
+        });
+      }
 
-    await prisma.user.delete({
-      where: { id },
+      await tx.user.delete({
+        where: { id },
+      });
     });
 
     return successResponse({

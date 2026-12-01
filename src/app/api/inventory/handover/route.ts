@@ -106,25 +106,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return badRequestResponse('Could not resolve valid cylinder product for transfer items.');
   }
 
+  let maxVanCapacity: number | undefined;
   if (transferType === 'LOAD_VEHICLE') {
     const settings = await getAgencySettings();
-    const maxCap = settings.fleetControls.maxVanCapacity || 30;
-    const currentVehicleStock = await prisma.vehicleInventory.findMany({
-      where: { vehicleId },
-      select: { filledCount: true, emptyCount: true, damagedCount: true },
-    });
-    const currentTotal = currentVehicleStock.reduce(
-      (sum: number, v: { filledCount: number; emptyCount: number; damagedCount: number }) =>
-        sum + (v.filledCount || 0) + (v.emptyCount || 0) + (v.damagedCount || 0),
-      0
-    );
-    const loadQty = resolvedItems.reduce((sum, i) => sum + (i.filledQuantity || 0), 0);
-    const projectedTotal = currentTotal + loadQty;
-    if (projectedTotal > maxCap) {
-      return badRequestResponse(
-        `Loading ${loadQty} filled cylinders would exceed max van capacity (${projectedTotal}/${maxCap}).`
-      );
-    }
+    maxVanCapacity = settings.fleetControls.maxVanCapacity || 30;
   }
 
   let transferLog;
@@ -136,6 +121,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       transferType,
       notes: body.notes,
       items: resolvedItems,
+      maxVanCapacity,
     });
   } catch (err) {
     if (err instanceof InsufficientStockError) {

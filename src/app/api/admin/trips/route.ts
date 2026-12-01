@@ -1,8 +1,10 @@
 import { NextRequest } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin, validateBody } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse, notFoundResponse } from '@/lib/api-response';
 import { createTripSchema, updateTripSchema } from '@/lib/validations/trip.schema';
+import { generateDailyCode } from '@/lib/code-generator';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
@@ -138,14 +140,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   const result = await prisma.$transaction(
     async (tx) => {
-      // Generate unique trip number: TRIP-YYYYMMDD-XX
-      const dateStr = shiftDate.toISOString().slice(0, 10).replace(/-/g, '');
-      const existingCount = await tx.deliveryTrip.count();
-      let tripNumber = `TRIP-${dateStr}-${String(existingCount + 1).padStart(2, '0')}`;
-      const existingTrip = await tx.deliveryTrip.findUnique({ where: { tripNumber } });
-      if (existingTrip) {
-        tripNumber = `TRIP-${dateStr}-${Date.now().toString().slice(-4)}`;
-      }
+      // Generate collision-proof trip number: TRIP-YYYYMMDD-XXXXXX
+      const tripNumber = generateDailyCode('TRIP', shiftDate);
 
     // 1. Create DeliveryTrip
     const trip = await tx.deliveryTrip.create({
@@ -197,8 +193,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     let stockTransfer = null;
     if (body.loadStockToVehicle && productTotals.size > 0 && defaultDepot) {
       const depot = defaultDepot;
-        const transferCount = await tx.stockTransferLog.count();
-        const transferCode = `TRF-${dateStr}-${String(transferCount + 1).padStart(2, '0')}-${Date.now().toString().slice(-3)}`;
+        const transferCode = generateDailyCode('TRF', shiftDate);
 
         stockTransfer = await tx.stockTransferLog.create({
           data: {
@@ -222,16 +217,20 @@ export const POST = withApiHandler(async (req: NextRequest) => {
             },
           });
 
-          // Decrement DepotInventory
+          // Decrement DepotInventory strictly (do not silently clamp negative stock)
           const depotInv = await tx.depotInventory.findUnique({
             where: { depotId_productId: { depotId: depot.id, productId } },
           });
-          if (depotInv) {
-            await tx.depotInventory.update({
-              where: { depotId_productId: { depotId: depot.id, productId } },
-              data: { filledCount: Math.max(0, depotInv.filledCount - qty) },
-            });
+          const availableFilled = depotInv?.filledCount ?? 0;
+          if (availableFilled < qty) {
+            throw new Error(
+              `Insufficient filled stock in depot for product ${productId} (available: ${availableFilled}, requested: ${qty}).`
+            );
           }
+          await tx.depotInventory.update({
+            where: { depotId_productId: { depotId: depot.id, productId } },
+            data: { filledCount: { decrement: qty } },
+          });
 
           // Increment VehicleInventory
           await tx.vehicleInventory.upsert({
@@ -274,7 +273,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
     return { trip: fullTrip, stockTransfer };
   },
-  { timeout: 20000, maxWait: 10000 }
+  { timeout: 20000, maxWait: 10000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
   );
 
   return successResponse(

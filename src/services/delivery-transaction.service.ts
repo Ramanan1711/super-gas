@@ -1,5 +1,7 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getAgencySettings, getGstPercentForCustomerType } from '@/lib/agency-settings';
+import { generateDailyCode } from '@/lib/code-generator';
 import type { CompleteDeliveryInput } from '@/lib/validations/delivery.schema';
 import type { CreateHandoverEventInput } from '@/lib/validations/settlement.schema';
 import type { StockTransferInput } from '@/lib/validations/inventory.schema';
@@ -27,30 +29,43 @@ export class DeliveryTransactionService {
    * 6. Updates driver's DailySettlement cashExpected if cash was collected
    */
   static async completeDelivery(input: CompleteDeliveryInput) {
-    return await prisma.$transaction(async (tx) => {
-      // 1. Fetch task and relations
-      const task = await tx.deliveryTask.findUnique({
-        where: { id: input.taskId },
-        include: {
-          customer: true,
-          trip: {
-            include: {
-              partner: true,
-              vehicle: true,
+    return await prisma.$transaction(
+      async (tx) => {
+        // 1. Fetch task and relations
+        const task = await tx.deliveryTask.findUnique({
+          where: { id: input.taskId },
+          include: {
+            customer: true,
+            trip: {
+              include: {
+                partner: true,
+                vehicle: true,
+              },
             },
           },
-        },
-      });
+        });
 
-      if (!task) {
-        throw new Error(`Delivery task with ID ${input.taskId} was not found.`);
-      }
+        if (!task) {
+          throw new Error(`Delivery task with ID ${input.taskId} was not found.`);
+        }
 
-      if (task.status === 'COMPLETED') {
-        throw new Error(`Delivery task ${input.taskId} is already marked as COMPLETED.`);
-      }
+        if (task.status === 'COMPLETED') {
+          throw new Error(`Delivery task ${input.taskId} is already marked as COMPLETED.`);
+        }
 
-      const now = new Date();
+        const now = new Date();
+        // Atomically claim the task as COMPLETED to prevent concurrent double-completion
+        const claim = await tx.deliveryTask.updateMany({
+          where: { id: task.id, status: { not: 'COMPLETED' } },
+          data: {
+            status: 'COMPLETED',
+            deliveredAt: now,
+            notes: input.notes || task.notes,
+          },
+        });
+        if (claim.count === 0) {
+          throw new Error(`Delivery task ${input.taskId} is already marked as COMPLETED.`);
+        }
       const settings = await getAgencySettings(tx);
 
       // 2. Calculate item totals & apply configured GST rate by customer type
@@ -72,15 +87,7 @@ export class DeliveryTransactionService {
       const paymentStatus =
         balanceDue === 0 ? 'PAID' : paidAmount > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
 
-      // 3. Update DeliveryTask
-      await tx.deliveryTask.update({
-        where: { id: task.id },
-        data: {
-          status: 'COMPLETED',
-          deliveredAt: now,
-          notes: input.notes || task.notes,
-        },
-      });
+      // 3. Task status already atomically claimed above
 
       // 4. Delete existing items if any and insert fresh items
       await tx.deliveryItem.deleteMany({
@@ -111,6 +118,11 @@ export class DeliveryTransactionService {
         });
 
         if (currentInv) {
+          if (currentInv.filledCount < item.filledDelivered) {
+            throw new InsufficientStockError(
+              `Insufficient filled stock on vehicle (available: ${currentInv.filledCount}, delivered: ${item.filledDelivered}).`
+            );
+          }
           await tx.vehicleInventory.update({
             where: {
               vehicleId_productId: {
@@ -119,17 +131,15 @@ export class DeliveryTransactionService {
               },
             },
             data: {
-              filledCount: Math.max(0, currentInv.filledCount - item.filledDelivered),
+              filledCount: currentInv.filledCount - item.filledDelivered,
               emptyCount: currentInv.emptyCount + item.emptyCollected,
             },
           });
         }
       }
 
-      // 6. Generate Invoice Number if none exists
-      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-      const countToday = await tx.invoice.count();
-      const invoiceNumber = `INV-${dateStr}-${String(countToday + 1).padStart(3, '0')}`;
+      // 6. Generate collision-proof Invoice Number
+      const invoiceNumber = generateDailyCode('INV', now);
 
       const invoice = await tx.invoice.create({
         data: {
@@ -247,7 +257,7 @@ export class DeliveryTransactionService {
         payment: paymentTx,
         newCustomerBalance: newBalance,
       };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   /**
@@ -293,12 +303,8 @@ export class DeliveryTransactionService {
         });
       }
 
-      // 2. Generate handover code #HND-YYYYMMDD-XX
-      const dateCode = todayDate.toISOString().slice(0, 10).replace(/-/g, '');
-      const countEvents = await tx.cashHandoverEvent.count({
-        where: { settlementId: settlement.id },
-      });
-      const handoverCode = `#HND-${dateCode}-${String(countEvents + 1).padStart(2, '0')}`;
+      // 2. Generate collision-proof handover code #HND-YYYYMMDD-XXXXXX
+      const handoverCode = generateDailyCode('#HND', now);
 
       // 3. Create handover event (only admin-recorded handovers are pre-verified; driver drops require admin verification)
       const handoverEvent = await tx.cashHandoverEvent.create({
@@ -352,13 +358,15 @@ export class DeliveryTransactionService {
         settlement: updatedSettlement,
         partnerStatus: input.dropType === 'END_OF_SHIFT' ? 'OFF_DUTY' : undefined,
       };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   /**
    * Executes depot-to-vehicle or vehicle-to-depot cylinder transfers atomically
    */
-  static async recordStockTransfer(input: StockTransferInput) {
+  static async recordStockTransfer(
+    input: StockTransferInput & { maxVanCapacity?: number }
+  ) {
     const depotId = input.depotId;
     const vehicleId = input.vehicleId || undefined;
     if (!depotId) {
@@ -371,11 +379,30 @@ export class DeliveryTransactionService {
       throw new Error('vehicleId is required for vehicle load/unload stock transfers.');
     }
 
-    return await prisma.$transaction(async (tx) => {
-      const now = new Date();
-      const transferDateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-      const count = await tx.stockTransferLog.count();
-      const transferCode = `TRF-${transferDateStr}-${String(count + 1).padStart(3, '0')}`;
+    return await prisma.$transaction(
+      async (tx) => {
+        const now = new Date();
+        const transferCode = generateDailyCode('TRF', now);
+
+        // Enforce maxVanCapacity inside the Serializable transaction to prevent TOCTOU races
+        if (input.transferType === 'LOAD_VEHICLE' && vehicleId && input.maxVanCapacity) {
+          const currentVehicleStock = await tx.vehicleInventory.findMany({
+            where: { vehicleId },
+            select: { filledCount: true, emptyCount: true, damagedCount: true },
+          });
+          const currentTotal = currentVehicleStock.reduce(
+            (sum: number, v: { filledCount: number; emptyCount: number; damagedCount: number }) =>
+              sum + (v.filledCount || 0) + (v.emptyCount || 0) + (v.damagedCount || 0),
+            0
+          );
+          const loadQty = input.items.reduce((sum, i) => sum + (i.filledQuantity || 0), 0);
+          const projectedTotal = currentTotal + loadQty;
+          if (projectedTotal > input.maxVanCapacity) {
+            throw new InsufficientStockError(
+              `Loading ${loadQty} filled cylinders would exceed max van capacity (${projectedTotal}/${input.maxVanCapacity}).`
+            );
+          }
+        }
 
       // 1. Create Transfer Log
       const transferLog = await tx.stockTransferLog.create({
@@ -503,6 +530,6 @@ export class DeliveryTransactionService {
       }
 
       return transferLog;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }

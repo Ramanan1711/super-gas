@@ -4,6 +4,7 @@ import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { getAgencySettings } from '@/lib/agency-settings';
 import { createExpenseSchema } from '@/lib/validations/expense.schema';
+import { generateDailyCode } from '@/lib/code-generator';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -134,11 +135,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return notFoundResponse('Vehicle');
   }
 
-  // Auto-generate claim number EXP-YYYYMMDD-XXX
+  // Auto-generate collision-proof claim number EXP-YYYYMMDD-XXXXXX
   const now = new Date();
-  const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const countToday = await prisma.expenseClaim.count();
-  const claimNumber = `EXP-${dateStr}-${String(countToday + 1).padStart(3, '0')}`;
+  const claimNumber = generateDailyCode('EXP', now);
 
   const settings = await getAgencySettings();
   const autoApprovalLimit = settings.fleetControls.expenseAutoApprovalLimit ?? 0;

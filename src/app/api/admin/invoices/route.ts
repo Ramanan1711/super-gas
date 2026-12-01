@@ -493,10 +493,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         },
       });
 
-      // Update customer outstanding currentBalance
+      // Update customer outstanding currentBalance atomically
       await tx.customer.update({
         where: { id: customer.id },
-        data: { currentBalance: newCustomerBalance },
+        data: { currentBalance: { decrement: amount } },
       });
 
       return {
@@ -505,7 +505,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         allocatedInvoices,
         remainingPayment,
       };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
     return successResponse(
       {

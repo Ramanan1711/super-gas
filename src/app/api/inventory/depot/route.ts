@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAuth, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
+import { generateDailyCode } from '@/lib/code-generator';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -238,9 +239,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     result = await prisma.$transaction(
       async (tx) => {
       const now = new Date();
-      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-      const count = await tx.stockTransferLog.count();
-      const transferCode = referenceNumber || `TRF-${dateStr}-${String(count + 1).padStart(3, '0')}`;
+      const transferCode = referenceNumber || generateDailyCode('TRF', now);
 
       const transferLog = await tx.stockTransferLog.create({
         data: {

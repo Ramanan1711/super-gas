@@ -39,6 +39,7 @@ describe('DeliveryTransactionService', () => {
             vehicleId: 'veh_1',
           },
         }),
+        updateMany: async () => ({ count: 1 }),
         update: async () => ({ id: 'task_1', status: 'COMPLETED' }),
       },
       deliveryItem: {

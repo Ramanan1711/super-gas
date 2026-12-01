@@ -5,6 +5,7 @@ import { successResponse, badRequestResponse, notFoundResponse, forbiddenRespons
 import { completeDeliverySchema } from '@/lib/validations/delivery.schema';
 import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
 import { getProductCodeAliases } from '@/lib/product-codes';
+import { generateDailyCode } from '@/lib/code-generator';
 
 export const POST = withApiHandler(async (
   req: NextRequest,
@@ -315,9 +316,7 @@ export const POST = withApiHandler(async (
       const paymentStatus = isCredit ? 'UNPAID' : 'PAID';
 
       const now = new Date();
-      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-      const countToday = await tx.invoice.count();
-      const invoiceNumber = `INV-${dateStr}-${String(countToday + 1).padStart(3, '0')}`;
+      const invoiceNumber = generateDailyCode('INV', now);
 
       // 5. Generate official invoice record
       const invoice = await tx.invoice.create({

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
@@ -14,57 +15,79 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return badRequestResponse('Provide settlementId, handoverId, or handoverCode to verify.');
   }
 
-  // 1. Verify by Handover Event
+  // 1. Verify by Handover Event atomically
   if (handoverId || handoverCode) {
-    const event = await prisma.cashHandoverEvent.findFirst({
-      where: {
-        OR: [
-          ...(handoverId ? [{ id: handoverId }] : []),
-          ...(handoverCode ? [{ handoverCode }] : []),
-        ],
-      },
-    });
+    const result = await prisma.$transaction(async (tx) => {
+      const event = await tx.cashHandoverEvent.findFirst({
+        where: {
+          OR: [
+            ...(handoverId ? [{ id: handoverId }] : []),
+            ...(handoverCode ? [{ handoverCode }] : []),
+          ],
+        },
+      });
 
-    if (!event) {
+      if (!event) {
+        return null;
+      }
+
+      const updatedEvent = await tx.cashHandoverEvent.update({
+        where: { id: event.id },
+        data: {
+          status: 'Verified',
+        },
+      });
+
+      // Only mark parent settlement VERIFIED if all handovers are verified AND remainingBalance is 0
+      const settlement = await tx.dailySettlement.findUnique({
+        where: { id: event.settlementId },
+      });
+
+      let updatedSettlement = settlement;
+      if (settlement) {
+        const pendingHandovers = await tx.cashHandoverEvent.count({
+          where: {
+            settlementId: settlement.id,
+            status: { not: 'Verified' },
+          },
+        });
+        if (pendingHandovers === 0 && settlement.remainingBalance <= 0) {
+          updatedSettlement = await tx.dailySettlement.update({
+            where: { id: settlement.id },
+            data: {
+              status: 'VERIFIED',
+              auditRemarks: auditRemarks || 'Verified by Admin',
+            },
+          });
+        }
+      }
+
+      return { event, updatedEvent, settlement: updatedSettlement };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (!result) {
       return notFoundResponse('Cash handover drop');
     }
 
-    const updatedEvent = await prisma.cashHandoverEvent.update({
-      where: { id: event.id },
-      data: {
-        status: 'Verified',
-      },
-    });
-
-    // Check if parent settlement can also be cleared
-    const settlement = await prisma.dailySettlement.findUnique({
-      where: { id: event.settlementId },
-    });
-
-    if (settlement) {
-      await prisma.dailySettlement.update({
-        where: { id: settlement.id },
-        data: {
-          status: 'VERIFIED',
-          auditRemarks: auditRemarks || 'Verified by Admin',
-        },
-      });
-    }
-
     return successResponse({
-      message: `Cash handover ${event.handoverCode} verified successfully.`,
-      event: updatedEvent,
+      message: `Cash handover ${result.event.handoverCode} verified successfully.`,
+      event: result.updatedEvent,
+      settlement: result.settlement,
     });
   }
 
-  // 2. Verify by Settlement or Expense Claim fallback
+  // 2. Verify by Settlement or Expense Claim fallback atomically
   if (settlementId) {
-    const settlement = await prisma.dailySettlement.findUnique({
-      where: { id: settlementId },
-    });
+    const settlementResult = await prisma.$transaction(async (tx) => {
+      const settlement = await tx.dailySettlement.findUnique({
+        where: { id: settlementId },
+      });
 
-    if (settlement) {
-      const updated = await prisma.dailySettlement.update({
+      if (!settlement) {
+        return null;
+      }
+
+      const updated = await tx.dailySettlement.update({
         where: { id: settlement.id },
         data: {
           status: 'VERIFIED',
@@ -72,14 +95,18 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         },
       });
 
-      await prisma.cashHandoverEvent.updateMany({
+      await tx.cashHandoverEvent.updateMany({
         where: { settlementId: settlement.id },
         data: { status: 'Verified' },
       });
 
+      return updated;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (settlementResult) {
       return successResponse({
-        message: `Settlement for ${settlement.businessDate.toISOString().slice(0, 10)} verified.`,
-        settlement: updated,
+        message: `Settlement for ${settlementResult.businessDate.toISOString().slice(0, 10)} verified.`,
+        settlement: settlementResult,
       });
     }
 

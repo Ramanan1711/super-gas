@@ -40,17 +40,11 @@ describe('POST /api/settlements/verify', () => {
   it('verifies a settlement and clears remaining balance for ADMIN', async (t) => {
     const adminToken = await createSignedSessionToken('admin_1', 'ADMIN');
     const origFindUnique = prisma.user.findUnique;
-    const origSettlementFind = prisma.dailySettlement.findUnique;
-    const origSettlementUpdate = prisma.dailySettlement.update;
-    const origHandoverUpdateMany = prisma.cashHandoverEvent.updateMany;
+    const origTx = prisma.$transaction;
     t.after(() => {
       prisma.user.findUnique = origFindUnique;
-      prisma.dailySettlement.findUnique = origSettlementFind;
-      prisma.dailySettlement.update = origSettlementUpdate;
-      prisma.cashHandoverEvent.updateMany = origHandoverUpdateMany;
+      prisma.$transaction = origTx;
     });
-
-    prisma.cashHandoverEvent.updateMany = async () => ({ count: 1 });
 
     prisma.user.findUnique = async () => ({
       id: 'admin_1',
@@ -61,20 +55,29 @@ describe('POST /api/settlements/verify', () => {
       isActive: true,
     });
 
-    prisma.dailySettlement.findUnique = async () => ({
-      id: 'set_1',
-      businessDate: new Date('2026-11-30'),
-      cashExpected: 5000,
-      cashHandedOver: 4800,
-      remainingBalance: 200,
-      status: 'PARTIALLY_HANDED_OVER',
-    });
-
     let updatedPayload: Record<string, unknown> | null = null;
-    prisma.dailySettlement.update = async ({ data }: { data: Record<string, unknown> }) => {
-      updatedPayload = data;
-      return { id: 'set_1', businessDate: new Date('2026-11-30'), ...data };
-    };
+    prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) => {
+      const mockTx = {
+        dailySettlement: {
+          findUnique: async () => ({
+            id: 'set_1',
+            businessDate: new Date('2026-11-30'),
+            cashExpected: 5000,
+            cashHandedOver: 4800,
+            remainingBalance: 200,
+            status: 'PARTIALLY_HANDED_OVER',
+          }),
+          update: async ({ data }: { data: Record<string, unknown> }) => {
+            updatedPayload = data;
+            return { id: 'set_1', businessDate: new Date('2026-11-30'), ...data };
+          },
+        },
+        cashHandoverEvent: {
+          updateMany: async () => ({ count: 1 }),
+        },
+      };
+      return fn(mockTx);
+    }) as unknown as typeof prisma.$transaction;
 
     const req = new NextRequest('http://localhost:3000/api/settlements/verify', {
       method: 'POST',
@@ -90,5 +93,57 @@ describe('POST /api/settlements/verify', () => {
       (updatedPayload as Record<string, unknown>).auditRemarks,
       'Verified with ₹200 shortfall noted'
     );
+  });
+
+  it('does not mark parent dailySettlement VERIFIED when verifying a single handover with remaining balance > 0', async (t) => {
+    const adminToken = await createSignedSessionToken('admin_1', 'ADMIN');
+    const origFindUnique = prisma.user.findUnique;
+    const origTx = prisma.$transaction;
+    t.after(() => {
+      prisma.user.findUnique = origFindUnique;
+      prisma.$transaction = origTx;
+    });
+
+    prisma.user.findUnique = async () => ({
+      id: 'admin_1',
+      name: 'Admin',
+      email: 'admin@supergas.in',
+      phone: '+919800000002',
+      role: 'ADMIN',
+      isActive: true,
+    });
+
+    let settlementUpdated = false;
+    prisma.$transaction = (async (fn: (tx: unknown) => Promise<unknown>) => {
+      const mockTx = {
+        cashHandoverEvent: {
+          findFirst: async () => ({ id: 'hnd_1', handoverCode: '#HND-1', settlementId: 'set_1' }),
+          update: async () => ({ id: 'hnd_1', status: 'Verified' }),
+          count: async () => 0,
+        },
+        dailySettlement: {
+          findUnique: async () => ({
+            id: 'set_1',
+            remainingBalance: 1500,
+            status: 'PARTIALLY_HANDED_OVER',
+          }),
+          update: async () => {
+            settlementUpdated = true;
+            return {};
+          },
+        },
+      };
+      return fn(mockTx);
+    }) as unknown as typeof prisma.$transaction;
+
+    const req = new NextRequest('http://localhost:3000/api/settlements/verify', {
+      method: 'POST',
+      headers: { cookie: `auth_token=${adminToken}` },
+      body: JSON.stringify({ handoverId: 'hnd_1' }),
+    });
+
+    const res = await POST(req, { params: Promise.resolve({}) });
+    assert.equal(res.status, 200);
+    assert.equal(settlementUpdated, false);
   });
 });
