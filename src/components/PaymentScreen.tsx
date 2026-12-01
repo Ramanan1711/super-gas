@@ -44,6 +44,7 @@ export default function PaymentScreen({
   const currentInvoiceNo = `INV-${dateCode}-${seq}`;
 
   // Check if first-time buyer / residential customer
+  const [showBillingLedgerModal, setShowBillingLedgerModal] = useState(false);
   const isDomestic =
     selectedDelivery.customer.type?.toLowerCase() === 'domestic' ||
     selectedDelivery.customer.type?.toLowerCase() === 'residential' ||
@@ -250,7 +251,7 @@ export default function PaymentScreen({
           <div className="pt-2 flex justify-center">
             <button
               type="button"
-              onClick={() => alert('Billing ledger modal')}
+              onClick={() => setShowBillingLedgerModal(true)}
               className="text-xs font-semibold text-[#0D894F] hover:underline flex items-center gap-1.5 cursor-pointer"
             >
               <span>View Complete Billing Ledger</span>
@@ -445,6 +446,45 @@ export default function PaymentScreen({
           Payment allocation breakdown confirmed on next step
         </p>
       </div>
+
+      {showBillingLedgerModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl border border-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h4 className="text-sm font-black text-slate-900">Billing Ledger Summary</h4>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  {selectedDelivery.customer.name} ({customerCode})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBillingLedgerModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-slate-50 rounded-xl p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 font-medium">Current Dispatch ({currentInvoiceNo})</span>
+                <span className="font-bold text-slate-900">₹{currentInvoice.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-200 pt-2">
+                <span className="text-slate-700 font-bold">Status</span>
+                <span className="font-black text-amber-700">Pending Collection</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowBillingLedgerModal(false)}
+              className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -52,6 +52,27 @@ export default function DeliveryCompletedModal({
   const displayPayment = Math.max(0, amountReceived ?? 0);
   const displayOutstanding = Math.max(0, outstandingBalance ?? 0);
 
+  const handleShareAndReturn = async () => {
+    const summary = `*Super Gas Delivery Completed*\nInvoice: ${invoiceNo}\nCustomer: ${selectedDelivery.customer.name}\nStock: ${totalFilled} Filled • ${totalEmpty} Empty\nPaid: ₹${displayPayment.toLocaleString('en-IN')}\nOutstanding: ₹${displayOutstanding.toLocaleString('en-IN')}`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({
+          title: `Invoice ${invoiceNo} - Super Gas`,
+          text: summary,
+        });
+      } catch {
+        // user dismissed or share failed; proceed to return
+      }
+    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(summary);
+      } catch {
+        // ignore clipboard failure
+      }
+    }
+    onShareAndReturn();
+  };
+
   return (
     <div className="fixed inset-0 sm:absolute z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-[32px] max-w-sm w-full p-6 sm:p-7 text-center space-y-4 sm:space-y-5 animate-in zoom-in-95 duration-200 shadow-2xl border border-slate-100">
@@ -109,7 +130,7 @@ export default function DeliveryCompletedModal({
         <div className="space-y-2.5 pt-1">
           <button
             type="button"
-            onClick={onShareAndReturn}
+            onClick={handleShareAndReturn}
             className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 bg-[#F21F2A] hover:bg-red-700 active:scale-[0.99] text-white shadow-md transition cursor-pointer"
           >
             <Share2 className="w-4 h-4 stroke-[2.2]" />

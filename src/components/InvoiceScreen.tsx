@@ -130,6 +130,8 @@ export default function InvoiceScreen({
   const gstAmount = gstRequired ? Math.round(subtotal * (gstPercent / 100) * 100) / 100 : 0;
   const totalPayable = subtotal + gstAmount;
 
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+
   const handlePrint = () => {
     if (typeof window !== 'undefined') {
       window.print();
@@ -152,17 +154,24 @@ export default function InvoiceScreen({
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
         await navigator.clipboard.writeText(summary);
-        alert('Invoice summary copied to clipboard!');
+        setShareFeedback('Invoice summary copied to clipboard!');
+        setTimeout(() => setShareFeedback(null), 3000);
         return;
       } catch {
         // fallback
       }
     }
-    alert(summary);
+    setShareFeedback('Unable to access clipboard. Please use Print / Save PDF.');
+    setTimeout(() => setShareFeedback(null), 3500);
   };
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
+      {shareFeedback && (
+        <div className="bg-slate-900 text-white text-xs font-bold px-4 py-2 text-center shadow-sm">
+          {shareFeedback}
+        </div>
+      )}
       {/* Scrollable Content */}
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-3.5">
         {/* Header Card */}

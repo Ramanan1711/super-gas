@@ -230,14 +230,14 @@ export default function CustomerInvoiceDetailScreen({
               <Phone className="w-3.5 h-3.5 text-slate-500" />
               <span>{customerPhone}</span>
             </div>
-            <button
-              type="button"
+            <a
+              href={`tel:${customerPhone.replace(/[^+0-9]/g, '')}`}
               onClick={() => triggerToast(`Dialing ${customerPhone}...`)}
               className="bg-white border border-slate-200/90 hover:bg-slate-50 text-slate-800 font-bold text-xs px-3 py-1.5 rounded-xl shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
             >
               <Phone className="w-3.5 h-3.5 text-slate-600" />
               <span>Call Customer</span>
-            </button>
+            </a>
           </div>
         </div>
 
