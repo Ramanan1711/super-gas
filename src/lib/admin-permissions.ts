@@ -262,7 +262,20 @@ export function getApiPermissionForRequest(pathname: string, method: string): st
     return upperMethod === 'GET' ? 'settings.users' : null; // POST/PATCH/DELETE already enforce requireSuperAdmin or self/superadmin
   }
 
-  // Shared endpoints when called by ADMIN
+  // Shared / resource endpoints when called by ADMIN
+  if (pathname.startsWith('/api/customers')) {
+    if (pathname.endsWith('/ledger')) return 'customers.ledger';
+    return upperMethod === 'GET' ? 'customers' : 'customers.manage';
+  }
+  if (pathname.startsWith('/api/drivers')) {
+    return upperMethod === 'GET' ? null : 'delivery-partners.add';
+  }
+  if (pathname.startsWith('/api/deliveries/') && upperMethod === 'PATCH') {
+    return 'dispatch.create';
+  }
+  if (pathname.startsWith('/api/realtime/alerts')) {
+    return upperMethod === 'GET' ? null : 'dispatch';
+  }
   if (pathname.startsWith('/api/inventory/depot')) {
     return upperMethod === 'GET' ? 'inventory' : 'inventory.movements';
   }

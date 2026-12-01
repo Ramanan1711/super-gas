@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import AdminSidebar from './AdminSidebar';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Calendar,
   ChevronDown,
@@ -189,6 +190,7 @@ function computeSvgDualTrendPath(
 }
 
 export default function AdminReportsPage() {
+  const { can } = useAdminPermissions();
   const currentDate = new Date();
   const currentMonthStr = currentDate.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
   const prevMonthDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
@@ -627,55 +629,57 @@ export default function AdminReportsPage() {
               </div>
 
               {/* Export Report Dropdown */}
-              <div className="pt-3.5 relative">
-                <button
-                  type="button"
-                  onClick={() => setShowExportDropdown(!showExportDropdown)}
-                  className="bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Export Report</span>
-                  <ChevronDown className="w-3 h-3 text-red-200" />
-                </button>
+              {can('reports.export') && (
+                <div className="pt-3.5 relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowExportDropdown(!showExportDropdown)}
+                    className="bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-2xs transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export Report</span>
+                    <ChevronDown className="w-3 h-3 text-red-200" />
+                  </button>
 
-                {showExportDropdown && (
-                  <div className="absolute top-full right-0 mt-1 w-64 bg-white border border-slate-200 rounded-xl shadow-xl z-30 py-1.5 text-xs font-bold text-slate-700">
-                    <button
-                      type="button"
-                      onClick={exportPDF}
-                      className="w-full text-left px-4 py-2.5 hover:bg-[#F1F4FA] cursor-pointer flex items-center gap-2.5 transition"
-                    >
-                      <FileText className="w-4 h-4 text-rose-600" />
-                      <div>
-                        <p className="font-extrabold text-slate-900 leading-tight">Export as PDF Report</p>
-                        <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">Print-ready executive summary</p>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={exportCSV}
-                      className="w-full text-left px-4 py-2.5 hover:bg-[#F1F4FA] cursor-pointer flex items-center gap-2.5 transition border-t border-slate-100"
-                    >
-                      <Download className="w-4 h-4 text-emerald-600" />
-                      <div>
-                        <p className="font-extrabold text-slate-900 leading-tight">Export CSV (Raw Data)</p>
-                        <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">Current tab dataset in RFC-4180 CSV</p>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={exportAuditBundle}
-                      className="w-full text-left px-4 py-2.5 hover:bg-[#F1F4FA] cursor-pointer flex items-center gap-2.5 transition border-t border-slate-100"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-indigo-600" />
-                      <div>
-                        <p className="font-extrabold text-slate-900 leading-tight">Compliance &amp; Audit Bundle</p>
-                        <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">Complete multi-domain JSON package</p>
-                      </div>
-                    </button>
-                  </div>
-                )}
-              </div>
+                  {showExportDropdown && (
+                    <div className="absolute top-full right-0 mt-1 w-64 bg-white border border-slate-200 rounded-xl shadow-xl z-30 py-1.5 text-xs font-bold text-slate-700">
+                      <button
+                        type="button"
+                        onClick={exportPDF}
+                        className="w-full text-left px-4 py-2.5 hover:bg-[#F1F4FA] cursor-pointer flex items-center gap-2.5 transition"
+                      >
+                        <FileText className="w-4 h-4 text-rose-600" />
+                        <div>
+                          <p className="font-extrabold text-slate-900 leading-tight">Export as PDF Report</p>
+                          <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">Print-ready executive summary</p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={exportCSV}
+                        className="w-full text-left px-4 py-2.5 hover:bg-[#F1F4FA] cursor-pointer flex items-center gap-2.5 transition border-t border-slate-100"
+                      >
+                        <Download className="w-4 h-4 text-emerald-600" />
+                        <div>
+                          <p className="font-extrabold text-slate-900 leading-tight">Export CSV (Raw Data)</p>
+                          <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">Current tab dataset in RFC-4180 CSV</p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={exportAuditBundle}
+                        className="w-full text-left px-4 py-2.5 hover:bg-[#F1F4FA] cursor-pointer flex items-center gap-2.5 transition border-t border-slate-100"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                        <div>
+                          <p className="font-extrabold text-slate-900 leading-tight">Compliance &amp; Audit Bundle</p>
+                          <p className="text-[10px] text-slate-400 font-medium leading-tight mt-0.5">Complete multi-domain JSON package</p>
+                        </div>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
