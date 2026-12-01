@@ -138,6 +138,10 @@ export default function AdminSettingsPage() {
   const [editAllowedPages, setEditAllowedPages] = useState<string[]>([]);
   const [isSavingPermissions, setIsSavingPermissions] = useState(false);
 
+  // Delete User Confirmation Modal
+  const [deleteTargetUser, setDeleteTargetUser] = useState<UserItem | null>(null);
+  const [isDeletingUser, setIsDeletingUser] = useState(false);
+
   // Reset Password Modal
   const [resetTargetUser, setResetTargetUser] = useState<UserItem | null>(null);
   const [newPasswordInput, setNewPasswordInput] = useState('');
@@ -501,31 +505,38 @@ export default function AdminSettingsPage() {
           prev.map((u) => (u.id === user.id ? { ...u, isActive: nextStatus } : u))
         );
         triggerToast(`User ${user.name} marked as ${nextStatus ? 'Active' : 'Inactive'}`);
+      } else {
+        const json = await res.json().catch(() => null);
+        triggerToast(
+          json?.error?.message || json?.message || 'Failed to update user status'
+        );
       }
     } catch (err) {
       console.warn('Status toggle error:', err);
+      triggerToast('Network error updating user status');
     }
   };
 
-  // Delete User
-  const handleDeleteUser = async (user: UserItem) => {
-    if (!confirm(`Are you sure you want to remove user ${user.name}? This cannot be undone.`)) {
-      return;
-    }
-
+  // Delete User (triggered from confirmation modal)
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteTargetUser || isDeletingUser) return;
+    setIsDeletingUser(true);
     try {
-      const res = await fetch(`/api/admin/users/${user.id}`, {
+      const res = await fetch(`/api/admin/users/${deleteTargetUser.id}`, {
         method: 'DELETE',
       });
       if (res.ok) {
-        setUsersList((prev) => prev.filter((u) => u.id !== user.id));
-        triggerToast(`User account ${user.name} removed successfully`);
+        setUsersList((prev) => prev.filter((u) => u.id !== deleteTargetUser.id));
+        triggerToast(`User account ${deleteTargetUser.name} removed successfully`);
+        setDeleteTargetUser(null);
       } else {
         const json = await res.json().catch(() => null);
-        triggerToast(json?.error?.message || 'Failed to remove user account');
+        triggerToast(json?.error?.message || json?.message || 'Failed to remove user account');
       }
     } catch {
       triggerToast('Error deleting user account');
+    } finally {
+      setIsDeletingUser(false);
     }
   };
 
@@ -542,10 +553,11 @@ export default function AdminSettingsPage() {
           fleetControls: fleetForm,
         }),
       });
-      if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success !== false) {
         triggerToast('System settings saved & updated across all terminals!');
       } else {
-        triggerToast('Failed saving settings');
+        triggerToast(json?.error?.message || json?.message || 'Failed saving settings');
       }
     } catch {
       triggerToast('Network error saving settings');
@@ -1095,7 +1107,7 @@ export default function AdminSettingsPage() {
                                     {/* Delete */}
                                     <button
                                       type="button"
-                                      onClick={() => handleDeleteUser(user)}
+                                      onClick={() => setDeleteTargetUser(user)}
                                       className="p-1.5 border border-slate-200 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-lg transition cursor-pointer"
                                       title="Delete User"
                                     >
@@ -2127,6 +2139,55 @@ export default function AdminSettingsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CONFIRM DELETE USER */}
+      {deleteTargetUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 bg-red-50 text-red-600 rounded-lg">
+                  <Trash2 className="w-4 h-4" />
+                </span>
+                <h3 className="font-extrabold text-base text-slate-900">Remove User Account</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTargetUser(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 font-medium leading-relaxed">
+              Are you sure you want to remove{' '}
+              <span className="font-extrabold text-slate-900">{deleteTargetUser.name}</span> (
+              <span className="font-mono">{deleteTargetUser.phone}</span>)? This action cannot be
+              undone.
+            </p>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTargetUser(null)}
+                disabled={isDeletingUser}
+                className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteUser}
+                disabled={isDeletingUser}
+                className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-xs transition cursor-pointer"
+              >
+                {isDeletingUser ? 'Removing...' : 'Confirm Remove'}
+              </button>
+            </div>
           </div>
         </div>
       )}
