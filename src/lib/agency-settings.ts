@@ -139,20 +139,57 @@ export async function saveAgencySettings(input: {
   const nextPricing = { ...current.commercialPricing, ...(input.commercialPricing || {}) };
   const nextFleet = { ...current.fleetControls, ...(input.fleetControls || {}) };
 
-  const saved = await prisma.agencyConfig.upsert({
-    where: { id: 'default' },
-    update: {
-      agency: nextAgency,
-      commercialPricing: nextPricing,
-      fleetControls: nextFleet,
+  const saved = await prisma.$transaction(
+    async (tx) => {
+      const upserted = await tx.agencyConfig.upsert({
+        where: { id: 'default' },
+        update: {
+          agency: nextAgency,
+          commercialPricing: nextPricing,
+          fleetControls: nextFleet,
+        },
+        create: {
+          id: 'default',
+          agency: nextAgency,
+          commercialPricing: nextPricing,
+          fleetControls: nextFleet,
+        },
+      });
+
+      if (input.commercialPricing) {
+        const priceSyncs: Array<{ codes: string[]; unitPrice: number }> = [
+          {
+            codes: ['19KG_COMM', 'COMM_19KG', '19.5KG_COMM'],
+            unitPrice: Number(nextPricing.cylinder19kgCommercial),
+          },
+          {
+            codes: ['47.5KG_IND', '47KG_IND', 'IND_47KG'],
+            unitPrice: Number(nextPricing.cylinder47kgIndustrial),
+          },
+          {
+            codes: ['14.2KG_DOM', '14KG_DOM', 'DOM_14KG'],
+            unitPrice: Number(nextPricing.cylinder14kgDomestic),
+          },
+          {
+            codes: ['5KG_DOM', '5KG_COMM', 'DOM_5KG', 'COMM_5KG'],
+            unitPrice: Number(nextPricing.cylinder5kgMiniCommercial),
+          },
+        ];
+
+        for (const sync of priceSyncs) {
+          if (Number.isFinite(sync.unitPrice) && sync.unitPrice > 0) {
+            await tx.cylinderProduct.updateMany({
+              where: { code: { in: sync.codes } },
+              data: { unitPrice: sync.unitPrice },
+            });
+          }
+        }
+      }
+
+      return upserted;
     },
-    create: {
-      id: 'default',
-      agency: nextAgency,
-      commercialPricing: nextPricing,
-      fleetControls: nextFleet,
-    },
-  });
+    { timeout: 20000, maxWait: 10000 }
+  );
 
   return {
     agency: nextAgency,
