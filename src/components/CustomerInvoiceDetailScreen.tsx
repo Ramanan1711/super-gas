@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useLiveClock } from '@/hooks/useLiveClock';
 import {
   ArrowLeft,
   Phone,
@@ -72,6 +73,8 @@ export default function CustomerInvoiceDetailScreen({
       ? 'Partial Payment'
       : 'Paid');
 
+  const liveClock = useLiveClock();
+
   const isWithGst: boolean =
     propHasGst !== undefined
       ? propHasGst
@@ -107,7 +110,7 @@ export default function CustomerInvoiceDetailScreen({
 
       {/* Device Status Bar */}
       <div className="shrink-0 px-6 pt-3 pb-1 flex items-center justify-between text-xs font-bold text-slate-800 bg-white select-none">
-        <span>9:30</span>
+        <span>{liveClock}</span>
         {/* Camera Punch-Hole Notch */}
         <div className="w-4 h-4 rounded-full bg-black -ml-4" />
         {/* System Status Icons */}

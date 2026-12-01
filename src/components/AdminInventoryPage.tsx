@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
@@ -483,7 +483,12 @@ export default function AdminInventoryPage() {
     }
   };
 
-  const refreshInventoryData = async (isCancelled?: () => boolean) => {
+  const ledgerParamsRef = useRef({ auditFilter, ledgerPage, ledgerPartnerId });
+  useEffect(() => {
+    ledgerParamsRef.current = { auditFilter, ledgerPage, ledgerPartnerId };
+  }, [auditFilter, ledgerPage, ledgerPartnerId]);
+
+  const refreshInventoryData = useCallback(async (isCancelled?: () => boolean) => {
     try {
       const meRes = await fetch('/api/auth/me');
       if (meRes.ok) {
@@ -658,11 +663,12 @@ export default function AdminInventoryPage() {
           }
         }
       }
-      await fetchLedgerData(auditFilter, ledgerPage, ledgerPartnerId, isCancelled);
+      const { auditFilter: af, ledgerPage: lp, ledgerPartnerId: lpid } = ledgerParamsRef.current;
+      await fetchLedgerData(af, lp, lpid, isCancelled);
     } catch (err) {
       console.warn('Could not load inventory data from database:', err);
     }
-  };
+  }, []);
 
   // Re-fetch audit ledger when filter, partner, or page changes
   useEffect(() => {
@@ -688,7 +694,7 @@ export default function AdminInventoryPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [refreshInventoryData]);
 
   /**
    * Shared helper to persist filled cylinder issuance (Quick Issue & Record Cylinder Issue modal)

@@ -53,7 +53,6 @@ export default function PaymentScreen({
   const isFirstTimeBuyer =
     isDomestic ||
     Boolean(selectedDelivery.notes?.toLowerCase().includes('first')) ||
-    selectedDelivery.customer.name.toLowerCase().includes('priya') ||
     selectedDelivery.emptyCollected === 0;
 
   // Customer's past deliveries in system

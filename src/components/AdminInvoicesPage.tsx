@@ -3607,25 +3607,29 @@ export default function AdminInvoicesPage({
                   <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-200/90 text-xs">
                     <div className="flex items-center gap-1.5 font-bold text-slate-800 mb-2">
                       <GitBranch className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Automated FIFO Allocation Breakdown for PAY-20261016-001 (₹1,000.00):</span>
+                      <span>
+                        Automated FIFO Allocation Summary for {currentLedgerCustomer?.name || 'Customer'}:
+                      </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs">
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
                         <span className="text-slate-600">
-                          Applied to oldest <strong className="text-slate-800">INV-20261010-001</strong>: <strong className="text-slate-900">₹1,000.00</strong> <span className="text-slate-500 font-normal">(Partially Paid, ₹500 remaining)</span>
+                          Total Paid: <strong className="text-slate-900">₹{(currentLedgerCustomer?.paymentsReceived ?? 0).toLocaleString('en-IN')}</strong>{' '}
+                          <span className="text-slate-500 font-normal">({currentLedgerCustomer?.paidInvoicesCount ?? 0} cleared bills)</span>
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
                         <span className="text-slate-600">
-                          <strong className="text-slate-800">INV-20261015-002</strong> Balance: <strong className="text-slate-900">₹1,500.00</strong> <span className="text-slate-500 font-normal">(Unpaid)</span>
+                          Pending Bills: <strong className="text-slate-900">{currentLedgerCustomer?.pendingInvoicesCount ?? 0}</strong>{' '}
+                          <span className="text-slate-500 font-normal">(FIFO oldest-first order)</span>
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-[#BC0118] shrink-0"></span>
                         <span className="text-slate-600">
-                          Current Customer Outstanding: <strong className="text-[#BC0118]">₹2,000.00</strong>
+                          Current Customer Outstanding: <strong className="text-[#BC0118]">₹{(currentLedgerCustomer?.outstandingBalance ?? 0).toLocaleString('en-IN')}</strong>
                         </span>
                       </div>
                     </div>

@@ -223,7 +223,7 @@ export default function CustomersTabScreen({
               TOTAL CUSTOMERS
             </span>
             <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight">
-              200
+              {apiCustomers.length > 0 ? apiCustomers.length : new Set(deliveries.map((d) => d.customerId)).size}
             </p>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
               Assigned to me
@@ -236,7 +236,7 @@ export default function CustomersTabScreen({
               ACTIVE CUSTOMERS
             </span>
             <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 tracking-tight">
-              178
+              {apiCustomers.length > 0 ? apiCustomers.length : new Set(deliveries.map((d) => d.customerId)).size}
             </p>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
               Currently active

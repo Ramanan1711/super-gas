@@ -50,6 +50,8 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [partnerCode, setPartnerCode] = useState<string>('...');
+  const [driverName, setDriverName] = useState<string>('Delivery Partner');
+  const [vehicleReg, setVehicleReg] = useState<string>('Assigned Van');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<'All' | 'This Month' | 'Last 30 Days' | 'Last 7 Days' | 'Today'>('This Month');
   const [selectedExpense, setSelectedExpense] = useState<LedgerExpense | null>(null);
@@ -61,8 +63,14 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
         const res = await fetch('/api/auth/me');
         if (!res.ok) return;
         const json = await res.json();
-        const code = json?.data?.partnerProfile?.partnerCode;
-        if (code) setPartnerCode(code);
+        const partner = json?.data?.partnerProfile;
+        if (partner?.partnerCode) setPartnerCode(partner.partnerCode);
+        if (partner?.name || json?.data?.user?.name) {
+          setDriverName(partner?.name || json?.data?.user?.name);
+        }
+        if (partner?.assignedVehicle?.regNumber) {
+          setVehicleReg(`Van ${partner.assignedVehicle.regNumber}`);
+        }
       } catch {
         // Ignore
       }
@@ -99,6 +107,20 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
               year: 'numeric',
             });
 
+            const now = new Date();
+            const diffDays = (now.getTime() - claimDate.getTime()) / (1000 * 60 * 60 * 24);
+            const isToday = claimDate.toDateString() === now.toDateString();
+            const isSameMonth =
+              claimDate.getMonth() === now.getMonth() &&
+              claimDate.getFullYear() === now.getFullYear();
+            const computedPeriod: LedgerExpense['period'] = isToday
+              ? 'today'
+              : diffDays <= 7
+              ? 'last-7'
+              : isSameMonth
+              ? 'this-month'
+              : 'last-30';
+
             return {
               id: c.id,
               code: c.claimNumber || 'EXP-000',
@@ -116,7 +138,7 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
               adminRemark: c.adminRemark || undefined,
               paidVia: c.paymentStatus === 'Paid in Full' ? `Paid via UPI · ${dateStr}` : undefined,
               referenceNumber: c.referenceNumber || (c.paymentStatus === 'Paid in Full' ? 'Ref: UPI-992104' : undefined),
-              period: 'this-month',
+              period: computedPeriod,
               receiptUrl: c.receiptUrl || undefined,
             };
           });
@@ -162,13 +184,13 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
 
     // Filter by period
     if (activeFilter === 'This Month') {
-      list = list.filter((e) => e.period === 'this-month' || e.period === 'last-30');
+      list = list.filter((e) => e.period === 'today' || e.period === 'last-7' || e.period === 'this-month');
     } else if (activeFilter === 'Last 30 Days') {
-      list = list.filter((e) => e.period === 'last-30' || e.period === 'this-month');
+      list = list.filter((e) => e.period === 'today' || e.period === 'last-7' || e.period === 'this-month' || e.period === 'last-30');
     } else if (activeFilter === 'Last 7 Days') {
-      list = list.filter((e) => e.period === 'this-month');
+      list = list.filter((e) => e.period === 'today' || e.period === 'last-7');
     } else if (activeFilter === 'Today') {
-      list = list.filter((e) => e.code === 'EXP-001');
+      list = list.filter((e) => e.period === 'today');
     }
 
     // Filter by search query
@@ -202,17 +224,23 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
           )}
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-[#DDE4F5] text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
-              SB
+              {driverName
+                .split(' ')
+                .filter(Boolean)
+                .map((n) => n[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase() || 'DP'}
             </div>
             <div>
               <div className="flex items-center gap-1.5 leading-tight">
-                <span className="font-bold text-sm text-slate-900">Suresh Babu</span>
+                <span className="font-bold text-sm text-slate-900">{driverName}</span>
                 <span className="bg-slate-200/80 text-slate-600 text-[10px] font-bold px-1.5 py-0.2 rounded">
                   {partnerCode}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 font-medium mt-0.5">
-                Madurai Central Fleet · Van TN-58-BZ-4412
+                Madurai Central Fleet · {vehicleReg}
               </p>
             </div>
           </div>

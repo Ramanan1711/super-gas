@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { useLiveClock } from '@/hooks/useLiveClock';
 import MainDeliveryScreen from './MainDeliveryScreen';
 import CustomerDeliveryScreen from './CustomerDeliveryScreen';
 import InvoiceScreen from './InvoiceScreen';
@@ -87,6 +88,7 @@ export default function DeliveryScreen({
   initialDeliveries = [],
   initialBottomNav = 'HOME',
 }: DeliveryScreenProps) {
+  const liveClock = useLiveClock();
   const [stats, setStats] = useState<DeliveryStats>(initialStats);
   const [deliveries, setDeliveries] = useState<Delivery[]>(initialDeliveries);
   const [searchQuery, setSearchQuery] = useState('');
@@ -384,7 +386,7 @@ export default function DeliveryScreen({
         
         {/* Mobile Device Status Bar */}
         <div className="shrink-0 px-6 pt-3 pb-2 flex justify-between items-center text-xs font-semibold text-slate-800 bg-white z-10">
-          <span>9:41</span>
+          <span>{liveClock}</span>
           <div className="w-20 h-4 bg-slate-900 rounded-full mx-auto hidden sm:block"></div>
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] font-bold">5G</span>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
+import { useLiveClock } from '@/hooks/useLiveClock';
 import { ArrowLeft, Search, Wifi } from 'lucide-react';
 import CustomerInvoiceDetailScreen from './CustomerInvoiceDetailScreen';
 
@@ -28,6 +29,7 @@ export default function CustomerAllDeliveriesScreen({
   onBack,
   customerName,
 }: CustomerAllDeliveriesScreenProps) {
+  const liveClock = useLiveClock();
   const [deliveries, setDeliveries] = useState<DeliveryHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -147,7 +149,7 @@ export default function CustomerAllDeliveriesScreen({
     <div className="w-full h-full bg-white flex flex-col font-sans antialiased text-slate-800 overflow-hidden">
       {/* Device Status Bar */}
       <div className="shrink-0 px-6 pt-3 pb-1 flex items-center justify-between text-xs font-bold text-slate-800 bg-white select-none">
-        <span>9:30</span>
+        <span>{liveClock}</span>
         {/* Camera Punch-Hole Notch */}
         <div className="w-4 h-4 rounded-full bg-black -ml-4" />
         {/* Status Icons */}
