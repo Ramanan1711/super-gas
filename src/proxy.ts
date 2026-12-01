@@ -5,7 +5,13 @@ import { verifySessionToken } from '@/lib/session';
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get('auth_token')?.value;
-  const session = await verifySessionToken(token);
+  let session = null;
+  try {
+    session = await verifySessionToken(token);
+  } catch (err) {
+    console.error('[Proxy] Session verification failed:', err);
+    session = null;
+  }
   const isAuthenticated = !!session;
   const verifiedRole = session?.role;
 

@@ -1,13 +1,30 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody } from '@/lib/api-middleware';
-import { successResponse, unauthorizedResponse } from '@/lib/api-response';
+import { successResponse, unauthorizedResponse, errorResponse } from '@/lib/api-response';
 import { loginSchema } from '@/lib/validations/auth.schema';
-import { createSignedSessionToken } from '@/lib/session';
+import { createSignedSessionToken, computePasswordVersion } from '@/lib/session';
 import { hashPassword, verifyPassword } from '@/lib/password';
+import { checkRateLimit, clearRateLimit } from '@/lib/rate-limit';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
+  const clientIp =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip') ||
+    'unknown';
+
   const body = await validateBody(req, loginSchema);
+  const rateKey = `login:${clientIp}:${body.phoneOrEmail.trim().toLowerCase()}`;
+  const rate = checkRateLimit(rateKey, 10, 15 * 60 * 1000);
+  if (!rate.allowed) {
+    return errorResponse(
+      `Too many login attempts. Please try again in ${rate.retryAfterSeconds} seconds.`,
+      'TOO_MANY_REQUESTS',
+      429,
+      undefined,
+      { 'Retry-After': String(rate.retryAfterSeconds) }
+    );
+  }
 
   // Normalize phone / email / partnerCode lookup
   const cleanIdentifier = body.phoneOrEmail.trim();
@@ -43,7 +60,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   });
 
   if (!user) {
-    return unauthorizedResponse('Invalid credentials or account is inactive.');
+    return unauthorizedResponse('Invalid credentials.');
   }
 
   // Verify password against stored scrypt hash (or legacy sha256 hash)
@@ -53,17 +70,22 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return unauthorizedResponse('Invalid credentials.');
   }
 
+  clearRateLimit(rateKey);
+
   // Upgrade legacy sha256$ hashes to scrypt$ on successful login
+  let currentHash = user.passwordHash;
   if (!user.passwordHash.startsWith('scrypt$')) {
     const upgradedHash = await hashPassword(body.password);
     await prisma.user.update({
       where: { id: user.id },
       data: { passwordHash: upgradedHash },
     });
+    currentHash = upgradedHash;
   }
 
-  // Create cryptographically signed user session token
-  const sessionToken = await createSignedSessionToken(user.id, user.role);
+  // Create cryptographically signed user session token bound to current password version
+  const pwdVer = await computePasswordVersion(currentHash);
+  const sessionToken = await createSignedSessionToken(user.id, user.role, pwdVer);
   const sessionData = {
     user: {
       id: user.id,
@@ -82,7 +104,6 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           vehicle: user.partnerProfile.assignedVehicle?.regNumber,
         }
       : null,
-    token: sessionToken,
   };
 
   const res = successResponse(sessionData, 200);

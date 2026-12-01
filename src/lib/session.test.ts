@@ -1,9 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
-import { createSignedSessionToken, verifySessionToken } from '@/lib/session';
+import { createSignedSessionToken, verifySessionToken, computePasswordVersion } from '@/lib/session';
 import { hashPassword, verifyPassword } from '@/lib/password';
 import { requireAuth, requireAdmin, requireSuperAdmin } from '@/lib/api-middleware';
+import { checkRateLimit, clearRateLimit } from '@/lib/rate-limit';
 import { prisma } from '@/lib/prisma';
 
 describe('Session Token Signing & Verification', () => {
@@ -38,6 +39,41 @@ describe('Session Token Signing & Verification', () => {
     const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60 * 1000;
     const expired = `sg_sess_${raw[0]}.${raw[1]}.${eightDaysAgo}.${raw[3]}`;
     assert.equal(await verifySessionToken(expired), null);
+  });
+
+  it('revokes prior sessions when passwordHash changes (pwdVer mismatch)', async (t) => {
+    const oldPwdVer = await computePasswordVersion('scrypt$old_hash');
+    const oldToken = await createSignedSessionToken('user_1', 'ADMIN', oldPwdVer);
+    const origFindUnique = prisma.user.findUnique;
+    t.after(() => {
+      prisma.user.findUnique = origFindUnique;
+    });
+
+    prisma.user.findUnique = async () => ({
+      id: 'user_1',
+      name: 'Admin',
+      email: 'admin@supergas.in',
+      phone: '+919800000002',
+      role: 'ADMIN',
+      isActive: true,
+      passwordHash: 'scrypt$new_hash_after_reset',
+    });
+
+    const req = new NextRequest('http://localhost:3000/api/auth/me', {
+      headers: { cookie: `auth_token=${oldToken}` },
+    });
+    const authRes = await requireAuth(req);
+    assert.equal(authRes.authorized, false);
+  });
+
+  it('enforces rate limits and resets when cleared', () => {
+    const key = 'test:login:127.0.0.1';
+    clearRateLimit(key);
+    assert.equal(checkRateLimit(key, 2, 60000).allowed, true);
+    assert.equal(checkRateLimit(key, 2, 60000).allowed, true);
+    assert.equal(checkRateLimit(key, 2, 60000).allowed, false);
+    clearRateLimit(key);
+    assert.equal(checkRateLimit(key, 2, 60000).allowed, true);
   });
 });
 

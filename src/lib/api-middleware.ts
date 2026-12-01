@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ZodError, type ZodSchema } from 'zod';
 import { Prisma, UserRole } from '@prisma/client';
 import { prisma } from './prisma';
-import { verifySessionToken } from './session';
+import { verifySessionToken, computePasswordVersion } from './session';
 import {
   getApiPermissionForRequest,
   hasPageAccess,
@@ -41,7 +41,13 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<AuthUser |
     token = authHeader.replace('Bearer ', '').trim();
   }
 
-  const session = await verifySessionToken(token);
+  let session = null;
+  try {
+    session = await verifySessionToken(token);
+  } catch (err) {
+    console.error('[Auth] Session verification error:', err);
+    return null;
+  }
   if (!session?.userId) {
     return null;
   }
@@ -57,12 +63,24 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<AuthUser |
         role: true,
         allowedPages: true,
         isActive: true,
+        passwordHash: true,
       },
     });
     if (dbUser && dbUser.isActive && session.role === dbUser.role) {
+      if (session.pwdVer && dbUser.passwordHash) {
+        const expectedPwdVer = await computePasswordVersion(dbUser.passwordHash);
+        if (session.pwdVer !== expectedPwdVer) {
+          return null;
+        }
+      }
       return {
-        ...dbUser,
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        phone: dbUser.phone,
+        role: dbUser.role,
         allowedPages: normalizeAllowedPages(dbUser.allowedPages),
+        isActive: dbUser.isActive,
       } as AuthUser;
     }
   } catch (err) {

@@ -16,6 +16,19 @@ export interface VerifiedSession {
   userId: string;
   role: 'SUPER_ADMIN' | 'ADMIN' | 'DELIVERY_PARTNER';
   timestamp: number;
+  pwdVer?: string;
+}
+
+/**
+ * Computes a short, non-reversible fingerprint of a password hash for session revocation on password change.
+ */
+export async function computePasswordVersion(passwordHash: string): Promise<string> {
+  const enc = new TextEncoder();
+  const digest = await crypto.subtle.digest('SHA-256', enc.encode(passwordHash));
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 4)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
 /**
@@ -50,11 +63,17 @@ function constantTimeEqual(a: string, b: string): boolean {
 
 /**
  * Creates a cryptographically signed session token:
- * sg_sess_<userId>.<role>.<timestamp>.<hmacSignature>
+ * sg_sess_<userId>.<role>.<timestamp>[.<pwdVer>].<hmacSignature>
  */
-export async function createSignedSessionToken(userId: string, role: string): Promise<string> {
+export async function createSignedSessionToken(
+  userId: string,
+  role: string,
+  pwdVer?: string
+): Promise<string> {
   const timestamp = Date.now();
-  const payload = `${userId}.${role}.${timestamp}`;
+  const payload = pwdVer
+    ? `${userId}.${role}.${timestamp}.${pwdVer}`
+    : `${userId}.${role}.${timestamp}`;
   const hmac = await computeHmacSha256(payload, getSessionSecret());
   return `sg_sess_${payload}.${hmac}`;
 }
@@ -69,13 +88,20 @@ export async function verifySessionToken(token: string | null | undefined): Prom
   const raw = token.slice('sg_sess_'.length);
   const parts = raw.split('.');
 
-  // Signed format: userId.role.timestamp.signature
-  if (parts.length !== 4) {
+  // Signed format: userId.role.timestamp.signature OR userId.role.timestamp.pwdVer.signature
+  if (parts.length !== 4 && parts.length !== 5) {
     return null;
   }
 
-  const [userId, role, timestampStr, signature] = parts;
-  const payload = `${userId}.${role}.${timestampStr}`;
+  const userId = parts[0];
+  const role = parts[1];
+  const timestampStr = parts[2];
+  const pwdVer = parts.length === 5 ? parts[3] : undefined;
+  const signature = parts.length === 5 ? parts[4] : parts[3];
+
+  const payload = pwdVer
+    ? `${userId}.${role}.${timestampStr}.${pwdVer}`
+    : `${userId}.${role}.${timestampStr}`;
   const expectedHmac = await computeHmacSha256(payload, getSessionSecret());
 
   if (!constantTimeEqual(signature, expectedHmac)) {
@@ -95,5 +121,6 @@ export async function verifySessionToken(token: string | null | undefined): Prom
     userId,
     role: role as VerifiedSession['role'],
     timestamp,
+    ...(pwdVer ? { pwdVer } : {}),
   };
 }
