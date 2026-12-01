@@ -1,12 +1,18 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody, requireAuth, requireAdmin } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAuth, requireAdmin, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, conflictResponse } from '@/lib/api-response';
 import { createCustomerSchema } from '@/lib/validations/customer.schema';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
   if (!auth.authorized) return auth.response;
+
+  const isDriver = auth.user.role === 'DELIVERY_PARTNER';
+  if (!isDriver) {
+    const adminAuth = await requireAdmin(req);
+    if (!adminAuth.authorized) return adminAuth.response;
+  }
 
   const search = req.nextUrl.searchParams.get('search')?.trim() || '';
   const route = req.nextUrl.searchParams.get('route') || '';
@@ -16,6 +22,20 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const where: any = {};
+
+  if (isDriver) {
+    const partner = await getPartnerForUser(auth.user.id);
+    if (!partner) {
+      return successResponse([], 200, { page, limit, total: 0, totalPages: 0 });
+    }
+    where.deliveryTasks = {
+      some: {
+        trip: {
+          partnerId: partner.id,
+        },
+      },
+    };
+  }
 
   if (search) {
     where.OR = [
@@ -30,14 +50,19 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     where.route = { contains: route, mode: 'insensitive' };
   }
 
-  const [total, customers] = await Promise.all([
-    prisma.customer.count({ where }),
-    prisma.customer.findMany({
-      where,
-      skip,
-      take: limit,
-      orderBy: { createdAt: 'desc' },
-      select: {
+  const selectFields = isDriver
+    ? {
+        id: true,
+        customerCode: true,
+        name: true,
+        businessName: true,
+        phone: true,
+        address: true,
+        customerType: true,
+        type: true,
+        route: true,
+      }
+    : {
         id: true,
         customerCode: true,
         name: true,
@@ -55,7 +80,16 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         notes: true,
         createdAt: true,
         updatedAt: true,
-      },
+      };
+
+  const [total, customers] = await Promise.all([
+    prisma.customer.count({ where }),
+    prisma.customer.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: { createdAt: 'desc' },
+      select: selectFields,
     }),
   ]);
 

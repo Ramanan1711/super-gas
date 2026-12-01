@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, validateBody, requireAuth, requireAdmin } from '@/lib/api-middleware';
+import { withApiHandler, validateBody, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { updateCustomerSchema } from '@/lib/validations/customer.schema';
 
@@ -8,7 +8,7 @@ export const GET = withApiHandler(async (
   req: NextRequest,
   context?: { params?: Promise<Record<string, string | string[]>> }
 ) => {
-  const auth = await requireAuth(req);
+  const auth = await requireAdmin(req);
   if (!auth.authorized) return auth.response;
 
   const params = await context?.params;
