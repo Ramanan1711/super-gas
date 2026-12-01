@@ -1276,8 +1276,19 @@ export default function AdminSettingsPage() {
                       className="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base font-black text-slate-900 focus:outline-none focus:border-red-500"
                     />
                   </div>
-                  <div className="mt-2 text-[11px] text-slate-500">
-                    Security Deposit: ₹{pricingForm.cylinderDeposit19kg.toLocaleString()}
+                  <div className="mt-3">
+                    <label className="text-[10px] text-slate-400 font-bold block uppercase">
+                      Security Deposit (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={pricingForm.cylinderDeposit19kg}
+                      onChange={(e) =>
+                        setPricingForm({ ...pricingForm, cylinderDeposit19kg: Number(e.target.value) })
+                      }
+                      className="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-red-500"
+                    />
                   </div>
                 </div>
 
@@ -1297,8 +1308,19 @@ export default function AdminSettingsPage() {
                       className="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base font-black text-slate-900 focus:outline-none focus:border-red-500"
                     />
                   </div>
-                  <div className="mt-2 text-[11px] text-slate-500">
-                    Security Deposit: ₹{pricingForm.cylinderDeposit47kg.toLocaleString()}
+                  <div className="mt-3">
+                    <label className="text-[10px] text-slate-400 font-bold block uppercase">
+                      Security Deposit (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={pricingForm.cylinderDeposit47kg}
+                      onChange={(e) =>
+                        setPricingForm({ ...pricingForm, cylinderDeposit47kg: Number(e.target.value) })
+                      }
+                      className="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-red-500"
+                    />
                   </div>
                 </div>
 
@@ -1318,8 +1340,19 @@ export default function AdminSettingsPage() {
                       className="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-base font-black text-slate-900 focus:outline-none focus:border-red-500"
                     />
                   </div>
-                  <div className="mt-2 text-[11px] text-slate-500">
-                    Security Deposit: ₹{pricingForm.cylinderDeposit14kg.toLocaleString()}
+                  <div className="mt-3">
+                    <label className="text-[10px] text-slate-400 font-bold block uppercase">
+                      Security Deposit (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={pricingForm.cylinderDeposit14kg}
+                      onChange={(e) =>
+                        setPricingForm({ ...pricingForm, cylinderDeposit14kg: Number(e.target.value) })
+                      }
+                      className="w-full mt-1 bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:border-red-500"
+                    />
                   </div>
                 </div>
 
