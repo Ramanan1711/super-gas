@@ -219,7 +219,52 @@ export default function AdminCustomersPage() {
   const [viewDetailsCustomer, setViewDetailsCustomer] = useState<CustomerRecord | null>(null);
   const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(null);
   const [viewLedgerCustomer, setViewLedgerCustomer] = useState<CustomerRecord | null>(null);
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerSummary, setLedgerSummary] = useState<{
+    totalInvoiced: number;
+    totalPaid: number;
+    outstanding: number;
+    entries: Array<{
+      id: string;
+      referenceNumber: string;
+      type: string;
+      debit: number;
+      credit: number;
+      runningBalance: number;
+      createdAt: string;
+    }>;
+  } | null>(null);
   const [actionToast, setActionToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!viewLedgerCustomer) return;
+    let ignore = false;
+    async function loadCustomerLedger() {
+      try {
+        if (!ignore) setLedgerLoading(true);
+        const res = await fetch(`/api/customers/${viewLedgerCustomer!.id}/ledger`);
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!ignore && json.success && json.data) {
+          const entries = Array.isArray(json.data.ledger) ? json.data.ledger : [];
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const totalInvoiced = entries.reduce((s: number, e: any) => s + (Number(e.debit) || 0), 0);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const totalPaid = entries.reduce((s: number, e: any) => s + (Number(e.credit) || 0), 0);
+          const outstanding = Number(json.data.customer?.currentBalance ?? viewLedgerCustomer!.balance ?? 0);
+          setLedgerSummary({ totalInvoiced, totalPaid, outstanding, entries });
+        }
+      } catch (err) {
+        console.warn('Could not load customer ledger:', err);
+      } finally {
+        if (!ignore) setLedgerLoading(false);
+      }
+    }
+    loadCustomerLedger();
+    return () => {
+      ignore = true;
+    };
+  }, [viewLedgerCustomer]);
 
   // Auto-close action menu on window scroll or resize
   useEffect(() => {
@@ -1711,51 +1756,78 @@ export default function AdminCustomersPage() {
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
                   <span className="text-[11px] font-bold text-slate-400 block">Total Invoiced</span>
-                  <span className="text-sm font-black text-slate-900 block mt-0.5">₹24,000</span>
+                  <span className="text-sm font-black text-slate-900 block mt-0.5">
+                    {ledgerLoading
+                      ? '...'
+                      : `₹${(ledgerSummary?.totalInvoiced ?? 0).toLocaleString('en-IN')}`}
+                  </span>
                 </div>
                 <div className="bg-slate-50 border border-slate-100 rounded-xl p-3">
                   <span className="text-[11px] font-bold text-slate-400 block">Total Paid</span>
-                  <span className="text-sm font-black text-emerald-600 block mt-0.5">₹18,450</span>
+                  <span className="text-sm font-black text-emerald-600 block mt-0.5">
+                    {ledgerLoading
+                      ? '...'
+                      : `₹${(ledgerSummary?.totalPaid ?? 0).toLocaleString('en-IN')}`}
+                  </span>
                 </div>
                 <div className="bg-red-50/50 border border-red-100 rounded-xl p-3">
                   <span className="text-[11px] font-bold text-red-500 block">Outstanding</span>
                   <span className="text-sm font-black text-red-600 block mt-0.5">
-                    {viewLedgerCustomer.balanceText}
+                    {ledgerLoading
+                      ? '...'
+                      : `₹${(ledgerSummary?.outstanding ?? viewLedgerCustomer.balance).toLocaleString('en-IN')}`}
                   </span>
                 </div>
               </div>
 
               <div>
-                <h4 className="text-xs font-bold text-slate-700 mb-2">Recent Invoices & Transactions</h4>
-                <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-xs">
+                <h4 className="text-xs font-bold text-slate-700 mb-2">Recent Invoices &amp; Transactions</h4>
+                <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl overflow-hidden text-xs max-h-60 overflow-y-auto">
                   <div className="p-3 bg-slate-50 font-bold text-slate-500 grid grid-cols-4 text-[11px]">
-                    <span>Invoice #</span>
+                    <span>Reference #</span>
                     <span>Date</span>
                     <span className="text-right">Amount</span>
-                    <span className="text-right">Status</span>
+                    <span className="text-right">Type</span>
                   </div>
-                  <div className="p-3 grid grid-cols-4 items-center">
-                    <span className="font-bold text-slate-800">#INV-20261024</span>
-                    <span className="text-slate-500">24 Oct 2026</span>
-                    <span className="font-extrabold text-slate-900 text-right">
-                      {viewLedgerCustomer.balanceText}
-                    </span>
-                    <span className="text-right">
-                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700">
-                        {viewLedgerCustomer.balance > 0 ? 'Unpaid' : 'Settled'}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="p-3 grid grid-cols-4 items-center">
-                    <span className="font-bold text-slate-800">#INV-20261018</span>
-                    <span className="text-slate-500">18 Oct 2026</span>
-                    <span className="font-extrabold text-slate-900 text-right">₹7,200</span>
-                    <span className="text-right">
-                      <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                        Paid
-                      </span>
-                    </span>
-                  </div>
+                  {ledgerLoading ? (
+                    <div className="p-4 text-center text-slate-400 font-medium">Loading ledger entries...</div>
+                  ) : !ledgerSummary || ledgerSummary.entries.length === 0 ? (
+                    <div className="p-4 text-center text-slate-400 font-medium">
+                      No ledger transactions recorded for this customer yet.
+                    </div>
+                  ) : (
+                    ledgerSummary.entries.slice(0, 15).map((entry) => {
+                      const isDebit = entry.debit > 0;
+                      const amt = isDebit ? entry.debit : entry.credit;
+                      const formattedDate = new Intl.DateTimeFormat('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      }).format(new Date(entry.createdAt));
+                      return (
+                        <div key={entry.id} className="p-3 grid grid-cols-4 items-center">
+                          <span className="font-bold text-slate-800 truncate">
+                            {entry.referenceNumber || entry.type}
+                          </span>
+                          <span className="text-slate-500">{formattedDate}</span>
+                          <span className="font-extrabold text-slate-900 text-right">
+                            ₹{amt.toLocaleString('en-IN')}
+                          </span>
+                          <span className="text-right">
+                            <span
+                              className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                isDebit
+                                  ? 'bg-red-100 text-red-700'
+                                  : 'bg-emerald-100 text-emerald-700'
+                              }`}
+                            >
+                              {entry.type}
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             </div>

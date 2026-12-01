@@ -462,17 +462,7 @@ export class OperationalActivityService {
           : {}),
       };
 
-      const unifiedDeliveryCountWhere = {
-        ...(dateFilter ? { createdAt: dateFilter } : {}),
-        ...(search
-          ? {
-              OR: [
-                { cylinderType: { contains: search, mode: 'insensitive' as const } },
-                { customer: { name: { contains: search, mode: 'insensitive' as const } } },
-              ],
-            }
-          : {}),
-      };
+      const unifiedDeliveryCountWhere = unifiedDeliveryWhere;
 
       const unifiedInvoiceWhere = {
         ...(dateFilter ? { createdAt: dateFilter } : {}),
@@ -684,11 +674,6 @@ export class OperationalActivityService {
       // Slice the requested window
       const paginatedItems = unified.slice(offset, offset + limit);
 
-      // Fallback if empty database
-      if (totalCount === 0 && paginatedItems.length === 0) {
-        return getFallbackActivities(page, limit);
-      }
-
       return {
         items: paginatedItems,
         totalCount,
@@ -698,90 +683,13 @@ export class OperationalActivityService {
       };
     } catch (error) {
       console.warn('Error fetching paginated operational activities:', error);
-      return getFallbackActivities(page, limit);
+      return {
+        items: [],
+        totalCount: 0,
+        page,
+        limit,
+        totalPages: 1,
+      };
     }
   }
-}
-
-function getFallbackActivities(page: number, limit: number): PaginatedActivitiesResult {
-  const defaults: OperationalActivityItem[] = [
-    {
-      id: 'act-1',
-      dateTime: 'Today, 04:15 PM',
-      activityType: 'delivery',
-      activityLabel: 'Cylinder Delivery',
-      referenceId: 'DEL-20261024-94',
-      entityName: 'Hotel Annapoorna (CUS-00042)',
-      entitySubtitle: 'Partner: DP-003 Suresh Babu',
-      amountVolume: '6x 19kg (₹11,100)',
-      status: 'Completed',
-      statusType: 'completed',
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: 'act-2',
-      dateTime: 'Today, 03:30 PM',
-      activityType: 'payment',
-      activityLabel: 'Customer Payment',
-      referenceId: 'PAY-20261024-81',
-      entityName: 'Sri Krishna Sweets (CUS-00088)',
-      entitySubtitle: 'Bank Ref: UPI-SBIN-99214',
-      amountVolume: '₹3,700.00 (UPI)',
-      amountGreen: true,
-      status: 'Verified (FIFO)',
-      statusType: 'verified',
-      createdAt: new Date(Date.now() - 3600000).toISOString(),
-    },
-    {
-      id: 'act-3',
-      dateTime: 'Today, 02:10 PM',
-      activityType: 'invoice',
-      activityLabel: 'Invoice Generated',
-      referenceId: 'INV-20261024-89',
-      entityName: 'Rajesh Kumar (CUS-00124)',
-      entitySubtitle: 'Direct Counter Delivery',
-      amountVolume: '₹1,500.00',
-      status: 'Partially Paid',
-      statusType: 'partial',
-      createdAt: new Date(Date.now() - 7200000).toISOString(),
-    },
-    {
-      id: 'act-4',
-      dateTime: 'Today, 01:20 PM',
-      activityType: 'expense',
-      activityLabel: 'Expense Claim',
-      referenceId: 'EXP-DP-20261024-04',
-      entityName: 'DP-001 Rajesh Kumar (Diesel Van 04)',
-      entitySubtitle: 'Fuel Receipt: BPCL-4921',
-      amountVolume: '₹1,200.00',
-      status: 'Approved',
-      statusType: 'approved',
-      createdAt: new Date(Date.now() - 10800000).toISOString(),
-    },
-    {
-      id: 'act-5',
-      dateTime: 'Today, 11:45 AM',
-      activityType: 'handover',
-      activityLabel: 'Depot Cash Handover',
-      referenceId: 'CASH-20261016-001',
-      entityName: 'Suresh Babu (Van 03)',
-      entitySubtitle: 'Cash Shortage: ₹2,000 pending tally',
-      amountVolume: '₹16,500 / ₹18,500',
-      amountHighlight: true,
-      status: 'Discrepancy Flagged',
-      statusType: 'discrepancy',
-      createdAt: new Date(Date.now() - 18000000).toISOString(),
-    },
-  ];
-
-  const offset = (page - 1) * limit;
-  const items = defaults.slice(offset, offset + limit);
-
-  return {
-    items,
-    totalCount: defaults.length,
-    page,
-    limit,
-    totalPages: Math.ceil(defaults.length / limit) || 1,
-  };
 }

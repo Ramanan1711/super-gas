@@ -37,20 +37,20 @@ export default function DeliveryCompletedModal({
   const seq = String(customerIndex >= 0 ? customerIndex + 1 : 1).padStart(3, '0');
   const invoiceNo = `INV-${dateCode}-${seq}`;
 
-  // Physical stock counts (van reconciliation)
-  const allDeliveredEmpties = deliveries
-    .filter((d) => d.status === 'DELIVERED')
-    .reduce((sum, d) => sum + (d.emptyCollected || 0), 0);
-  const thisDeliveryEmpties = Object.values(emptyCollectedCounts).reduce((a, b) => a + b, 0);
+  // Physical stock counts for this completed delivery
+  const thisDeliveryEmpties =
+    selectedCategories.length > 0
+      ? Object.values(emptyCollectedCounts).reduce((a, b) => a + b, 0)
+      : (selectedDelivery.emptyCollected ?? 0);
 
   const totalFilled = selectedCategories.length > 0
     ? selectedCategories.reduce((sum, c) => sum + (categoryQuantities[c] ?? 1), 0)
-    : deliveredQuantity || 10;
+    : (deliveredQuantity ?? 0);
 
-  const totalEmpty = allDeliveredEmpties + thisDeliveryEmpties || 5;
+  const totalEmpty = thisDeliveryEmpties;
 
-  const displayPayment = amountReceived > 0 ? amountReceived : 1500;
-  const displayOutstanding = outstandingBalance > 0 ? outstandingBalance : 1500;
+  const displayPayment = Math.max(0, amountReceived ?? 0);
+  const displayOutstanding = Math.max(0, outstandingBalance ?? 0);
 
   return (
     <div className="fixed inset-0 sm:absolute z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">

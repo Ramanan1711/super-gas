@@ -39,13 +39,18 @@ export default function CustomerDetailScreen({
   const [copied, setCopied] = useState(false);
   const [showAllDeliveries, setShowAllDeliveries] = useState(false);
 
-  // Fallback / default data matching exact Figma design
-  const customerName = 'Hotel Annapoorna';
-  const customerCode = customer?.code === 'CUS-00042' ? customer.code : 'CUS-00042';
-  const customerType = 'Commercial';
-  const customerPhone = '+91 99432 11223';
+  const customerName = customer?.name || customer?.matchedDelivery?.customer?.name || 'Customer';
+  const customerCode = customer?.code || customer?.matchedDelivery?.customer?.customerCode || 'CUS-N/A';
+  const customerType = customer?.type || customer?.matchedDelivery?.customer?.type || 'Commercial';
+  const customerPhone = customer?.phone || customer?.matchedDelivery?.customer?.phone || 'Not provided';
   const customerAddress =
-    '14/2 Bypass Road, Near Mattuthavani Junction, Madurai - 625007';
+    customer?.address || customer?.matchedDelivery?.customer?.address || 'Address not available';
+
+  const matchedAmount = customer?.matchedDelivery?.amount ?? 0;
+  const isMatchedPaid = customer?.matchedDelivery?.paymentStatus === 'PAID';
+  const outstandingAmount = customer?.matchedDelivery && !isMatchedPaid ? matchedAmount : 0;
+  const paidAmount = customer?.matchedDelivery && isMatchedPaid ? matchedAmount : 0;
+  const unpaidCount = outstandingAmount > 0 ? 1 : 0;
 
   const handleCopyPhone = () => {
     navigator.clipboard?.writeText(customerPhone);
@@ -204,11 +209,11 @@ export default function CustomerDetailScreen({
                 Outstanding Balance
               </span>
               <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
-                Due across 1 invoice
+                {unpaidCount > 0 ? `Due across ${unpaidCount} invoice` : 'No pending dues'}
               </span>
             </div>
             <div className="text-xl sm:text-2xl font-black text-[#DC2626] tracking-tight">
-              ₹5,550.00
+              ₹{outstandingAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
 
@@ -218,7 +223,7 @@ export default function CustomerDetailScreen({
               Total Paid Amount
             </span>
             <span className="text-sm sm:text-base font-extrabold text-slate-900">
-              ₹18,450.00
+              ₹{paidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
           </div>
 
@@ -229,7 +234,7 @@ export default function CustomerDetailScreen({
                 Unpaid Invoices
               </span>
               <span className="text-sm font-black text-[#DC2626] block mt-0.5">
-                1 Invoice
+                {unpaidCount} {unpaidCount === 1 ? 'Invoice' : 'Invoices'}
               </span>
             </div>
             <div className="bg-[#F8FAFC] rounded-xl p-3 border border-slate-100">

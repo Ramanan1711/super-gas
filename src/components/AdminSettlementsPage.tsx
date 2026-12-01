@@ -146,6 +146,118 @@ export default function AdminSettlementsPage() {
     triggerToast('All filters reset to default');
   };
 
+  // Dynamic Growth Curve Data derived from live ledgerRecords + timeRange
+  const growthChartData = useMemo(() => {
+    const bucketMap = new Map<string, { label: string; opex: number; capex: number }>();
+    for (const rec of ledgerRecords) {
+      const dateLabel = (rec.dateTime || '').split(',')[0].trim() || 'Recent';
+      const existing = bucketMap.get(dateLabel) || { label: dateLabel, opex: 0, capex: 0 };
+      if (rec.classification === 'Investment') {
+        existing.capex += rec.amount || 0;
+      } else {
+        existing.opex += rec.amount || 0;
+      }
+      bucketMap.set(dateLabel, existing);
+    }
+
+    const limitMap: Record<string, number> = { '7D': 4, '30D': 6, '3M': 8, '6M': 10 };
+    const maxPts = limitMap[timeRange] ?? 6;
+    const rawBuckets = Array.from(bucketMap.values()).slice(0, maxPts).reverse();
+    const buckets =
+      rawBuckets.length >= 2
+        ? rawBuckets
+        : rawBuckets.length === 1
+        ? [{ label: 'Prior', opex: 0, capex: 0 }, rawBuckets[0]]
+        : [
+            { label: 'Start', opex: 0, capex: 0 },
+            { label: 'Today', opex: 0, capex: 0 },
+          ];
+
+    const maxVal = Math.max(
+      1000,
+      ...buckets.map((b) => Math.max(b.opex, b.capex))
+    );
+    const widthStart = 55;
+    const widthEnd = 590;
+    const yBottom = 165;
+    const yTop = 25;
+    const stepX = (widthEnd - widthStart) / Math.max(1, buckets.length - 1);
+
+    const points = buckets.map((b, i) => {
+      const x = Math.round(widthStart + i * stepX);
+      const opexY = Math.round(yBottom - (b.opex / maxVal) * (yBottom - yTop));
+      const capexY = Math.round(yBottom - (b.capex / maxVal) * (yBottom - yTop));
+      return { ...b, x, opexY, capexY };
+    });
+
+    const buildPath = (coords: Array<{ x: number; y: number }>) =>
+      coords.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`).join(' ');
+
+    const opexPath = buildPath(points.map((p) => ({ x: p.x, y: p.opexY })));
+    const capexPath = buildPath(points.map((p) => ({ x: p.x, y: p.capexY })));
+    const focusPoint = points[Math.floor(points.length / 2)] || points[0];
+
+    const formatAxis = (v: number) =>
+      v >= 100000 ? `₹${(v / 100000).toFixed(1)} L` : v >= 1000 ? `₹${Math.round(v / 1000)} K` : `₹${v}`;
+
+    return {
+      points,
+      opexPath,
+      capexPath,
+      opexArea: `${opexPath} L ${points[points.length - 1].x} ${yBottom} L ${points[0].x} ${yBottom} Z`,
+      capexArea: `${capexPath} L ${points[points.length - 1].x} ${yBottom} L ${points[0].x} ${yBottom} Z`,
+      focusPoint,
+      yLabels: [formatAxis(maxVal), formatAxis(Math.round(maxVal * 0.66)), formatAxis(Math.round(maxVal * 0.33)), '₹0'],
+    };
+  }, [ledgerRecords, timeRange]);
+
+  // Dynamic Donut Allocation Data derived from live ledgerRecords
+  const donutChartData = useMemo(() => {
+    const palette = ['#BC0118', '#1E293B', '#0EA5E9', '#F97316', '#CBD5E1', '#2563EB'];
+    const filtered = ledgerRecords.filter((rec) =>
+      categoryAllocationTab === 'OpEx'
+        ? rec.classification !== 'Investment'
+        : rec.classification === 'Investment'
+    );
+    const catMap = new Map<string, number>();
+    for (const rec of filtered) {
+      const cat = rec.category || 'Other';
+      catMap.set(cat, (catMap.get(cat) || 0) + (rec.amount || 0));
+    }
+    const total = Array.from(catMap.values()).reduce((s, v) => s + v, 0);
+    const circumference = 2 * Math.PI * 38; // ~238.76
+    const slices = Array.from(catMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .reduce<
+        Array<{
+          name: string;
+          amount: number;
+          pct: number;
+          color: string;
+          dashArray: string;
+          dashOffset: string;
+          nextCumulative: number;
+        }>
+      >((acc, [name, amount], idx) => {
+        const prevCumulative = acc.length > 0 ? acc[acc.length - 1].nextCumulative : 0;
+        const pct = total > 0 ? Math.round((amount / total) * 100) : 0;
+        const arcLen = total > 0 ? (amount / total) * circumference : 0;
+        acc.push({
+          name,
+          amount,
+          pct,
+          color: palette[idx % palette.length],
+          dashArray: `${arcLen.toFixed(1)} ${circumference.toFixed(2)}`,
+          dashOffset: (-prevCumulative).toFixed(1),
+          nextCumulative: prevCumulative + arcLen,
+        });
+        return acc;
+      }, []);
+
+    return { total, slices };
+  }, [ledgerRecords, categoryAllocationTab]);
+
   const handleExportCSV = () => {
     const headers = [
       'Record ID',
@@ -242,43 +354,7 @@ export default function AdminSettlementsPage() {
 
         const liveRecords: SettlementLedgerRecord[] = [];
 
-        // 1. Registered Capital Assets (CapEx)
-        liveRecords.push(
-          {
-            id: 'asset-cyl-pool',
-            recordId: 'AST-CYL-8820',
-            dateTime: '01 Oct 2026, 09:00 AM',
-            classification: 'Investment',
-            category: 'Cylinder Deposits',
-            assetPayee: 'Depot Cylinder Pool (80 Units)',
-            narrative: 'Depot stock security & capital cylinder float (60x 14.2kg + 20x 19kg)',
-            depotHub: 'HQ Central',
-            amount: 150000,
-            amountNote: 'Capital Asset Registered',
-            amountNoteType: 'success',
-            paymentStatus: 'Paid (Bank)',
-            auditStatus: 'Approved',
-            hasActionReview: false,
-          },
-          {
-            id: 'asset-fleet-van',
-            recordId: 'AST-VEH-4821',
-            dateTime: '05 Oct 2026, 11:30 AM',
-            classification: 'Investment',
-            category: 'Vehicle Purchases',
-            assetPayee: 'Tata Ace Fleet Van (TN 58 AX 4821)',
-            narrative: 'Primary route delivery vehicle capital acquisition',
-            depotHub: 'HQ Central',
-            amount: 190000,
-            amountNote: 'Capital Asset Registered',
-            amountNoteType: 'success',
-            paymentStatus: 'Paid (Bank)',
-            auditStatus: 'Approved',
-            hasActionReview: false,
-          }
-        );
-
-        // 2. Load Settlements & Handovers
+        // 1. Load Settlements & Handovers
         if (settlementsRes.ok) {
           const result = await settlementsRes.json();
           const rawSettlements = Array.isArray(result.data?.settlements)
@@ -717,24 +793,27 @@ export default function AdminSettlementsPage() {
 
                 {/* SVG Curve Canvas with Floating Tooltip */}
                 <div className="relative mt-5 w-full h-[230px] select-none">
-                  {/* Floating Tooltip matching attached reference */}
-                  {showTooltip && (
+                  {/* Floating Tooltip driven by live ledger data */}
+                  {showTooltip && growthChartData.focusPoint && (
                     <div
-                      className="absolute left-[34%] top-[12%] z-10 bg-[#1E293B] text-white rounded-xl p-3 shadow-2xl border border-slate-700/60 text-xs space-y-1.5 min-w-[220px] pointer-events-none transition-all duration-300"
+                      className="absolute left-[34%] top-[12%] z-10 bg-[#1E293B] text-white rounded-xl p-3 shadow-2xl border border-slate-700/60 text-xs space-y-1.5 min-w-[200px] pointer-events-none transition-all duration-300"
                     >
                       <div className="text-[11px] font-bold text-slate-300 border-b border-slate-700/80 pb-1">
-                        15 Oct 2026 Batch
+                        {growthChartData.focusPoint.label} ({timeRange})
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-100">
                         <span className="w-2 h-2 rounded-full bg-[#BC0118] shrink-0"></span>
                         <span>OpEx:</span>
-                        <strong className="text-white font-bold">₹8,400.00</strong>
+                        <strong className="text-white font-bold">
+                          ₹{growthChartData.focusPoint.opex.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </strong>
                       </div>
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-100">
                         <span className="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
                         <span>CapEx:</span>
-                        <strong className="text-white font-bold">₹1,20,000.00</strong>
-                        <span className="text-slate-400 font-normal text-[10px]">(Tata Ace EV)</span>
+                        <strong className="text-white font-bold">
+                          ₹{growthChartData.focusPoint.capex.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </strong>
                       </div>
                     </div>
                   )}
@@ -763,62 +842,67 @@ export default function AdminSettlementsPage() {
                     <line x1="45" y1="165" x2="600" y2="165" stroke="#E2E8F0" />
 
                     {/* Y Axis Labels */}
-                    <text x="35" y="24" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">₹2.0 L</text>
-                    <text x="35" y="69" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">₹1.5 L</text>
-                    <text x="35" y="119" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">₹50 K</text>
-                    <text x="35" y="169" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">₹0</text>
+                    <text x="35" y="24" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">{growthChartData.yLabels[0]}</text>
+                    <text x="35" y="69" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">{growthChartData.yLabels[1]}</text>
+                    <text x="35" y="119" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">{growthChartData.yLabels[2]}</text>
+                    <text x="35" y="169" textAnchor="end" className="text-[10px] font-semibold fill-slate-400">{growthChartData.yLabels[3]}</text>
 
                     {/* Vertical guideline for active tooltip */}
                     <line
-                      x1="240"
+                      x1={growthChartData.focusPoint.x}
                       y1="20"
-                      x2="240"
+                      x2={growthChartData.focusPoint.x}
                       y2="165"
                       stroke="#CBD5E1"
                       strokeDasharray="2 2"
                       strokeWidth="1.5"
                     />
 
-                    {/* CapEx (Investments) Curve: Starts high, dips in middle, rises back up */}
+                    {/* CapEx (Investments) Curve */}
                     <path
-                      d="M 50 45 C 100 48, 150 75, 200 95 C 240 108, 300 120, 360 115 C 420 110, 480 80, 530 60 C 570 45, 590 35, 600 30"
+                      d={growthChartData.capexPath}
                       fill="none"
                       stroke="#1E293B"
                       strokeWidth="2.5"
                     />
                     <path
-                      d="M 50 45 C 100 48, 150 75, 200 95 C 240 108, 300 120, 360 115 C 420 110, 480 80, 530 60 C 570 45, 590 35, 600 30 L 600 165 L 50 165 Z"
+                      d={growthChartData.capexArea}
                       fill="url(#capexGrad)"
                     />
 
-                    {/* OpEx Curve (Red): Stays lower with gentle variation */}
+                    {/* OpEx Curve (Red) */}
                     <path
-                      d="M 50 142 C 100 140, 150 148, 200 135 C 240 125, 290 122, 340 128 C 400 135, 460 130, 510 122 C 550 118, 580 114, 600 112"
+                      d={growthChartData.opexPath}
                       fill="none"
                       stroke="#BC0118"
                       strokeWidth="2.5"
                     />
                     <path
-                      d="M 50 142 C 100 140, 150 148, 200 135 C 240 125, 290 122, 340 128 C 400 135, 460 130, 510 122 C 550 118, 580 114, 600 112 L 600 165 L 50 165 Z"
+                      d={growthChartData.opexArea}
                       fill="url(#opexGrad)"
                     />
 
                     {/* Tooltip Target Dots */}
                     <g className="cursor-pointer" onClick={() => setShowTooltip(!showTooltip)}>
-                      <circle cx="240" cy="125" r="4" fill="#BC0118" />
-                      <circle cx="240" cy="125" r="7" fill="none" stroke="#BC0118" strokeWidth="1.5" opacity="0.6" />
+                      <circle cx={growthChartData.focusPoint.x} cy={growthChartData.focusPoint.opexY} r="4" fill="#BC0118" />
+                      <circle cx={growthChartData.focusPoint.x} cy={growthChartData.focusPoint.opexY} r="7" fill="none" stroke="#BC0118" strokeWidth="1.5" opacity="0.6" />
 
-                      <circle cx="240" cy="108" r="4" fill="#1E293B" />
-                      <circle cx="240" cy="108" r="7" fill="none" stroke="#1E293B" strokeWidth="1.5" opacity="0.6" />
+                      <circle cx={growthChartData.focusPoint.x} cy={growthChartData.focusPoint.capexY} r="4" fill="#1E293B" />
+                      <circle cx={growthChartData.focusPoint.x} cy={growthChartData.focusPoint.capexY} r="7" fill="none" stroke="#1E293B" strokeWidth="1.5" opacity="0.6" />
                     </g>
 
                     {/* X Axis Labels */}
-                    <text x="65" y="185" textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">01 Oct</text>
-                    <text x="160" y="185" textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">05 Oct</text>
-                    <text x="240" y="185" textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">10 Oct</text>
-                    <text x="340" y="185" textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">15 Oct</text>
-                    <text x="440" y="185" textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">20 Oct</text>
-                    <text x="560" y="185" textAnchor="middle" className="text-[10px] font-semibold fill-slate-400">24 Oct</text>
+                    {growthChartData.points.map((pt) => (
+                      <text
+                        key={pt.label}
+                        x={pt.x}
+                        y="185"
+                        textAnchor="middle"
+                        className="text-[10px] font-semibold fill-slate-400"
+                      >
+                        {pt.label}
+                      </text>
+                    ))}
                   </svg>
                 </div>
               </div>
@@ -880,98 +964,29 @@ export default function AdminSettlementsPage() {
                   {/* Donut Chart SVG */}
                   <div className="relative w-32 h-32 shrink-0">
                     <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                      {categoryAllocationTab === 'OpEx' ? (
-                        <>
-                          {/* Segment 1: Salaries & Wages 42% (Red) */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="38"
-                            fill="transparent"
-                            stroke="#BC0118"
-                            strokeWidth="14"
-                            strokeDasharray="100.3 238.76"
-                            strokeDashoffset="0"
-                          />
-                          {/* Segment 2: Fuel & Transport 26% (Dark Slate) */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="38"
-                            fill="transparent"
-                            stroke="#1E293B"
-                            strokeWidth="14"
-                            strokeDasharray="62.1 238.76"
-                            strokeDashoffset="-100.3"
-                          />
-                          {/* Segment 3: Depot Repairs 14% (Cyan/Teal) */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="38"
-                            fill="transparent"
-                            stroke="#0EA5E9"
-                            strokeWidth="14"
-                            strokeDasharray="33.4 238.76"
-                            strokeDashoffset="-162.4"
-                          />
-                          {/* Segment 4: Depot Utilities 12% (Orange) */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="38"
-                            fill="transparent"
-                            stroke="#F97316"
-                            strokeWidth="14"
-                            strokeDasharray="28.6 238.76"
-                            strokeDashoffset="-195.8"
-                          />
-                          {/* Segment 5: Office & Admin 6% (Light Slate) */}
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="38"
-                            fill="transparent"
-                            stroke="#CBD5E1"
-                            strokeWidth="14"
-                            strokeDasharray="14.3 238.76"
-                            strokeDashoffset="-224.4"
-                          />
-                        </>
+                      {donutChartData.slices.length === 0 ? (
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r="38"
+                          fill="transparent"
+                          stroke="#E2E8F0"
+                          strokeWidth="14"
+                        />
                       ) : (
-                        <>
-                          {/* CapEx Donut */}
+                        donutChartData.slices.map((slice) => (
                           <circle
+                            key={slice.name}
                             cx="50"
                             cy="50"
                             r="38"
                             fill="transparent"
-                            stroke="#2563EB"
+                            stroke={slice.color}
                             strokeWidth="14"
-                            strokeDasharray="126.5 238.76"
-                            strokeDashoffset="0"
+                            strokeDasharray={slice.dashArray}
+                            strokeDashoffset={slice.dashOffset}
                           />
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="38"
-                            fill="transparent"
-                            stroke="#1E293B"
-                            strokeWidth="14"
-                            strokeDasharray="76.4 238.76"
-                            strokeDashoffset="-126.5"
-                          />
-                          <circle
-                            cx="50"
-                            cy="50"
-                            r="38"
-                            fill="transparent"
-                            stroke="#0EA5E9"
-                            strokeWidth="14"
-                            strokeDasharray="35.8 238.76"
-                            strokeDashoffset="-202.9"
-                          />
-                        </>
+                        ))
                       )}
                     </svg>
 
@@ -981,99 +996,37 @@ export default function AdminSettlementsPage() {
                         Total
                       </span>
                       <span className="text-base font-black text-slate-900 leading-tight">
-                        {categoryAllocationTab === 'OpEx'
-                          ? `₹${kpiMetrics.opexTotal >= 1000 ? `${(kpiMetrics.opexTotal / 1000).toFixed(1)}K` : kpiMetrics.opexTotal}`
-                          : `₹${kpiMetrics.capexTotal >= 1000 ? `${(kpiMetrics.capexTotal / 1000).toFixed(0)}K` : kpiMetrics.capexTotal}`}
+                        {donutChartData.total >= 1000
+                          ? `₹${(donutChartData.total / 1000).toFixed(1)}K`
+                          : `₹${donutChartData.total}`}
                       </span>
                     </div>
                   </div>
 
                   {/* Category Breakdown Rows */}
                   <div className="flex-1 w-full space-y-2 text-xs">
-                    {categoryAllocationTab === 'OpEx' ? (
-                      <>
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#BC0118]"></span>
-                            <span className="font-semibold text-slate-700">Salaries &amp; Wages</span>
-                          </div>
-                          <div className="font-extrabold text-slate-900">
-                            ₹20,265 <span className="text-slate-400 font-normal text-[11px] ml-1">42%</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#1E293B]"></span>
-                            <span className="font-semibold text-slate-700">Fuel &amp; Transport</span>
-                          </div>
-                          <div className="font-extrabold text-slate-900">
-                            ₹12,545 <span className="text-slate-400 font-normal text-[11px] ml-1">26%</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#0EA5E9]"></span>
-                            <span className="font-semibold text-slate-700">Depot Repairs</span>
-                          </div>
-                          <div className="font-extrabold text-slate-900">
-                            ₹6,750 <span className="text-slate-400 font-normal text-[11px] ml-1">14%</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#F97316]"></span>
-                            <span className="font-semibold text-slate-700">Depot Utilities</span>
-                          </div>
-                          <div className="font-extrabold text-slate-900">
-                            ₹5,790 <span className="text-slate-400 font-normal text-[11px] ml-1">12%</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#CBD5E1]"></span>
-                            <span className="font-semibold text-slate-700">Office &amp; Admin</span>
-                          </div>
-                          <div className="font-extrabold text-slate-900">
-                            ₹2,900 <span className="text-slate-400 font-normal text-[11px] ml-1">6%</span>
-                          </div>
-                        </div>
-                      </>
+                    {donutChartData.slices.length === 0 ? (
+                      <div className="text-slate-400 text-xs font-medium py-4 text-center">
+                        No {categoryAllocationTab} entries recorded yet.
+                      </div>
                     ) : (
-                      <>
-                        <div className="flex items-center justify-between">
+                      donutChartData.slices.map((slice) => (
+                        <div key={slice.name} className="flex items-center justify-between">
                           <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#2563EB]"></span>
-                            <span className="font-semibold text-slate-700">Cylinder Deposits</span>
+                            <span
+                              className="w-2 h-2 rounded-full"
+                              style={{ backgroundColor: slice.color }}
+                            ></span>
+                            <span className="font-semibold text-slate-700">{slice.name}</span>
                           </div>
                           <div className="font-extrabold text-slate-900">
-                            ₹1,80,000 <span className="text-slate-400 font-normal text-[11px] ml-1">53%</span>
+                            ₹{slice.amount.toLocaleString('en-IN')}{' '}
+                            <span className="text-slate-400 font-normal text-[11px] ml-1">
+                              {slice.pct}%
+                            </span>
                           </div>
                         </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#1E293B]"></span>
-                            <span className="font-semibold text-slate-700">Fleet &amp; Vehicles</span>
-                          </div>
-                          <div className="font-extrabold text-slate-900">
-                            ₹1,10,000 <span className="text-slate-400 font-normal text-[11px] ml-1">32%</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#0EA5E9]"></span>
-                            <span className="font-semibold text-slate-700">Depot Racks &amp; Infra</span>
-                          </div>
-                          <div className="font-extrabold text-slate-900">
-                            ₹50,000 <span className="text-slate-400 font-normal text-[11px] ml-1">15%</span>
-                          </div>
-                        </div>
-                      </>
+                      ))
                     )}
                   </div>
                 </div>

@@ -7,6 +7,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
   if (!auth.authorized) return auth.response;
 
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
 
   const [
@@ -22,6 +25,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     invoiceAgg,
     recentTasks,
     recentSettlements,
+    digitalPaymentsAgg,
+    outstandingAgg,
+    partiallyPaidCount,
+    recentExpenses,
+    activePartnersCustody,
   ] = await Promise.all([
     prisma.customer.count(),
     prisma.deliveryPartner.count({ where: { status: { in: ['ACTIVE', 'ON_DUTY'] } } }),
@@ -61,12 +69,41 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       where: {
         businessDate: { gte: thirtyDaysAgo },
       },
-      select: {
-        businessDate: true,
-        cashExpected: true,
-        cashHandedOver: true,
+      include: {
+        partner: { select: { name: true, partnerCode: true } },
       },
-      orderBy: { businessDate: 'asc' },
+      orderBy: { businessDate: 'desc' },
+    }),
+    prisma.paymentTransaction.aggregate({
+      where: { paymentMethod: { in: ['UPI_QR', 'BANK_TRANSFER'] } },
+      _sum: { amount: true },
+    }),
+    prisma.customer.aggregate({
+      where: { currentBalance: { gt: 0 } },
+      _sum: { currentBalance: true },
+    }),
+    prisma.invoice.count({
+      where: { paymentStatus: 'PARTIALLY_PAID' },
+    }),
+    prisma.expenseClaim.findMany({
+      where: { claimDate: { gte: monthStart } },
+      include: {
+        partner: { select: { name: true, partnerCode: true } },
+      },
+      orderBy: { claimDate: 'desc' },
+    }),
+    prisma.deliveryPartner.findMany({
+      where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+      include: {
+        assignedVehicle: {
+          include: { inventory: true },
+        },
+        settlements: {
+          orderBy: { businessDate: 'desc' },
+          take: 1,
+        },
+      },
+      take: 10,
     }),
   ]);
 
@@ -104,8 +141,6 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const activeVehicles = totalVehicles;
 
   // Build live chart series for Today (6 x 4h slots), 7 Days, and 30 Days (5 x 6-day buckets)
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
   const todaySlots = [
     { label: '08:00', startH: 0, endH: 10 },
@@ -189,6 +224,90 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     },
   ];
 
+  const totalDeliv = pendingDeliveries + completedDeliveries;
+  const completionRate = totalDeliv > 0 ? Math.round((completedDeliveries / totalDeliv) * 100) : 0;
+
+  // Live financial & operational summaries
+  const upiCollected = digitalPaymentsAgg._sum.amount ?? 0;
+  const totalOutstanding = outstandingAgg._sum.currentBalance ?? 0;
+
+  let expensesToday = 0;
+  let pendingTotal = 0;
+  let approvedTodayAmount = 0;
+  let approvedTodayCount = 0;
+  let rejectedTodayCount = 0;
+  let monthlyExpenseTotal = 0;
+  let latestPendingClaim: {
+    id: string;
+    claimNumber: string;
+    categoryLabel: string;
+    amount: number;
+    description: string | null;
+    partnerName: string;
+    status: string;
+  } | null = null;
+
+  for (const exp of recentExpenses) {
+    monthlyExpenseTotal += exp.amount || 0;
+    const isToday = exp.claimDate >= todayStart;
+    if (isToday) expensesToday += exp.amount || 0;
+    if (exp.status === 'PENDING') {
+      pendingTotal += exp.amount || 0;
+      if (!latestPendingClaim) {
+        latestPendingClaim = {
+          id: exp.id,
+          claimNumber: exp.claimNumber,
+          categoryLabel: exp.categoryLabel || exp.category,
+          amount: exp.amount,
+          description: exp.description,
+          partnerName: exp.partner?.name || 'Delivery Partner',
+          status: exp.status,
+        };
+      }
+    } else if (exp.status === 'APPROVED' && isToday) {
+      approvedTodayAmount += exp.amount || 0;
+      approvedTodayCount += 1;
+    } else if (exp.status === 'REJECTED' && isToday) {
+      rejectedTodayCount += 1;
+    }
+  }
+
+  const awaitingSettlements = recentSettlements.filter((s: { status: string }) => s.status !== 'VERIFIED');
+  const settlementExpected = recentSettlements.reduce((sum: number, s: { cashExpected: number }) => sum + (s.cashExpected || 0), 0);
+  const settlementHandedOver = recentSettlements.reduce((sum: number, s: { cashHandedOver: number }) => sum + (s.cashHandedOver || 0), 0);
+  const settlementShortfall = recentSettlements.reduce((sum: number, s: { remainingBalance: number }) => sum + (s.remainingBalance || 0), 0);
+  const flaggedSettlement = awaitingSettlements.find((s: { remainingBalance: number }) => (s.remainingBalance || 0) > 0) || awaitingSettlements[0] || null;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const custodyRows = activePartnersCustody.map((p: any) => {
+    const invList = p.assignedVehicle?.inventory || [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const filledHeld = invList.reduce((s: number, i: any) => s + (i.filledCount || 0), 0);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const emptyHeld = invList.reduce((s: number, i: any) => s + (i.emptyCount || 0), 0);
+    const latestSet = p.settlements?.[0];
+    const settlementStatus = !latestSet
+      ? 'Not Submitted'
+      : latestSet.status === 'VERIFIED'
+      ? 'Verified'
+      : latestSet.status === 'PENDING_VERIFICATION'
+      ? 'Submitted'
+      : 'Under Review';
+
+    return {
+      id: p.id,
+      name: p.name,
+      partnerCode: p.partnerCode,
+      phone: p.phone,
+      filledHeld,
+      emptyHeld,
+      capacity: p.assignedVehicle?.capacity || 30,
+      settlementStatus,
+    };
+  });
+
+  const highestEmptiesPartner = [...custodyRows].sort((a, b) => b.emptyHeld - a.emptyHeld)[0] || null;
+
   return successResponse({
     totalRevenue,
     todayCollection,
@@ -197,6 +316,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     warehouseCylinders: totalDepotCylinders,
     vanCylinders: totalVehicleCylinders,
     customerHolding,
+    completionRate,
+    upiCollected,
+    totalOutstanding,
+    partiallyPaidCount,
+    expensesToday,
     charts: {
       movement: {
         Today: todayMovement,
@@ -218,6 +342,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       vanCylinders: totalVehicleCylinders,
       completedDeliveries,
       pendingDeliveries,
+      completionRate,
     },
     fleet: {
       activeDrivers: totalDrivers,
@@ -227,13 +352,34 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     deliveries: {
       pending: pendingDeliveries,
       completed: completedDeliveries,
-      totalToday: pendingDeliveries + completedDeliveries,
+      totalToday: totalDeliv,
+      completionRate,
     },
     cashReconciliation: {
       cashExpected: todaySettlement?.cashExpected || 0,
       cashReceived: todaySettlement?.cashHandedOver || 0,
       pendingHandover: todaySettlement?.remainingBalance || 0,
       settlementStatus: todaySettlement?.status || 'VERIFIED',
+    },
+    settlementSummary: {
+      awaitingReviewCount: awaitingSettlements.length,
+      totalExpected: settlementExpected,
+      totalHandedOver: settlementHandedOver,
+      totalShortfall: settlementShortfall,
+      flaggedPartnerLabel: flaggedSettlement?.partner
+        ? `${flaggedSettlement.partner.name} - ${flaggedSettlement.partner.partnerCode}`
+        : null,
+    },
+    custodyRows,
+    highestEmptiesPartner,
+    expenseSummary: {
+      pendingCount: pendingExpenseClaims,
+      pendingTotal,
+      approvedTodayAmount,
+      approvedTodayCount,
+      rejectedTodayCount,
+      monthlyTotal: monthlyExpenseTotal,
+      latestPendingClaim,
     },
     inventory: {
       depotFilled: totalFilledCylinders,

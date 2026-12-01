@@ -41,6 +41,66 @@ export default function AdminDashboard() {
   const [completedDeliveries, setCompletedDeliveries] = useState<number>(0);
   const [emptyAvailable, setEmptyAvailable] = useState<number>(0);
   const [overallEmpty, setOverallEmpty] = useState<number>(0);
+  const [completionRate, setCompletionRate] = useState<number>(0);
+  const [depotFilled, setDepotFilled] = useState<number>(0);
+  const [upiCollected, setUpiCollected] = useState<number>(0);
+  const [totalOutstanding, setTotalOutstanding] = useState<number>(0);
+  const [partiallyPaidCount, setPartiallyPaidCount] = useState<number>(0);
+  const [expensesToday, setExpensesToday] = useState<number>(0);
+  const [settlementSummary, setSettlementSummary] = useState<{
+    awaitingReviewCount: number;
+    totalExpected: number;
+    totalHandedOver: number;
+    totalShortfall: number;
+    flaggedPartnerLabel: string | null;
+  }>({
+    awaitingReviewCount: 0,
+    totalExpected: 0,
+    totalHandedOver: 0,
+    totalShortfall: 0,
+    flaggedPartnerLabel: null,
+  });
+  const [custodyRows, setCustodyRows] = useState<
+    Array<{
+      id: string;
+      name: string;
+      partnerCode: string;
+      phone: string;
+      filledHeld: number;
+      emptyHeld: number;
+      capacity: number;
+      settlementStatus: string;
+    }>
+  >([]);
+  const [highestEmptiesPartner, setHighestEmptiesPartner] = useState<{
+    name: string;
+    emptyHeld: number;
+  } | null>(null);
+  const [expenseSummary, setExpenseSummary] = useState<{
+    pendingCount: number;
+    pendingTotal: number;
+    approvedTodayAmount: number;
+    approvedTodayCount: number;
+    rejectedTodayCount: number;
+    monthlyTotal: number;
+    latestPendingClaim: {
+      id: string;
+      claimNumber: string;
+      categoryLabel: string;
+      amount: number;
+      description: string | null;
+      partnerName: string;
+      status: string;
+    } | null;
+  }>({
+    pendingCount: 0,
+    pendingTotal: 0,
+    approvedTodayAmount: 0,
+    approvedTodayCount: 0,
+    rejectedTodayCount: 0,
+    monthlyTotal: 0,
+    latestPendingClaim: null,
+  });
   const [isSyncing, setIsSyncing] = useState(false);
 
   type MovementPoint = { label: string; filled: number; empty: number };
@@ -165,7 +225,17 @@ export default function AdminDashboard() {
 
         if (d.cylindersInCirculation !== undefined) setCylindersInCirculation(d.cylindersInCirculation);
         if (d.deliveries?.completed !== undefined) setCompletedDeliveries(d.deliveries.completed);
+        if (d.completionRate !== undefined) setCompletionRate(d.completionRate);
+        if (d.inventory?.depotFilled !== undefined) setDepotFilled(d.inventory.depotFilled);
         if (d.inventory?.depotEmpty !== undefined) setEmptyAvailable(d.inventory.depotEmpty);
+        if (d.upiCollected !== undefined) setUpiCollected(d.upiCollected);
+        if (d.totalOutstanding !== undefined) setTotalOutstanding(d.totalOutstanding);
+        if (d.partiallyPaidCount !== undefined) setPartiallyPaidCount(d.partiallyPaidCount);
+        if (d.expensesToday !== undefined) setExpensesToday(d.expensesToday);
+        if (d.settlementSummary) setSettlementSummary(d.settlementSummary);
+        if (Array.isArray(d.custodyRows)) setCustodyRows(d.custodyRows);
+        if (d.highestEmptiesPartner !== undefined) setHighestEmptiesPartner(d.highestEmptiesPartner);
+        if (d.expenseSummary) setExpenseSummary(d.expenseSummary);
         if (d.customerHolding !== undefined) {
           setOverallEmpty(d.customerHolding);
         } else if (d.inventory?.customerHolding !== undefined) {
@@ -395,7 +465,7 @@ export default function AdminDashboard() {
               </div>
               <p className="text-3xl font-black text-slate-900 tracking-tight">{completedDeliveries}</p>
               <div className="flex items-center gap-1 text-xs">
-                <span className="font-bold text-[#16A34A]">87%</span>
+                <span className="font-bold text-[#16A34A]">{completionRate}%</span>
                 <span className="text-slate-400 font-medium">completion rate</span>
               </div>
             </div>
@@ -766,7 +836,9 @@ export default function AdminDashboard() {
                     Verified
                   </span>
                 </div>
-                <p className="text-xl font-black text-[#16A34A] tracking-tight">₹55,000</p>
+                <p className="text-xl font-black text-[#16A34A] tracking-tight">
+                  ₹{upiCollected.toLocaleString('en-IN')}
+                </p>
                 <p className="text-[11px] text-[#16A34A] font-semibold pt-1">
                   Direct bank settlement
                 </p>
@@ -780,9 +852,11 @@ export default function AdminDashboard() {
                   </span>
                   <CreditCard className="w-3.5 h-3.5 text-amber-500" />
                 </div>
-                <p className="text-xl font-black text-[#EA580C] tracking-tight">₹25,000</p>
+                <p className="text-xl font-black text-[#EA580C] tracking-tight">
+                  ₹{totalOutstanding.toLocaleString('en-IN')}
+                </p>
                 <p className="text-[11px] text-slate-400 font-medium pt-1">
-                  Unpaid customer balance on today&apos;s invoices
+                  Unpaid customer balance across ledger
                 </p>
               </div>
 
@@ -794,7 +868,9 @@ export default function AdminDashboard() {
                   </span>
                   <Receipt className="w-3.5 h-3.5 text-slate-400" />
                 </div>
-                <p className="text-xl font-black text-slate-900 tracking-tight">₹3,500</p>
+                <p className="text-xl font-black text-slate-900 tracking-tight">
+                  ₹{expensesToday.toLocaleString('en-IN')}
+                </p>
                 <p className="text-[11px] text-slate-400 font-medium pt-1">
                   Driver & fuel operational claims
                 </p>
@@ -844,29 +920,34 @@ export default function AdminDashboard() {
                     </span>
                   </div>
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-3xl font-black text-slate-900">180</span>
+                    <span className="text-3xl font-black text-slate-900">{depotFilled}</span>
                     <span className="text-xs font-medium text-slate-500">units</span>
                   </div>
 
                   {/* Progress Bar (Threshold: 200 units) */}
                   <div className="space-y-1">
                     <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
-                      <div className="w-[75%] h-full bg-[#E81B24] rounded-full"></div>
+                      <div
+                        className="h-full bg-[#E81B24] rounded-full transition-all"
+                        style={{ width: `${Math.min(100, Math.round((depotFilled / 200) * 100))}%` }}
+                      ></div>
                     </div>
                     <p className="text-[10px] text-slate-400 font-medium">Threshold: 200 units</p>
                   </div>
                 </div>
 
                 {/* Warning Alert Banner */}
-                <div className="bg-[#FFFBEB] border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <div className="text-xs text-amber-800 leading-snug">
-                    <span className="font-extrabold block">Low Stock Alert</span>
-                    <p className="text-[11px] text-amber-700 mt-0.5">
-                      Filled cylinder stock (180 units) is below the configured reorder threshold of 200 units. Indent replenishment backlog.
-                    </p>
+                {depotFilled < 200 && (
+                  <div className="bg-[#FFFBEB] border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="text-xs text-amber-800 leading-snug">
+                      <span className="font-extrabold block">Low Stock Alert</span>
+                      <p className="text-[11px] text-amber-700 mt-0.5">
+                        Filled cylinder stock ({depotFilled} units) is below the configured reorder threshold of 200 units. Indent replenishment backlog.
+                      </p>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               <p className="text-[10px] text-slate-400 font-medium pt-2">
@@ -907,7 +988,9 @@ export default function AdminDashboard() {
                       </span>
                     </div>
                     <div className="flex items-baseline gap-1 mt-1">
-                      <span className="text-xl font-black text-slate-900">3</span>
+                      <span className="text-xl font-black text-slate-900">
+                        {settlementSummary.awaitingReviewCount}
+                      </span>
                       <span className="text-xs font-medium text-slate-500">shifts</span>
                     </div>
                     <span className="text-[10px] text-slate-400 block mt-0.5">
@@ -920,7 +1003,7 @@ export default function AdminDashboard() {
                       CASH EXPECTED
                     </span>
                     <span className="text-xl font-black text-slate-900 block mt-1">
-                      ₹18,500
+                      ₹{settlementSummary.totalExpected.toLocaleString('en-IN')}
                     </span>
                     <span className="text-[10px] text-slate-400 block mt-0.5">
                       Calculated via invoices
@@ -932,7 +1015,7 @@ export default function AdminDashboard() {
                       CASH RETURNED
                     </span>
                     <span className="text-xl font-black text-[#16A34A] block mt-1">
-                      ₹16,500
+                      ₹{settlementSummary.totalHandedOver.toLocaleString('en-IN')}
                     </span>
                     <span className="text-[10px] text-slate-400 block mt-0.5">
                       Verified physical cash
@@ -945,11 +1028,11 @@ export default function AdminDashboard() {
                         CASH MISMATCH
                       </span>
                       <span className="bg-[#FEE2E2] text-[#DC2626] text-[9px] font-bold px-1.5 py-0.5 rounded">
-                        Shortfall
+                        {settlementSummary.totalShortfall > 0 ? 'Shortfall' : 'Clear'}
                       </span>
                     </div>
                     <span className="text-xl font-black text-[#DC2626] block mt-1">
-                      ₹2,000
+                      ₹{settlementSummary.totalShortfall.toLocaleString('en-IN')}
                     </span>
                     <span className="text-[10px] text-slate-400 block mt-0.5">
                       Requires audit check
@@ -958,12 +1041,15 @@ export default function AdminDashboard() {
                 </div>
 
                 {/* Shortfall Alert */}
-                <div className="bg-[#FEF2F2] border border-red-200 rounded-xl p-3 flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                  <p className="text-xs text-red-700 leading-snug">
-                    <span className="font-extrabold">Unresolved Shortfall:</span> Cash shortfall detected across 1 pending delivery partner shift (Suresh Babu - DP-02).
-                  </p>
-                </div>
+                {settlementSummary.totalShortfall > 0 && (
+                  <div className="bg-[#FEF2F2] border border-red-200 rounded-xl p-3 flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <p className="text-xs text-red-700 leading-snug">
+                      <span className="font-extrabold">Unresolved Shortfall:</span> Cash shortfall detected across {settlementSummary.awaitingReviewCount} pending shift(s)
+                      {settlementSummary.flaggedPartnerLabel ? ` (${settlementSummary.flaggedPartnerLabel})` : ''}.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <p className="text-[10px] text-slate-400 font-medium pt-2">
@@ -1005,125 +1091,79 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {/* Row 1: Rajesh Kumar */}
-                  <tr className="hover:bg-slate-50/70 transition">
-                    <td className="py-3.5 pl-1">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                          RK
-                        </div>
-                        <div>
-                          <p className="font-extrabold text-slate-900">Rajesh Kumar</p>
-                          <p className="text-[11px] text-slate-400">ID: DP-01 · +91 98401 23450</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 text-center">
-                      <span className="inline-block bg-[#FEE2E2] text-[#DC2626] font-bold text-xs px-3 py-1 rounded-full">
-                        10 Filled
-                      </span>
-                    </td>
-                    <td className="py-3.5 text-center">
-                      <span className="inline-block bg-[#EFF6FF] text-[#2563EB] font-bold text-xs px-3 py-1 rounded-full">
-                        15 Empty
-                      </span>
-                    </td>
-                    <td className="py-3.5">
-                      <div className="space-y-1 max-w-[140px]">
-                        <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                          <div className="w-[83%] h-full bg-slate-900 rounded-full"></div>
-                        </div>
-                        <span className="text-[10px] text-slate-500 font-medium block">
-                          25 / 30 slots
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 text-right pr-1">
-                      <span className="inline-block bg-slate-100 text-slate-600 text-xs font-semibold px-3 py-1 rounded-full">
-                        Not Submitted
-                      </span>
-                    </td>
-                  </tr>
-
-                  {/* Row 2: Mohamed Irfan */}
-                  <tr className="hover:bg-slate-50/70 transition">
-                    <td className="py-3.5 pl-1">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                          MI
-                        </div>
-                        <div>
-                          <p className="font-extrabold text-slate-900">Mohamed Irfan</p>
-                          <p className="text-[11px] text-slate-400">ID: DP-04 · +91 97890 12345</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 text-center">
-                      <span className="inline-block bg-[#FEE2E2] text-[#DC2626] font-bold text-xs px-3 py-1 rounded-full">
-                        5 Filled
-                      </span>
-                    </td>
-                    <td className="py-3.5 text-center">
-                      <span className="inline-block bg-[#EFF6FF] text-[#2563EB] font-bold text-xs px-3 py-1 rounded-full">
-                        8 Empty
-                      </span>
-                    </td>
-                    <td className="py-3.5">
-                      <div className="space-y-1 max-w-[140px]">
-                        <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                          <div className="w-[52%] h-full bg-slate-900 rounded-full"></div>
-                        </div>
-                        <span className="text-[10px] text-slate-500 font-medium block">
-                          13 / 25 slots
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 text-right pr-1">
-                      <span className="inline-block bg-[#EEF2FF] text-[#4F46E5] text-xs font-semibold px-3 py-1 rounded-full">
-                        Submitted
-                      </span>
-                    </td>
-                  </tr>
-
-                  {/* Row 3: Suresh Babu */}
-                  <tr className="hover:bg-slate-50/70 transition">
-                    <td className="py-3.5 pl-1">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-teal-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                          SB
-                        </div>
-                        <div>
-                          <p className="font-extrabold text-slate-900">Suresh Babu</p>
-                          <p className="text-[11px] text-slate-400">ID: DP-02 · +91 94432 98765</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 text-center">
-                      <span className="inline-block bg-[#FEE2E2] text-[#DC2626] font-bold text-xs px-3 py-1 rounded-full">
-                        12 Filled
-                      </span>
-                    </td>
-                    <td className="py-3.5 text-center">
-                      <span className="inline-block bg-[#EFF6FF] text-[#2563EB] font-bold text-xs px-3 py-1 rounded-full">
-                        4 Empty
-                      </span>
-                    </td>
-                    <td className="py-3.5">
-                      <div className="space-y-1 max-w-[140px]">
-                        <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                          <div className="w-[53%] h-full bg-slate-900 rounded-full"></div>
-                        </div>
-                        <span className="text-[10px] text-slate-500 font-medium block">
-                          16 / 30 slots
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-3.5 text-right pr-1">
-                      <span className="inline-block bg-[#FEF3C7] text-amber-700 text-xs font-semibold px-3 py-1 rounded-full">
-                        Under Review
-                      </span>
-                    </td>
-                  </tr>
+                  {custodyRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400 font-medium">
+                        No active partner custody records found.
+                      </td>
+                    </tr>
+                  ) : (
+                    custodyRows.map((row) => {
+                      const initials = row.name
+                        .split(' ')
+                        .map((p) => p[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase();
+                      const totalHeld = row.filledHeld + row.emptyHeld;
+                      const pct = Math.min(100, Math.round((totalHeld / Math.max(1, row.capacity)) * 100));
+                      return (
+                        <tr key={row.id} className="hover:bg-slate-50/70 transition">
+                          <td className="py-3.5 pl-1">
+                            <div className="flex items-center gap-3">
+                              <div className="w-9 h-9 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                                {initials}
+                              </div>
+                              <div>
+                                <p className="font-extrabold text-slate-900">{row.name}</p>
+                                <p className="text-[11px] text-slate-400">
+                                  ID: {row.partnerCode} · {row.phone}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3.5 text-center">
+                            <span className="inline-block bg-[#FEE2E2] text-[#DC2626] font-bold text-xs px-3 py-1 rounded-full">
+                              {row.filledHeld} Filled
+                            </span>
+                          </td>
+                          <td className="py-3.5 text-center">
+                            <span className="inline-block bg-[#EFF6FF] text-[#2563EB] font-bold text-xs px-3 py-1 rounded-full">
+                              {row.emptyHeld} Empty
+                            </span>
+                          </td>
+                          <td className="py-3.5">
+                            <div className="space-y-1 max-w-[140px]">
+                              <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                <div
+                                  className="h-full bg-slate-900 rounded-full"
+                                  style={{ width: `${pct}%` }}
+                                ></div>
+                              </div>
+                              <span className="text-[10px] text-slate-500 font-medium block">
+                                {totalHeld} / {row.capacity} slots
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 text-right pr-1">
+                            <span
+                              className={`inline-block text-xs font-semibold px-3 py-1 rounded-full ${
+                                row.settlementStatus === 'Verified'
+                                  ? 'bg-[#DCFCE7] text-[#16A34A]'
+                                  : row.settlementStatus === 'Submitted'
+                                  ? 'bg-[#EEF2FF] text-[#4F46E5]'
+                                  : row.settlementStatus === 'Under Review'
+                                  ? 'bg-[#FEF3C7] text-amber-700'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {row.settlementStatus}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1132,7 +1172,14 @@ export default function AdminDashboard() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-100 gap-2">
               <p>*Field custody represents stock physically loaded on transit vehicles; distinct from depot warehouse records.</p>
               <p className="font-bold text-slate-800">
-                Total in Transit: <span className="text-[#DC2626]">27 Filled</span> · <span className="text-[#2563EB]">27 Empty</span>
+                Total in Transit:{' '}
+                <span className="text-[#DC2626]">
+                  {custodyRows.reduce((s, r) => s + r.filledHeld, 0)} Filled
+                </span>{' '}
+                ·{' '}
+                <span className="text-[#2563EB]">
+                  {custodyRows.reduce((s, r) => s + r.emptyHeld, 0)} Empty
+                </span>
               </p>
             </div>
           </div>
@@ -1275,86 +1322,127 @@ export default function AdminDashboard() {
                     <span className="bg-[#FEF3C7] text-amber-700 text-[9px] font-bold px-1.5 py-0.5 rounded">Action</span>
                   </div>
                   <div className="flex items-baseline gap-1 mt-1">
-                    <span className="text-xl font-black text-slate-900">4</span>
+                    <span className="text-xl font-black text-slate-900">{expenseSummary.pendingCount}</span>
                     <span className="text-xs font-medium text-slate-500">claims</span>
                   </div>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">₹1,850 pending total</span>
+                  <span className="text-[10px] text-slate-400 block mt-0.5">
+                    ₹{expenseSummary.pendingTotal.toLocaleString('en-IN')} pending total
+                  </span>
                 </div>
 
                 <div className="bg-[#F8FAFC] rounded-xl p-3 border border-slate-100">
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">APPROVED TODAY</span>
-                  <span className="text-xl font-black text-slate-900 block mt-1">₹3,500</span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">4 claims settled</span>
+                  <span className="text-xl font-black text-slate-900 block mt-1">
+                    ₹{expenseSummary.approvedTodayAmount.toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block mt-0.5">
+                    {expenseSummary.approvedTodayCount} claims settled
+                  </span>
                 </div>
 
                 <div className="bg-[#F8FAFC] rounded-xl p-3 border border-slate-100">
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">REJECTED TODAY</span>
                   <div className="flex items-baseline gap-1 mt-1">
-                    <span className="text-xl font-black text-slate-900">1</span>
-                    <span className="text-xs font-medium text-slate-500">claim</span>
+                    <span className="text-xl font-black text-slate-900">{expenseSummary.rejectedTodayCount}</span>
+                    <span className="text-xs font-medium text-slate-500">claims</span>
                   </div>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">Duplicated fuel slip</span>
+                  <span className="text-[10px] text-slate-400 block mt-0.5">Today&apos;s rejections</span>
                 </div>
 
                 <div className="bg-[#F8FAFC] rounded-xl p-3 border border-slate-100">
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">EXPENSES THIS MONTH</span>
-                  <span className="text-xl font-black text-slate-900 block mt-1">₹42,800</span>
-                  <span className="text-[10px] text-slate-400 block mt-0.5">Within monthly budget</span>
+                  <span className="text-xl font-black text-slate-900 block mt-1">
+                    ₹{expenseSummary.monthlyTotal.toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block mt-0.5">Current month total</span>
                 </div>
               </div>
 
               {/* Pending Claim Action Item */}
-              <div className="bg-[#F8FAFC] border border-slate-200/90 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-lg bg-red-50 text-red-600 shrink-0 mt-0.5">
-                    <Receipt className="w-4 h-4" />
+              {expenseSummary.latestPendingClaim ? (
+                <div className="bg-[#F8FAFC] border border-slate-200/90 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="p-2 rounded-lg bg-red-50 text-red-600 shrink-0 mt-0.5">
+                      <Receipt className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h5 className="text-xs font-bold text-slate-900">
+                        {expenseSummary.latestPendingClaim.categoryLabel} — {expenseSummary.latestPendingClaim.claimNumber}
+                      </h5>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {expenseSummary.latestPendingClaim.partnerName} · ₹{expenseSummary.latestPendingClaim.amount.toLocaleString('en-IN')}
+                        {expenseSummary.latestPendingClaim.description ? ` · ${expenseSummary.latestPendingClaim.description}` : ''}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h5 className="text-xs font-bold text-slate-900">
-                      Vehicle Fuel Reimbursement — Van 04
-                    </h5>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Rajesh Kumar · ₹650.00 · Odo start 24321
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex items-center gap-2 self-end sm:self-auto">
-                  {fuelClaimStatus === 'PENDING' ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setFuelClaimStatus('APPROVED')}
-                        className="bg-[#16A34A] hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFuelClaimStatus('REJECTED')}
-                        className="bg-white hover:bg-slate-100 border border-slate-200/90 text-slate-700 font-bold text-xs px-3 py-1.5 rounded-lg transition cursor-pointer"
-                      >
-                        Reject
-                      </button>
-                    </>
-                  ) : fuelClaimStatus === 'APPROVED' ? (
-                    <span className="bg-[#DCFCE7] text-[#16A34A] font-bold text-xs px-2.5 py-1 rounded-md flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                      Approved
-                    </span>
-                  ) : (
-                    <span className="bg-[#FEE2E2] text-[#DC2626] font-bold text-xs px-2.5 py-1 rounded-md flex items-center gap-1">
-                      <X className="w-3.5 h-3.5 stroke-[2.5]" />
-                      Rejected
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    {fuelClaimStatus === 'PENDING' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const claimId = expenseSummary.latestPendingClaim?.id;
+                            if (!claimId) return;
+                            const res = await fetch(`/api/expenses/${claimId}/review`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ status: 'APPROVED' }),
+                            });
+                            if (res.ok) {
+                              setFuelClaimStatus('APPROVED');
+                              await fetchMetrics();
+                            }
+                          }}
+                          className="bg-[#16A34A] hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const claimId = expenseSummary.latestPendingClaim?.id;
+                            if (!claimId) return;
+                            const res = await fetch(`/api/expenses/${claimId}/review`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ status: 'REJECTED', adminRemark: 'Rejected from dashboard' }),
+                            });
+                            if (res.ok) {
+                              setFuelClaimStatus('REJECTED');
+                              await fetchMetrics();
+                            }
+                          }}
+                          className="bg-white hover:bg-slate-100 border border-slate-200/90 text-slate-700 font-bold text-xs px-3 py-1.5 rounded-lg transition cursor-pointer"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    ) : fuelClaimStatus === 'APPROVED' ? (
+                      <span className="bg-[#DCFCE7] text-[#16A34A] font-bold text-xs px-2.5 py-1 rounded-md flex items-center gap-1">
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        Approved
+                      </span>
+                    ) : (
+                      <span className="bg-[#FEE2E2] text-[#DC2626] font-bold text-xs px-2.5 py-1 rounded-md flex items-center gap-1">
+                        <X className="w-3.5 h-3.5 stroke-[2.5]" />
+                        Rejected
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="bg-[#F8FAFC] border border-slate-200/90 rounded-xl p-3.5 text-xs text-slate-500 font-medium text-center">
+                  No pending expense claims awaiting approval.
+                </div>
+              )}
 
               {/* Expense Budget Progress */}
               <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
                 <span>Budget Cap: ₹60,000 / month</span>
-                <span className="font-bold text-slate-900">71.3% consumed</span>
+                <span className="font-bold text-slate-900">
+                  {Math.min(100, Math.round((expenseSummary.monthlyTotal / 60000) * 1000) / 10)}% consumed
+                </span>
               </div>
             </div>
           </div>
@@ -1367,7 +1455,14 @@ export default function AdminDashboard() {
                   Operational Alerts & Exceptions
                 </h3>
                 <span className="bg-[#FEE2E2] text-[#DC2626] font-bold text-[10px] px-2 py-0.5 rounded-md">
-                  5 Urgent
+                  {[
+                    depotFilled < 200,
+                    settlementSummary.totalShortfall > 0,
+                    (highestEmptiesPartner?.emptyHeld ?? 0) > 0,
+                    expenseSummary.pendingCount > 0,
+                    partiallyPaidCount > 0,
+                  ].filter(Boolean).length}{' '}
+                  Active
                 </span>
               </div>
               <button
@@ -1397,7 +1492,7 @@ export default function AdminDashboard() {
                     LOW CYLINDER STOCK
                   </h5>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-lg font-black text-slate-900">180</span>
+                    <span className="text-lg font-black text-slate-900">{depotFilled}</span>
                     <span className="text-xs font-medium text-slate-500">Units</span>
                   </div>
                   <p className="text-[10px] text-slate-400 font-medium">Threshold: 200 units</p>
@@ -1424,9 +1519,11 @@ export default function AdminDashboard() {
                     CASH SHORTFALL
                   </h5>
                   <span className="text-lg font-black text-[#DC2626] block">
-                    ₹2,000
+                    ₹{settlementSummary.totalShortfall.toLocaleString('en-IN')}
                   </span>
-                  <p className="text-[10px] text-slate-400 font-medium">Suresh Babu shift</p>
+                  <p className="text-[10px] text-slate-400 font-medium">
+                    {settlementSummary.flaggedPartnerLabel || 'All shifts reconciled'}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -1447,13 +1544,17 @@ export default function AdminDashboard() {
                     <Package className="w-3.5 h-3.5 text-blue-500" />
                   </div>
                   <h5 className="text-[11px] font-black text-slate-900 uppercase tracking-tight">
-                    EXCESS FIELD EMPTIES
+                    FIELD EMPTIES HELD
                   </h5>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-lg font-black text-slate-900">15</span>
+                    <span className="text-lg font-black text-slate-900">
+                      {highestEmptiesPartner?.emptyHeld ?? 0}
+                    </span>
                     <span className="text-xs font-medium text-slate-500">cylinders</span>
                   </div>
-                  <p className="text-[10px] text-slate-400 font-medium">Rajesh Kumar van</p>
+                  <p className="text-[10px] text-slate-400 font-medium">
+                    {highestEmptiesPartner ? `${highestEmptiesPartner.name} van` : 'No empties in vans'}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -1474,10 +1575,10 @@ export default function AdminDashboard() {
                     <FileText className="w-3.5 h-3.5 text-amber-500" />
                   </div>
                   <h5 className="text-[11px] font-black text-slate-900 uppercase tracking-tight">
-                    PENDING CLAIMS (4)
+                    PENDING CLAIMS ({expenseSummary.pendingCount})
                   </h5>
                   <span className="text-lg font-black text-slate-900 block">
-                    ₹1,850
+                    ₹{expenseSummary.pendingTotal.toLocaleString('en-IN')}
                   </span>
                   <p className="text-[10px] text-slate-400 font-medium">Awaiting signoff</p>
                 </div>
@@ -1503,7 +1604,7 @@ export default function AdminDashboard() {
                     PARTIALLY PAID INVOICES
                   </h5>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-lg font-black text-slate-900">14</span>
+                    <span className="text-lg font-black text-slate-900">{partiallyPaidCount}</span>
                     <span className="text-xs font-medium text-slate-500">bills</span>
                   </div>
                   <p className="text-[10px] text-slate-400 font-medium">Requires customer audit</p>
