@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
-import { successResponse } from '@/lib/api-response';
+import { successResponse, forbiddenResponse } from '@/lib/api-response';
 import { getAgencySettings, saveAgencySettings } from '@/lib/agency-settings';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
@@ -11,8 +11,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const action = req.nextUrl.searchParams.get('action');
   const settings = await getAgencySettings();
 
-  // Database Backup export provision
+  // Database Backup export provision (Super Admin only)
   if (action === 'backup') {
+    if (auth.user.role !== 'SUPER_ADMIN') {
+      return forbiddenResponse('Only Super Admin can export full database backups.');
+    }
     const [customers, partners, invoices, payments, expenses, depots, vehicles] =
       await Promise.all([
         prisma.customer.findMany({ take: 1000 }),

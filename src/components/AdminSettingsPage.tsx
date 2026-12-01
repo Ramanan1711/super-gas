@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
-import { ADMIN_PAGES, ALL_ADMIN_PERMISSION_KEYS } from '@/lib/admin-permissions';
+import { ADMIN_PAGES, ALL_ADMIN_PERMISSION_KEYS, hasPageAccess } from '@/lib/admin-permissions';
 import {
   Shield,
   KeyRound,
@@ -102,6 +102,7 @@ export default function AdminSettingsPage() {
     }
     return '';
   });
+  const [currentAllowedPages, setCurrentAllowedPages] = useState<string[] | null>(null);
 
   // Loading & notification states
   const [loadingUsers, setLoadingUsers] = useState(true);
@@ -186,24 +187,49 @@ export default function AdminSettingsPage() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Load live users & settings
-  const loadData = async () => {
+  // Load live users & settings respecting sub-page permissions
+  const loadData = async (isCancelled?: () => boolean) => {
     try {
-      const [usersRes, settingsRes, meRes] = await Promise.all([
-        fetch('/api/admin/users'),
-        fetch('/api/admin/settings'),
-        fetch('/api/auth/me'),
-      ]);
+      let viewerRole = currentUserRole;
+      let viewerAllowedPages = currentAllowedPages;
 
+      const meRes = await fetch('/api/auth/me');
       if (meRes.ok) {
         const meJson = await meRes.json();
-        if (meJson.success && meJson.data?.user) {
-          setCurrentUserRole(meJson.data.user.role);
+        if (!isCancelled?.() && meJson.success && meJson.data?.user) {
+          viewerRole = meJson.data.user.role;
+          viewerAllowedPages = meJson.data.user.allowedPages ?? null;
+          setCurrentUserRole(viewerRole);
           setCurrentUserName(meJson.data.user.name);
+          setCurrentAllowedPages(viewerAllowedPages);
+
+          const permittedTabs: Array<'users' | 'agency' | 'pricing' | 'fleet' | 'backup'> = [];
+          if (hasPageAccess(viewerRole, viewerAllowedPages, 'settings.users')) {
+            permittedTabs.push('users');
+          }
+          if (hasPageAccess(viewerRole, viewerAllowedPages, 'settings.agency')) {
+            permittedTabs.push('agency', 'pricing', 'fleet');
+          }
+          if (viewerRole === 'SUPER_ADMIN') {
+            permittedTabs.push('backup');
+          }
+          if (permittedTabs.length > 0) {
+            setActiveTab((prev) => (permittedTabs.includes(prev) ? prev : permittedTabs[0]));
+          }
         }
       }
 
-      if (usersRes.ok) {
+      const canUsers = hasPageAccess(viewerRole, viewerAllowedPages, 'settings.users');
+      const canAgency = hasPageAccess(viewerRole, viewerAllowedPages, 'settings.agency');
+
+      const [usersRes, settingsRes] = await Promise.all([
+        canUsers ? fetch('/api/admin/users') : Promise.resolve(null),
+        canAgency || viewerRole === 'SUPER_ADMIN'
+          ? fetch('/api/admin/settings')
+          : Promise.resolve(null),
+      ]);
+
+      if (!isCancelled?.() && usersRes?.ok) {
         const json = await usersRes.json();
         if (json.success && json.data) {
           setUsersList(json.data.users || []);
@@ -215,7 +241,7 @@ export default function AdminSettingsPage() {
         }
       }
 
-      if (settingsRes.ok) {
+      if (!isCancelled?.() && settingsRes?.ok) {
         const json = await settingsRes.json();
         if (json.success && json.data?.settings) {
           const s = json.data.settings;
@@ -227,50 +253,28 @@ export default function AdminSettingsPage() {
     } catch (err) {
       console.warn('Failed loading settings or users:', err);
     } finally {
-      setLoadingUsers(false);
+      if (!isCancelled?.()) {
+        setLoadingUsers(false);
+      }
     }
   };
 
   useEffect(() => {
     let isMounted = true;
-
-    Promise.all([
-      fetch('/api/admin/users').then((r) => r.json()),
-      fetch('/api/admin/settings').then((r) => r.json()),
-      fetch('/api/auth/me').then((r) => r.json()),
-    ])
-      .then(([usersJson, settingsJson, meJson]) => {
-        if (!isMounted) return;
-        if (meJson?.success && meJson.data?.user) {
-          setCurrentUserRole(meJson.data.user.role);
-          setCurrentUserName(meJson.data.user.name);
-        }
-        if (usersJson.success && usersJson.data) {
-          setUsersList(usersJson.data.users || []);
-          setDepotsList(usersJson.data.depots || []);
-          setVehiclesList(usersJson.data.vehicles || []);
-          setUnlinkedPartners(usersJson.data.unlinkedPartners || []);
-          if (usersJson.data.depots?.[0]) setSelectedDepotId(usersJson.data.depots[0].id);
-          if (usersJson.data.vehicles?.[0]) setSelectedVehicleId(usersJson.data.vehicles[0].id);
-        }
-        if (settingsJson.success && settingsJson.data?.settings) {
-          const s = settingsJson.data.settings;
-          if (s.agency) setAgencyForm(s.agency);
-          if (s.commercialPricing) setPricingForm(s.commercialPricing);
-          if (s.fleetControls) setFleetForm(s.fleetControls);
-        }
-      })
-      .catch((err) => {
-        console.warn('Failed initial loading:', err);
-      })
-      .finally(() => {
-        if (isMounted) setLoadingUsers(false);
-      });
-
+    void Promise.resolve().then(() => {
+      if (isMounted) {
+        return loadData(() => !isMounted);
+      }
+    });
     return () => {
       isMounted = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const canViewUsersTab = hasPageAccess(currentUserRole, currentAllowedPages, 'settings.users');
+  const canViewAgencyTabs = hasPageAccess(currentUserRole, currentAllowedPages, 'settings.agency');
+  const canViewBackupTab = currentUserRole === 'SUPER_ADMIN';
 
   // Filtered Users
   const filteredUsers = useMemo(() => {
@@ -632,81 +636,89 @@ export default function AdminSettingsPage() {
 
           {/* Navigation Tabs */}
           <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto pb-1 text-xs font-bold scrollbar-none">
-            <button
-              type="button"
-              onClick={() => setActiveTab('users')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'users'
-                  ? 'bg-[#BC0118] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>User Accounts &amp; Credentials</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-                  activeTab === 'users' ? 'bg-red-900/40 text-white' : 'bg-slate-200 text-slate-700'
+            {canViewUsersTab && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('users')}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
+                  activeTab === 'users'
+                    ? 'bg-[#BC0118] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
-                {usersList.length}
-              </span>
-            </button>
+                <Users className="w-4 h-4" />
+                <span>User Accounts &amp; Credentials</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                    activeTab === 'users' ? 'bg-red-900/40 text-white' : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {usersList.length}
+                </span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('agency')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'agency'
-                  ? 'bg-[#BC0118] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Building2 className="w-4 h-4" />
-              <span>Agency &amp; Hub Profile</span>
-            </button>
+            {canViewAgencyTabs && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('agency')}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
+                    activeTab === 'agency'
+                      ? 'bg-[#BC0118] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Building2 className="w-4 h-4" />
+                  <span>Agency &amp; Hub Profile</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('pricing')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'pricing'
-                  ? 'bg-[#BC0118] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <DollarSign className="w-4 h-4" />
-              <span>LPG Pricing &amp; GST Rates</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('pricing')}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
+                    activeTab === 'pricing'
+                      ? 'bg-[#BC0118] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <DollarSign className="w-4 h-4" />
+                  <span>LPG Pricing &amp; GST Rates</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('fleet')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'fleet'
-                  ? 'bg-[#BC0118] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Truck className="w-4 h-4" />
-              <span>Fleet &amp; Terminal Controls</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('fleet')}
+                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
+                    activeTab === 'fleet'
+                      ? 'bg-[#BC0118] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Truck className="w-4 h-4" />
+                  <span>Fleet &amp; Terminal Controls</span>
+                </button>
+              </>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('backup')}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
-                activeTab === 'backup'
-                  ? 'bg-[#BC0118] text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <Database className="w-4 h-4" />
-              <span>Database &amp; Data Backup</span>
-            </button>
+            {canViewBackupTab && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('backup')}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition cursor-pointer whitespace-nowrap ${
+                  activeTab === 'backup'
+                    ? 'bg-[#BC0118] text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Database className="w-4 h-4" />
+                <span>Database &amp; Data Backup</span>
+              </button>
+            )}
           </div>
 
           {/* TAB 1: USER ACCOUNTS & CREDENTIALS PROVISIONING */}
-          {activeTab === 'users' && (
+          {canViewUsersTab && activeTab === 'users' && (
             <div className="space-y-6">
               {/* Super Admin Access Control Banner */}
               {currentUserRole && currentUserRole !== 'SUPER_ADMIN' && (
@@ -862,7 +874,7 @@ export default function AdminSettingsPage() {
 
                   <button
                     type="button"
-                    onClick={loadData}
+                    onClick={() => loadData()}
                     title="Refresh Directory"
                     className="p-2 border border-slate-200 hover:bg-slate-100 rounded-xl text-slate-600 transition cursor-pointer"
                   >
@@ -1098,7 +1110,7 @@ export default function AdminSettingsPage() {
           )}
 
           {/* TAB 2: AGENCY & HUB PROFILE */}
-          {activeTab === 'agency' && (
+          {canViewAgencyTabs && activeTab === 'agency' && (
             <div className="space-y-6">
               <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
                 <div className="border-b border-slate-100 pb-4">
@@ -1238,7 +1250,7 @@ export default function AdminSettingsPage() {
           )}
 
           {/* TAB 3: LPG PRICING & GST RATES */}
-          {activeTab === 'pricing' && (
+          {canViewAgencyTabs && activeTab === 'pricing' && (
             <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="text-base font-extrabold text-slate-900">Commercial &amp; Domestic LPG Cylinder Rates</h3>
@@ -1409,7 +1421,7 @@ export default function AdminSettingsPage() {
           )}
 
           {/* TAB 4: FLEET & TERMINAL CONTROLS */}
-          {activeTab === 'fleet' && (
+          {canViewAgencyTabs && activeTab === 'fleet' && (
             <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="text-base font-extrabold text-slate-900">Fleet Operations &amp; Driver Terminal Rules</h3>
@@ -1526,7 +1538,7 @@ export default function AdminSettingsPage() {
           )}
 
           {/* TAB 5: DATABASE & BACKUP EXPORT */}
-          {activeTab === 'backup' && (
+          {canViewBackupTab && activeTab === 'backup' && (
             <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-6">
               <div className="border-b border-slate-100 pb-4">
                 <h3 className="text-base font-extrabold text-slate-900">System Health, Infrastructure &amp; Data Backup</h3>
