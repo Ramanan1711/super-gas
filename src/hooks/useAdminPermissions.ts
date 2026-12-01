@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { hasPageAccess } from '@/lib/admin-permissions';
 
 interface CachedAuth {
+  userId: string | null;
   role: string | null;
   allowedPages: string[] | null;
 }
@@ -11,8 +12,29 @@ interface CachedAuth {
 let cachedAuth: CachedAuth | null = null;
 let inflightPromise: Promise<CachedAuth | null> | null = null;
 
+function getCookieUserId(): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|;\s*)user_id=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+/**
+ * Clears the module-level permission cache (must be called on logout and login).
+ */
+export function clearAdminPermissionsCache(): void {
+  cachedAuth = null;
+  inflightPromise = null;
+}
+
 async function fetchAuthPermissions(): Promise<CachedAuth | null> {
-  if (cachedAuth) return cachedAuth;
+  const cookieUserId = getCookieUserId();
+  if (cachedAuth && (!cookieUserId || cachedAuth.userId === cookieUserId)) {
+    return cachedAuth;
+  }
+  if (cachedAuth && cookieUserId && cachedAuth.userId !== cookieUserId) {
+    cachedAuth = null;
+    inflightPromise = null;
+  }
   if (!inflightPromise) {
     inflightPromise = fetch('/api/auth/me')
       .then((res) => (res.ok ? res.json() : null))
@@ -20,11 +42,13 @@ async function fetchAuthPermissions(): Promise<CachedAuth | null> {
         const user = json?.data?.user;
         if (user) {
           cachedAuth = {
+            userId: user.id ?? null,
             role: user.role ?? null,
             allowedPages: user.allowedPages ?? null,
           };
           return cachedAuth;
         }
+        cachedAuth = null;
         return null;
       })
       .catch(() => null)
@@ -36,17 +60,22 @@ async function fetchAuthPermissions(): Promise<CachedAuth | null> {
 }
 
 export function useAdminPermissions() {
-  const [auth, setAuth] = useState<CachedAuth | null>(cachedAuth);
-  const [loading, setLoading] = useState(!cachedAuth);
+  const cookieUserId = getCookieUserId();
+  const validCached =
+    cachedAuth && (!cookieUserId || cachedAuth.userId === cookieUserId) ? cachedAuth : null;
+
+  const [auth, setAuth] = useState<CachedAuth | null>(validCached);
+  const [loading, setLoading] = useState(!validCached);
 
   useEffect(() => {
     let ignore = false;
-    if (cachedAuth) {
+    const currentCookieUserId = getCookieUserId();
+    if (cachedAuth && (!currentCookieUserId || cachedAuth.userId === currentCookieUserId)) {
       return;
     }
     fetchAuthPermissions().then((res) => {
       if (!ignore) {
-        if (res) setAuth(res);
+        setAuth(res);
         setLoading(false);
       }
     });

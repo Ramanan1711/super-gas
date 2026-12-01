@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { clearAdminPermissionsCache } from '@/hooks/useAdminPermissions';
 import DeliveryProfileScreen from './DeliveryProfileScreen';
 import DeliveryDocumentsScreen from './DeliveryDocumentsScreen';
 import DeliveryHistoryScreen from './DeliveryHistoryScreen';
@@ -62,6 +63,7 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
   };
 
   const handleLogout = async () => {
+    clearAdminPermissionsCache();
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {

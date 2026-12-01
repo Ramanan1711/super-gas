@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { hasPageAccess } from '@/lib/admin-permissions';
+import { clearAdminPermissionsCache } from '@/hooks/useAdminPermissions';
 import {
   LayoutGrid,
   Users,
@@ -117,6 +118,7 @@ export default function AdminSidebar({
   }, [pathname, propActiveItem, internalActive]);
 
   const handleLogout = async () => {
+    clearAdminPermissionsCache();
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {

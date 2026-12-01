@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
+import { clearAdminPermissionsCache } from '@/hooks/useAdminPermissions';
 import {
   Lock,
   User,
@@ -57,6 +58,7 @@ export default function LoginPage() {
       const role = data.data?.user?.role;
       const name = data.data?.user?.name || 'User';
 
+      clearAdminPermissionsCache();
       setSuccessInfo({ role, name });
 
       // Short delay for smooth UI feedback then redirect based on role
