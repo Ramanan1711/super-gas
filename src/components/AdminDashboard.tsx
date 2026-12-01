@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback } from 'react';
 import AdminSidebar from './AdminSidebar';
+import { getCanonicalProductCode } from '@/lib/product-codes';
 import {
   Search,
   Bell,
@@ -103,7 +104,7 @@ export default function AdminDashboard() {
     );
     try {
       if (curDriver) {
-        await fetch('/api/inventory/handover', {
+        const res = await fetch('/api/inventory/handover', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -111,25 +112,32 @@ export default function AdminDashboard() {
             transferType: 'LOAD_VEHICLE',
             notes: 'Gate pass dispatch issued via Quick Issue Card',
             items: dispatchRows.map((r) => ({
-              productCode: r.type.includes('19')
-                ? 'COMM_19KG'
-                : r.type.includes('47')
-                  ? 'IND_47KG'
-                  : (r.type.includes('5 kg') || r.type.startsWith('5'))
-                    ? 'DOM_5KG'
-                    : 'DOM_14KG',
+              productCode: getCanonicalProductCode(r.type),
               filledQuantity: r.qty,
               emptyQuantity: 0,
             })),
           }),
         });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          setToastMessage(json.error?.message || 'Failed to record dispatch handover.');
+          setTimeout(() => setToastMessage(null), 3500);
+          return;
+        }
         await fetchMetrics();
+        const transferCode = json.data?.transfer?.transferCode || 'Gate-pass';
+        setShowNewDispatchModal(false);
+        setToastMessage(`${transferCode} issued for ${dispatchPartner.split(' · ')[0]}`);
+        setTimeout(() => setToastMessage(null), 3500);
+        return;
       }
     } catch (err) {
       console.warn('Could not record dispatch handover in DB:', err);
+      setToastMessage('Network error while recording dispatch handover.');
+      setTimeout(() => setToastMessage(null), 3500);
+      return;
     }
-    setShowNewDispatchModal(false);
-    setToastMessage(`Gate-pass #GP-1095 issued for ${dispatchPartner.split(' · ')[0]}`);
+    setToastMessage('Selected delivery partner was not found.');
     setTimeout(() => setToastMessage(null), 3500);
   };
 

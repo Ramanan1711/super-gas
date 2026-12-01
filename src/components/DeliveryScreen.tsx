@@ -8,6 +8,13 @@ import PaymentScreen from './PaymentScreen';
 import PaymentAllocationScreen from './PaymentAllocationScreen';
 import ConfirmDeliveryScreen from './ConfirmDeliveryScreen';
 import DeliveryCompletedModal from './DeliveryCompletedModal';
+import {
+  DEFAULT_DELIVERY_PRICING,
+  getCanonicalProductCode,
+  getCategoryUnitPrice,
+  getCustomerGstPercent,
+  type DeliveryPricingConfig,
+} from '@/lib/product-codes';
 
 export interface Customer {
   id: string;
@@ -122,6 +129,7 @@ export default function DeliveryScreen({
     emptyCylinderAuditRequired: true,
     mandatorySignaturePod: true,
   });
+  const [commercialPricing, setCommercialPricing] = useState<DeliveryPricingConfig>(DEFAULT_DELIVERY_PRICING);
 
   // Fetch live delivery tasks & stock on mount
   React.useEffect(() => {
@@ -140,6 +148,9 @@ export default function DeliveryScreen({
             }
             if (data.fleetControls) {
               setFleetControls(data.fleetControls);
+            }
+            if (data.commercialPricing) {
+              setCommercialPricing(data.commercialPricing);
             }
           }
         }
@@ -246,22 +257,21 @@ export default function DeliveryScreen({
     setStep('CATEGORY');
   };
 
-  // Dynamic current invoice total
+  // Dynamic current invoice total using live agency pricing & GST rate (pre-tax unit prices sent to backend)
   const currentInvoiceTotal = useMemo(() => {
-    const CYLINDER_PRICES: Record<string, number> = {
-      '14.2 kg Domestic': 850,
-      '19 kg Commercial': 1850,
-      '47.5 kg Industrial': 4200,
-      '5 kg Domestic': 380,
-    };
     const sub = selectedCategories.length > 0
       ? selectedCategories.reduce(
-          (sum, cat) => sum + (categoryQuantities[cat] ?? 1) * (CYLINDER_PRICES[cat] ?? (cat.includes('19') ? 1850 : cat.includes('47') ? 4200 : cat.includes('5') ? 380 : 850)),
+          (sum, cat) => sum + (categoryQuantities[cat] ?? 1) * getCategoryUnitPrice(cat, commercialPricing),
           0
         )
-      : (CYLINDER_PRICES['14.2 kg Domestic'] ?? 850);
-    return gstRequired ? Math.round(sub * 1.05) : sub;
-  }, [selectedCategories, categoryQuantities, gstRequired]);
+      : getCategoryUnitPrice(selectedDelivery?.cylinderType || '14.2 kg Domestic', commercialPricing);
+    if (!gstRequired) return sub;
+    const gstPercent = getCustomerGstPercent(
+      selectedDelivery?.customer?.customerType || selectedDelivery?.customer?.type,
+      commercialPricing
+    );
+    return Math.round((sub + sub * (gstPercent / 100)) * 100) / 100;
+  }, [selectedCategories, categoryQuantities, gstRequired, commercialPricing, selectedDelivery]);
 
   // Complete delivery submission
   const handleConfirmDelivery = async (methodOverride?: 'CASH' | 'UPI', amountOverride?: number) => {
@@ -283,23 +293,18 @@ export default function DeliveryScreen({
       const itemsPayload = selectedCategories.length > 0
         ? selectedCategories.map((c) => ({
             category: c,
-            productCode: c.includes('19')
-              ? 'COMM_19KG'
-              : c.includes('47')
-              ? 'IND_47KG'
-              : c.includes('5')
-              ? 'DOM_5KG'
-              : 'DOM_14KG',
+            productCode: getCanonicalProductCode(c),
             filledDelivered: categoryQuantities[c] ?? 1,
             emptyCollected: emptyCollectedCounts[c] ?? 0,
-            unitPrice: Math.round(finalAmount / (totalDelivered || 1)),
+            // Always send pre-tax unitPrice; DeliveryTransactionService applies GST once on subtotal
+            unitPrice: getCategoryUnitPrice(c, commercialPricing),
           }))
         : [
             {
-              productCode: selectedDelivery.cylinderType.includes('19') ? 'COMM_19KG' : 'DOM_14KG',
+              productCode: getCanonicalProductCode(selectedDelivery.cylinderType),
               filledDelivered: totalDelivered || 1,
               emptyCollected: finalEmptyCount,
-              unitPrice: finalAmount,
+              unitPrice: getCategoryUnitPrice(selectedDelivery.cylinderType, commercialPricing),
             },
           ];
 
@@ -425,6 +430,7 @@ export default function DeliveryScreen({
             categoryQuantities={categoryQuantities}
             emptyCollectedCounts={emptyCollectedCounts}
             gstRequired={gstRequired}
+            pricing={commercialPricing}
             onToggleGst={() => setGstRequired((prev) => !prev)}
             onBack={() => setStep('EMPTY_COLLECTION')}
             onContinueToPayment={() => setStep('PAYMENT')}

@@ -20,6 +20,12 @@ import {
   Share2,
 } from 'lucide-react';
 import type { Delivery } from './DeliveryScreen';
+import {
+  DEFAULT_DELIVERY_PRICING,
+  getCategoryUnitPrice,
+  getCustomerGstPercent,
+  type DeliveryPricingConfig,
+} from '@/lib/product-codes';
 
 interface InvoiceScreenProps {
   selectedDelivery: Delivery;
@@ -28,6 +34,7 @@ interface InvoiceScreenProps {
   categoryQuantities: Record<string, number>;
   emptyCollectedCounts: Record<string, number>;
   gstRequired: boolean;
+  pricing?: DeliveryPricingConfig;
   onToggleGst: () => void;
   onBack: () => void;
   onContinueToPayment: () => void;
@@ -42,6 +49,7 @@ export default function InvoiceScreen({
   categoryQuantities,
   emptyCollectedCounts,
   gstRequired,
+  pricing = DEFAULT_DELIVERY_PRICING,
   onToggleGst,
   onBack,
   onContinueToPayment,
@@ -107,28 +115,19 @@ export default function InvoiceScreen({
     ? `${collectedEmptyCategories.join(', ')} Empty Cylinders`
     : '0 Empty Cylinders Returned';
 
-  // Dynamic pricing according to real cylinder catalog:
-  // 14.2 kg Domestic: ₹850, 19 kg Commercial: ₹1,850, 47.5 kg Industrial: ₹4,200, 5 kg Domestic: ₹380
-  const CYLINDER_PRICES: Record<string, number> = {
-    '14.2 kg Domestic': 850,
-    '19 kg Commercial': 1850,
-    '47.5 kg Industrial': 4200,
-    '5 kg Domestic': 380,
-    '14.2kg Domestic': 850,
-    '19kg Commercial': 1850,
-    '47.5kg Industrial': 4200,
-    '5kg Domestic': 380,
-  };
-
   const subtotal = selectedCategories.length > 0
     ? selectedCategories.reduce((sum, cat) => {
         const qty = categoryQuantities[cat] ?? 1;
-        const price = CYLINDER_PRICES[cat] ?? (cat.includes('19') ? 1850 : cat.includes('47') ? 4200 : cat.includes('5') ? 380 : 850);
+        const price = getCategoryUnitPrice(cat, pricing);
         return sum + qty * price;
       }, 0)
-    : (CYLINDER_PRICES['14.2 kg Domestic'] ?? 850);
+    : getCategoryUnitPrice(selectedDelivery.cylinderType || '14.2 kg Domestic', pricing);
 
-  const gstAmount = gstRequired ? subtotal * 0.05 : 0;
+  const gstPercent = getCustomerGstPercent(
+    selectedDelivery.customer.customerType || selectedDelivery.customer.type,
+    pricing
+  );
+  const gstAmount = gstRequired ? Math.round(subtotal * (gstPercent / 100) * 100) / 100 : 0;
   const totalPayable = subtotal + gstAmount;
 
   const handlePrint = () => {
@@ -358,7 +357,7 @@ export default function InvoiceScreen({
             {gstRequired && (
               <div className="flex items-center justify-between text-slate-600 animate-in fade-in duration-150">
                 <div className="flex items-center gap-1.5">
-                  <span>GST / Applicable Taxes (5%)</span>
+                  <span>GST / Applicable Taxes ({gstPercent}%)</span>
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200/60">
                     CGST+SGST
                   </span>

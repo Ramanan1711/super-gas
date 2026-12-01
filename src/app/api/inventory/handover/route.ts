@@ -4,6 +4,7 @@ import { withApiHandler, validateBody, requireAdmin } from '@/lib/api-middleware
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 import { stockTransferSchema } from '@/lib/validations/inventory.schema';
 import { getAgencySettings } from '@/lib/agency-settings';
+import { getProductCodeAliases } from '@/lib/product-codes';
 import {
   DeliveryTransactionService,
   InsufficientStockError,
@@ -84,8 +85,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         });
         if (prod) prodId = prod.id;
       } else if (item.productCode) {
-        const prod = await prisma.cylinderProduct.findUnique({
-          where: { code: item.productCode },
+        const aliases = getProductCodeAliases(item.productCode);
+        const prod = await prisma.cylinderProduct.findFirst({
+          where: { code: { in: aliases } },
           select: { id: true },
         });
         if (prod) prodId = prod.id;

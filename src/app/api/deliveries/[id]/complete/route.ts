@@ -4,6 +4,7 @@ import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middle
 import { successResponse, badRequestResponse, notFoundResponse, forbiddenResponse } from '@/lib/api-response';
 import { completeDeliverySchema } from '@/lib/validations/delivery.schema';
 import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
+import { getProductCodeAliases } from '@/lib/product-codes';
 
 export const POST = withApiHandler(async (
   req: NextRequest,
@@ -82,10 +83,11 @@ export const POST = withApiHandler(async (
         resolvedItems.map(async (item) => {
           let prodId = item.productId;
           if (!prodId) {
+            const codeAliases = item.productCode ? getProductCodeAliases(item.productCode) : [];
             const p = await prisma.cylinderProduct.findFirst({
               where: {
                 OR: [
-                  { code: item.productCode },
+                  ...(codeAliases.length > 0 ? [{ code: { in: codeAliases } }] : []),
                   { label: { contains: item.category || '19kg', mode: 'insensitive' } },
                 ],
               },
@@ -194,7 +196,7 @@ export const POST = withApiHandler(async (
         (await tx.cylinderProduct.findFirst({
           where: {
             OR: [
-              { code: 'DOM_14KG' },
+              { code: { in: getProductCodeAliases('14.2KG_DOM') } },
               { label: { contains: '14.2', mode: 'insensitive' } },
             ],
           },
@@ -203,10 +205,11 @@ export const POST = withApiHandler(async (
       if (vehicleId) {
         if (validatedInput.items && validatedInput.items.length > 0) {
           for (const item of validatedInput.items) {
+            const codeAliases = item.productCode ? getProductCodeAliases(item.productCode) : [];
             const p = await tx.cylinderProduct.findFirst({
               where: {
                 OR: [
-                  { code: item.productCode },
+                  ...(codeAliases.length > 0 ? [{ code: { in: codeAliases } }] : []),
                   { label: { contains: item.category || '14.2', mode: 'insensitive' } },
                 ],
               },

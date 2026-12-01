@@ -188,6 +188,14 @@ export async function GET(req: NextRequest) {
           emptyCylinderAuditRequired: settings.fleetControls.emptyCylinderAuditRequired,
           mandatorySignaturePod: settings.fleetControls.mandatorySignaturePod,
         },
+        commercialPricing: {
+          cylinder19kgCommercial: settings.commercialPricing.cylinder19kgCommercial,
+          cylinder47kgIndustrial: settings.commercialPricing.cylinder47kgIndustrial,
+          cylinder14kgDomestic: settings.commercialPricing.cylinder14kgDomestic,
+          cylinder5kgMiniCommercial: settings.commercialPricing.cylinder5kgMiniCommercial,
+          commercialGstPercent: settings.commercialPricing.commercialGstPercent,
+          domesticGstPercent: settings.commercialPricing.domesticGstPercent,
+        },
       });
     }
 
