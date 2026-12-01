@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
+import { getCanonicalProductCode } from '@/lib/product-codes';
 import {
   Users,
   Search,
@@ -348,11 +349,23 @@ export default function AdminDeliveryPartnersPage({
           altPhone: onboardEmergencyPhone ? `+91 ${onboardEmergencyPhone.trim().replace(/^\+91\s*/, '')}` : null,
           address: onboardAddress,
           bloodGroup: 'O+ (Rh Pos)',
+          dateOfBirth: onboardDob || undefined,
+          joiningDate: onboardEffectiveDate || undefined,
+          aadhaarNumber: onboardAadhaar || undefined,
+          licenseNumber: onboardLicense || undefined,
+          beat: onboardBeat || undefined,
+          vehicleType: onboardVehicleType || undefined,
+          plateNumber: onboardPlateNumber || undefined,
+          custodyLimit: onboardCustodyLimit || undefined,
+          handoverDock: onboardHandoverDock || undefined,
+          grantAppAccess: onboardGrantAppAccess,
+          indemnityBond: onboardIndemnityBond,
+          cashLimit: onboardCashLimit || undefined,
         }),
       });
 
-      const json = await res.json();
-      if (json.success && json.data?.partner) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success && json.data?.partner) {
         const p = json.data.partner;
         const initials = onboardFullName
           .split(' ')
@@ -378,17 +391,17 @@ export default function AdminDeliveryPartnersPage({
           hasWarning: false,
           todayDeliveries: 0,
           activeGatePass: {
-            code: '#GP-1096',
+            code: 'Pending First Issue',
             issuedAt: 'Pending Shift First Issue',
             loadedUnits: 0,
-            operator: 'Gate Operator: S. Raman',
+            operator: 'Depot Admin',
             status: 'Pending',
           },
           custodyLogs: [
             {
               id: 'log-onboard',
               action: 'Driver Onboarded & Verified',
-              customer: 'Madurai Central Depot',
+              customer: p.depot?.name || 'Central Depot',
               time: 'Just Now',
               changeText: 'Credentials Activated in Database',
             },
@@ -409,96 +422,77 @@ export default function AdminDeliveryPartnersPage({
             : `Partner ${p.name} (${p.partnerCode}) successfully onboarded and saved to database!`
         );
         return;
-      } else if (json.error) {
-        alert(json.error);
-        return;
       }
+
+      const errMsg =
+        typeof json.error === 'string'
+          ? json.error
+          : json.error?.message || 'Failed to onboard delivery partner.';
+      triggerToast(errMsg);
     } catch (err) {
       console.error('Failed to save partner to database:', err);
+      triggerToast(err instanceof Error ? err.message : 'Network error onboarding partner.');
     }
-
-    const newCode = `DP-${String(partners.length + 6).padStart(3, '0')}`;
-    const initials = onboardFullName
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .substring(0, 2)
-      .toUpperCase();
-
-    const created: PartnerRecord = {
-      id: newCode,
-      name: onboardFullName.trim(),
-      code: newCode,
-      initials: initials || 'RV',
-      avatarBg: 'bg-red-100',
-      avatarText: 'text-[#BC0118]',
-      joinedDate: 'Joined Just Now',
-      phone: `+91 ${onboardPrimaryPhone.trim()}`,
-      area: onboardBeat ? onboardBeat.split('(')[0].trim() : (onboardAddress?.split(',')?.[0] || 'Central Area'),
-      customersCount: 0,
-      filledCylinders: 0,
-      emptyCylinders: 0,
-      status: 'Active',
-      hasWarning: false,
-      todayDeliveries: 0,
-      activeGatePass: {
-        code: '#GP-1096',
-        issuedAt: 'Pending Shift First Issue',
-        loadedUnits: 0,
-        operator: 'Gate Operator: S. Raman',
-        status: 'Pending',
-      },
-      custodyLogs: [
-        {
-          id: 'log-onboard',
-          action: 'Driver Onboarded & Verified',
-          customer: 'Madurai Central Depot',
-          time: 'Just Now',
-          changeText: 'Credentials Activated',
-        },
-      ],
-    };
-
-    setPartners((prev) => {
-      const cleanPrev = prev.filter((item) => (item.code || item.id).toUpperCase() !== newCode.toUpperCase());
-      return [created, ...cleanPrev];
-    });
-    setSelectedPartnerId(newCode);
-    setViewMode('list');
-    triggerToast(`Partner ${onboardFullName} (${newCode}) successfully onboarded!`);
   };
 
-  const handleIssueSubmit = (e: React.FormEvent) => {
+  const handleIssueSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPartner) return;
     const qty = issueQuantity || 0;
     if (qty <= 0) return;
 
-    setPartners((prev) =>
-      prev.map((p) => {
-        if (p.id === selectedPartner.id) {
-          return {
-            ...p,
-            filledCylinders: p.filledCylinders + qty,
-            todayDeliveries: p.todayDeliveries + qty,
-            custodyLogs: [
-              {
-                id: `log-${p.custodyLogs.length + 1}`,
-                action: `Issued ${qty}x ${issueSize}`,
-                customer: 'Depot Yard Central',
-                time: 'Just Now',
-                changeText: `+${qty} Filled Issued`,
-              },
-              ...p.custodyLogs,
-            ],
-          };
-        }
-        return p;
-      })
-    );
+    try {
+      const res = await fetch('/api/inventory/handover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          partnerCode: selectedPartner.code,
+          transferType: 'LOAD_VEHICLE',
+          notes: `Issued ${qty}x ${issueSize} to ${selectedPartner.name}`,
+          items: [
+            {
+              productCode: getCanonicalProductCode(issueSize),
+              filledQuantity: qty,
+              emptyQuantity: 0,
+            },
+          ],
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        triggerToast(json.error?.message || 'Failed to issue cylinders in database.');
+        return;
+      }
 
-    setShowIssueModal(false);
-    triggerToast(`Gate Pass issued: ${qty} cylinders to ${selectedPartner.name}`);
+      const transferCode = json.data?.transfer?.transferCode || 'Gate Pass';
+      setPartners((prev) =>
+        prev.map((p) => {
+          if (p.id === selectedPartner.id) {
+            return {
+              ...p,
+              filledCylinders: p.filledCylinders + qty,
+              todayDeliveries: p.todayDeliveries + qty,
+              custodyLogs: [
+                {
+                  id: `log-${Date.now()}`,
+                  action: `Issued ${qty}x ${issueSize} (${transferCode})`,
+                  customer: 'Depot Yard Central',
+                  time: 'Just Now',
+                  changeText: `+${qty} Filled Issued`,
+                },
+                ...p.custodyLogs,
+              ],
+            };
+          }
+          return p;
+        })
+      );
+
+      setShowIssueModal(false);
+      triggerToast(`${transferCode} issued: ${qty} cylinders to ${selectedPartner.name}`);
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : 'Network error issuing cylinders.');
+    }
   };
 
   return (

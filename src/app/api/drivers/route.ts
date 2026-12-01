@@ -325,6 +325,31 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       });
     }
 
+    // Resolve or create vehicle if plateNumber is provided without assignedVehicleId
+    let resolvedVehicleId: string | null = body.assignedVehicleId || null;
+    if (!resolvedVehicleId && body.plateNumber && typeof body.plateNumber === 'string' && body.plateNumber.trim()) {
+      const regNumber = body.plateNumber.trim().toUpperCase();
+      const parsedCap = parseInt(String(body.custodyLimit || '30'), 10);
+      const vehicle = await tx.vehicle.upsert({
+        where: { regNumber },
+        update: {
+          ...(body.vehicleType ? { model: String(body.vehicleType).trim() } : {}),
+          ...(Number.isFinite(parsedCap) && parsedCap > 0 ? { capacity: parsedCap } : {}),
+        },
+        create: {
+          regNumber,
+          model: body.vehicleType ? String(body.vehicleType).trim() : 'Commercial Van',
+          capacity: Number.isFinite(parsedCap) && parsedCap > 0 ? parsedCap : 30,
+          depotId: depotId || null,
+          isActive: true,
+        },
+      });
+      resolvedVehicleId = vehicle.id;
+    }
+
+    const parsedDob = body.dateOfBirth ? new Date(body.dateOfBirth) : null;
+    const parsedJoining = body.joiningDate ? new Date(body.joiningDate) : undefined;
+
     // Create DeliveryPartner linked to user
     const newPartner = await tx.deliveryPartner.create({
       data: {
@@ -334,10 +359,12 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         altPhone: body.altPhone ? body.altPhone.trim() : null,
         address: body.address ? body.address.trim() : null,
         bloodGroup: body.bloodGroup || null,
+        dateOfBirth: parsedDob && !isNaN(parsedDob.getTime()) ? parsedDob : null,
+        ...(parsedJoining && !isNaN(parsedJoining.getTime()) ? { joiningDate: parsedJoining } : {}),
         status: body.status || 'ACTIVE',
         userId: user.id,
         depotId: depotId || null,
-        assignedVehicleId: body.assignedVehicleId || null,
+        assignedVehicleId: resolvedVehicleId,
       },
       include: {
         assignedVehicle: true,
@@ -353,6 +380,49 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         },
       },
     });
+
+    // Persist compliance documents if provided during onboarding
+    const docCreates: Array<{
+      partnerId: string;
+      type: 'AADHAAR' | 'DRIVING_LICENSE' | 'INDEMNITY_BOND';
+      title: string;
+      docNumber: string;
+      status: 'PENDING_VERIFICATION';
+      remarks: string | null;
+    }> = [];
+    if (body.aadhaarNumber && String(body.aadhaarNumber).trim()) {
+      docCreates.push({
+        partnerId: newPartner.id,
+        type: 'AADHAAR',
+        title: 'Aadhaar Identity Card',
+        docNumber: String(body.aadhaarNumber).trim(),
+        status: 'PENDING_VERIFICATION',
+        remarks: body.beat ? `Assigned Beat: ${String(body.beat).trim()}` : null,
+      });
+    }
+    if (body.licenseNumber && String(body.licenseNumber).trim()) {
+      docCreates.push({
+        partnerId: newPartner.id,
+        type: 'DRIVING_LICENSE',
+        title: 'Commercial Driving License',
+        docNumber: String(body.licenseNumber).trim(),
+        status: 'PENDING_VERIFICATION',
+        remarks: null,
+      });
+    }
+    if (body.indemnityBond) {
+      docCreates.push({
+        partnerId: newPartner.id,
+        type: 'INDEMNITY_BOND',
+        title: 'Partner Indemnity Bond',
+        docNumber: body.cashLimit ? `LIMIT-${String(body.cashLimit).trim()}` : 'SIGNED',
+        status: 'PENDING_VERIFICATION',
+        remarks: body.handoverDock ? `Handover Dock: ${String(body.handoverDock).trim()}` : null,
+      });
+    }
+    if (docCreates.length > 0) {
+      await tx.partnerDocument.createMany({ data: docCreates });
+    }
 
     return { newPartner, user, initialPassword: rawPassword };
   });

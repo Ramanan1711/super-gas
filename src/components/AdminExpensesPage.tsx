@@ -409,11 +409,16 @@ export default function AdminExpensesPage() {
     }
   };
 
-  const handleAddExpenseSubmit = (e: React.FormEvent) => {
+  const handleAddExpenseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addExpenseAmount.trim()) return;
 
     const amt = parseFloat(addExpenseAmount.replace(/,/g, '')) || 0;
+    if (amt <= 0) {
+      triggerToast('Please enter a valid positive expense amount.');
+      return;
+    }
+
     const partnerName =
       addExpenseType === 'Delivery Partner'
         ? addExpensePartner.split(' (')[0]
@@ -423,34 +428,61 @@ export default function AdminExpensesPage() {
 
     const partnerCode =
       addExpenseType === 'Delivery Partner' && addExpensePartner.includes('(')
-        ? addExpensePartner.split('(')[1].replace(')', '')
-        : addExpenseType === 'Agency'
-        ? 'HQ-HUB'
-        : 'EXT-01';
+        ? addExpensePartner.split('(')[1].replace(')', '').trim()
+        : undefined;
 
-    const newRecord: ExpenseRecord = {
-      id: `exp-${Date.now()}`,
-      expenseId: `EXP-REC-${Date.now().toString().slice(-6)}`,
-      partnerName,
-      partnerCode,
-      category: addExpenseType === 'Agency' ? 'Utilities' : 'Fuel',
-      description: addExpensePurpose || (addExpenseType === 'Others' ? addCustomExpenseName : `${addExpenseVendor} payment`),
-      amount: amt,
-      expenseDate: addExpenseDate || todayDateStr,
-      source: 'Admin Recorded',
-      approvalStatus: 'Approved',
-      paymentStatus:
-        addExpensePaymentStatus === 'Paid'
-          ? addExpensePaymentMethod.includes('Bank')
-            ? 'Reimbursed (Bank)'
-            : 'Paid (Cash)'
-          : 'Unpaid',
-      type: addExpenseType === 'Delivery Partner' ? 'delivery' : addExpenseType === 'Agency' ? 'agency' : 'other',
-    };
+    const descriptionText =
+      addExpensePurpose || (addExpenseType === 'Others' ? addCustomExpenseName : `${addExpenseVendor} payment`);
 
-    setExpenseRecords((prev) => [newRecord, ...prev]);
-    setShowAddExpenseModal(false);
-    triggerToast(`Added expense of ₹${amt.toLocaleString('en-IN')} for ${newRecord.partnerName}`);
+    try {
+      if (partnerCode) {
+        const res = await fetch('/api/expenses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            partnerCode,
+            category: addExpenseType === 'Agency' ? 'OTHER' : 'FUEL_PETROL',
+            categoryLabel: addExpenseType === 'Agency' ? 'Utilities' : 'Fuel',
+            amount: amt,
+            description: descriptionText,
+            claimDate: addExpenseDate ? new Date(addExpenseDate).toISOString() : undefined,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          triggerToast(json.error?.message || 'Failed to save expense to database.');
+          return;
+        }
+        const saved = json.data?.claim;
+        const newRecord: ExpenseRecord = {
+          id: saved?.id || `exp-${Date.now()}`,
+          expenseId: saved?.claimNumber || `EXP-REC-${Date.now().toString().slice(-6)}`,
+          partnerName,
+          partnerCode,
+          category: saved?.categoryLabel || 'Fuel',
+          description: saved?.description || descriptionText,
+          amount: saved?.amount ?? amt,
+          expenseDate: addExpenseDate || todayDateStr,
+          source: 'Admin Recorded',
+          approvalStatus: saved?.status === 'APPROVED' ? 'Approved' : 'Pending Approval',
+          paymentStatus:
+            addExpensePaymentStatus === 'Paid'
+              ? addExpensePaymentMethod.includes('Bank')
+                ? 'Reimbursed (Bank)'
+                : 'Paid (Cash)'
+              : 'Unpaid',
+          type: 'delivery',
+        };
+        setExpenseRecords((prev) => [newRecord, ...prev]);
+        setShowAddExpenseModal(false);
+        triggerToast(`Saved expense ${newRecord.expenseId} (₹${amt.toLocaleString('en-IN')}) to database`);
+        return;
+      }
+
+      triggerToast('Please select a delivery partner to record an expense claim in the database.');
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : 'Network error saving expense.');
+    }
   };
 
   const handleExportCSV = () => {

@@ -275,7 +275,10 @@ export default function DeliveryScreen({
 
   // Complete delivery submission
   const handleConfirmDelivery = async (methodOverride?: 'CASH' | 'UPI', amountOverride?: number) => {
-    if (!selectedDelivery) return;
+    if (!selectedDelivery || selectedDelivery.status === 'DELIVERED') {
+      showToast('This delivery has already been completed.');
+      return;
+    }
     setIsSubmitting(true);
     const chosenMethod = methodOverride || paymentMode;
     const finalAmount = amountOverride !== undefined ? amountOverride : currentInvoiceTotal;
@@ -322,23 +325,21 @@ export default function DeliveryScreen({
       });
 
       if (res.ok) {
-        // Update local state
+        const completedPatch = {
+          status: 'DELIVERED' as const,
+          emptyCollected: finalEmptyCount,
+          cylinderType: categoryStr,
+          amount: finalAmount,
+          paymentMethod: chosenMethod,
+          paymentStatus: 'PAID',
+          deliveredAt: new Date().toISOString(),
+        };
+
+        // Update both deliveries list and selectedDelivery to prevent re-submission
         setDeliveries((prev) =>
-          prev.map((d) =>
-            d.id === selectedDelivery.id
-              ? {
-                  ...d,
-                  status: 'DELIVERED',
-                  emptyCollected: finalEmptyCount,
-                  cylinderType: categoryStr,
-                  amount: finalAmount,
-                  paymentMethod: chosenMethod,
-                  paymentStatus: 'PAID',
-                  deliveredAt: new Date().toISOString(),
-                }
-              : d
-          )
+          prev.map((d) => (d.id === selectedDelivery.id ? { ...d, ...completedPatch } : d))
         );
+        setSelectedDelivery((prev) => (prev ? { ...prev, ...completedPatch } : null));
 
         // Update stats
         setStats((prev) => {

@@ -113,7 +113,7 @@ function mapDbCustomerToRecord(dbCust: any): CustomerRecord {
     balanceSubtext: isSettled ? 'Settled' : '1 invoice due',
     isSettled,
     isOverdue: balance > 0,
-    statusDot: 'green',
+    statusDot: String(dbCust.notes || '').includes('[INACTIVE]') ? 'grey' : 'green',
   };
 }
 
@@ -420,25 +420,37 @@ export default function AdminCustomersPage() {
     }
   };
 
-  const handleToggleCustomerStatus = (customerId: string) => {
-    setCustomerList((prev) =>
-      prev.map((c) => {
-        if (c.id === customerId) {
-          const nextStatus = c.statusDot === 'green' ? 'grey' : 'green';
-          setActionToast(
-            nextStatus === 'grey'
-              ? `${c.name} has been deactivated.`
-              : `${c.name} has been activated.`
-          );
-          setTimeout(() => setActionToast(null), 3000);
-          return {
-            ...c,
-            statusDot: nextStatus,
-          };
-        }
-        return c;
-      })
-    );
+  const handleToggleCustomerStatus = async (customerId: string) => {
+    const target = customerList.find((c) => c.id === customerId);
+    if (!target) return;
+    const nextStatus: 'green' | 'grey' = target.statusDot === 'green' ? 'grey' : 'green';
+
+    try {
+      const res = await fetch(`/api/customers/${customerId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          notes: nextStatus === 'grey' ? '[INACTIVE]' : '',
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error?.message || 'Failed to update customer status');
+      }
+
+      setCustomerList((prev) =>
+        prev.map((c) => (c.id === customerId ? { ...c, statusDot: nextStatus } : c))
+      );
+      setActionToast(
+        nextStatus === 'grey'
+          ? `${target.name} has been deactivated.`
+          : `${target.name} has been activated.`
+      );
+      setTimeout(() => setActionToast(null), 3000);
+    } catch (err) {
+      setActionToast(err instanceof Error ? err.message : 'Error updating customer status');
+      setTimeout(() => setActionToast(null), 3500);
+    }
   };
 
   // Filtering logic
