@@ -19,7 +19,13 @@ export const updateDocumentPucSchema = z.object({
   vehicleRegNumber: z.string().optional(),
   validUntil: z.string().optional(),
   expiryDate: z.string().optional(),
-  fileUrl: z.string().optional(),
+  fileUrl: z
+    .string()
+    .refine(
+      (val) => val.startsWith('/uploads/') || /^https?:\/\//i.test(val),
+      'Invalid document file URL'
+    )
+    .optional(),
   partnerCode: z.string().optional(),
 });
 

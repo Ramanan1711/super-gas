@@ -218,12 +218,13 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
         });
 
         const uploadJson = await uploadRes.json();
-        if (uploadJson.success && uploadJson.data?.url) {
-          uploadedFileUrl = uploadJson.data.url;
+        if (!uploadRes.ok || !uploadJson.success || !uploadJson.data?.url) {
+          throw new Error(uploadJson.error?.message || 'Failed to upload certificate attachment.');
         }
+        uploadedFileUrl = uploadJson.data.url;
       }
 
-      setUploadStatus('Validating with Parivahan emission registry...');
+      setUploadStatus('Submitting PUC certificate for verification...');
       const res = await fetch('/api/drivers/documents/puc', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -242,6 +243,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
         setShowPucModal(false);
         setPucInput('');
         setPucFile(null);
+        showToast(json.data?.message || 'PUC certificate submitted and pending admin verification.');
         await fetchDocuments();
       } else {
         showToast(json.error?.message || json.error || 'Failed to update PUC certificate.');
