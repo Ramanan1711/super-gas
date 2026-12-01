@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 import { stockTransferSchema } from '@/lib/validations/inventory.schema';
+import { getAgencySettings } from '@/lib/agency-settings';
 import {
   DeliveryTransactionService,
   InsufficientStockError,
@@ -107,6 +108,27 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   if (resolvedItems.some((i) => !i.productId)) {
     return badRequestResponse('Could not resolve valid cylinder product for transfer items.');
+  }
+
+  if (transferType === 'LOAD_VEHICLE') {
+    const settings = await getAgencySettings();
+    const maxCap = settings.fleetControls.maxVanCapacity || 30;
+    const currentVehicleStock = await prisma.vehicleInventory.findMany({
+      where: { vehicleId },
+      select: { filledCount: true, emptyCount: true, damagedCount: true },
+    });
+    const currentTotal = currentVehicleStock.reduce(
+      (sum: number, v: { filledCount: number; emptyCount: number; damagedCount: number }) =>
+        sum + (v.filledCount || 0) + (v.emptyCount || 0) + (v.damagedCount || 0),
+      0
+    );
+    const loadQty = resolvedItems.reduce((sum, i) => sum + (i.filledQuantity || 0), 0);
+    const projectedTotal = currentTotal + loadQty;
+    if (projectedTotal > maxCap) {
+      return badRequestResponse(
+        `Loading ${loadQty} filled cylinders would exceed max van capacity (${projectedTotal}/${maxCap}).`
+      );
+    }
   }
 
   let transferLog;

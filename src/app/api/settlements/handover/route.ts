@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { createHandoverEventSchema } from '@/lib/validations/settlement.schema';
+import { getAgencySettings } from '@/lib/agency-settings';
 import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
@@ -44,13 +45,25 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     }
   }
 
+  const settings = await getAgencySettings();
+  const cutoffTime = settings.fleetControls.dailyCashHandoverCutoffTime || '19:30';
+  const nowHHMM = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date());
+  const isLateDrop = nowHHMM > cutoffTime;
+
   const result = await DeliveryTransactionService.recordCashHandover({
     ...body,
     partnerId,
   });
 
   return successResponse({
-    message: `Cash handover ${result.handoverEvent.handoverCode} recorded and verified with depot.${body.dropType === 'END_OF_SHIFT' ? ' Driver status updated to OFF_DUTY.' : ''}`,
+    message: `Cash handover ${result.handoverEvent.handoverCode} recorded and verified with depot.${isLateDrop ? ` Flagged as late drop (past ${cutoffTime} cutoff).` : ''}${body.dropType === 'END_OF_SHIFT' ? ' Driver status updated to OFF_DUTY.' : ''}`,
+    isLateDrop,
+    cutoffTime,
     ...result,
   }, 201);
 });

@@ -437,6 +437,7 @@ export default function AdminInventoryPage() {
     city: 'Madurai',
     code: 'MDU-HQ',
   });
+  const [maxVanCapacity, setMaxVanCapacity] = useState<number>(30);
   const [physicalAuditInput, setPhysicalAuditInput] = useState<string>('');
   const [ledgerCounts, setLedgerCounts] = useState({
     All: 0,
@@ -496,6 +497,15 @@ export default function AdminInventoryPage() {
                 ? 'Depot Admin'
                 : 'HQ Branch',
           });
+        }
+      }
+
+      const settingsRes = await fetch('/api/admin/settings');
+      if (settingsRes.ok) {
+        const sJson = await settingsRes.json();
+        const cap = sJson?.data?.settings?.fleetControls?.maxVanCapacity;
+        if (!isCancelled?.() && typeof cap === 'number' && cap > 0) {
+          setMaxVanCapacity(cap);
         }
       }
 
@@ -2817,10 +2827,12 @@ export default function AdminInventoryPage() {
                       return (
                         <span
                           className={`text-xs font-bold block ${
-                            held >= 30 ? 'text-amber-700' : 'text-slate-900'
+                            held >= maxVanCapacity ? 'text-amber-700' : 'text-slate-900'
                           }`}
                         >
-                          {held >= 30 ? `Near/Over Cap (${held}/30)` : `Safe (${held}/30 cap)`}
+                          {held >= maxVanCapacity
+                            ? `Near/Over Cap (${held}/${maxVanCapacity})`
+                            : `Safe (${held}/${maxVanCapacity} cap)`}
                         </span>
                       );
                     })()}

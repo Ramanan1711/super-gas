@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth, getPartnerForUser } from '@/lib/api-middleware';
+import { getAgencySettings } from '@/lib/agency-settings';
 import type { Delivery } from '@/components/DeliveryScreen';
 
 export async function GET(req: NextRequest) {
@@ -170,6 +171,7 @@ export async function GET(req: NextRequest) {
         .filter((d) => d.status === 'DELIVERED' && (d.paymentMethod === 'UPI' || d.paymentMethod === 'ONLINE'))
         .reduce((sum, d) => sum + d.amount, 0);
 
+      const settings = await getAgencySettings();
       return NextResponse.json({
         stats: {
           totalDeliveries,
@@ -182,6 +184,10 @@ export async function GET(req: NextRequest) {
           onlineCollected,
         },
         deliveries: mappedDeliveries,
+        fleetControls: {
+          emptyCylinderAuditRequired: settings.fleetControls.emptyCylinderAuditRequired,
+          mandatorySignaturePod: settings.fleetControls.mandatorySignaturePod,
+        },
       });
     }
 

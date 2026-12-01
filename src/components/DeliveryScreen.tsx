@@ -118,6 +118,10 @@ export default function DeliveryScreen({
   const [filledStock, setFilledStock] = useState(0);
   const [emptyStock, setEmptyStock] = useState(0);
   const [showCylinderDetails, setShowCylinderDetails] = useState(false);
+  const [fleetControls, setFleetControls] = useState({
+    emptyCylinderAuditRequired: true,
+    mandatorySignaturePod: true,
+  });
 
   // Fetch live delivery tasks & stock on mount
   React.useEffect(() => {
@@ -133,6 +137,9 @@ export default function DeliveryScreen({
             if (data.stats) {
               setStats(data.stats);
               deliveriesEmptyCount = data.stats.emptyCylindersCollected || 0;
+            }
+            if (data.fleetControls) {
+              setFleetControls(data.fleetControls);
             }
           }
         }
@@ -457,25 +464,37 @@ export default function DeliveryScreen({
           />
         ) : selectedDelivery && step === 'CONFIRM_DELIVERY' ? (
           /* 3.6. Confirm Delivery Screen (Final transaction review & sign-off) */
-          <ConfirmDeliveryScreen
-            selectedDelivery={selectedDelivery}
-            deliveries={deliveries}
-            selectedCategories={selectedCategories}
-            categoryQuantities={categoryQuantities}
-            emptyCollectedCounts={emptyCollectedCounts}
-            deliveredQuantity={deliveredQuantity}
-            currentInvoiceAmount={currentInvoiceTotal}
-            amountReceived={collectedAmount}
-            paymentMethod={paymentMode}
-            totalOutstandingBalance={outstandingBalance}
-            vanEmptyCollected={stats.emptyCylindersCollected + Object.values(emptyCollectedCounts).reduce((a, b) => a + b, 0)}
-            onBack={() => setStep('PAYMENT_ALLOCATION')}
-            onConfirmDelivery={() => {
-              handleConfirmDelivery(paymentMode, collectedAmount);
-            }}
-            isSubmitting={isSubmitting}
-            getInitials={getInitials}
-          />
+          <div className="flex-1 flex flex-col min-h-0">
+            {(fleetControls.mandatorySignaturePod || fleetControls.emptyCylinderAuditRequired) && (
+              <div className="mx-4 mt-2 mb-1 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-900 flex flex-wrap gap-x-3 gap-y-0.5 shrink-0">
+                {fleetControls.mandatorySignaturePod && (
+                  <span>• Customer POD / signature required</span>
+                )}
+                {fleetControls.emptyCylinderAuditRequired && (
+                  <span>• Empty cylinder count audit enabled</span>
+                )}
+              </div>
+            )}
+            <ConfirmDeliveryScreen
+              selectedDelivery={selectedDelivery}
+              deliveries={deliveries}
+              selectedCategories={selectedCategories}
+              categoryQuantities={categoryQuantities}
+              emptyCollectedCounts={emptyCollectedCounts}
+              deliveredQuantity={deliveredQuantity}
+              currentInvoiceAmount={currentInvoiceTotal}
+              amountReceived={collectedAmount}
+              paymentMethod={paymentMode}
+              totalOutstandingBalance={outstandingBalance}
+              vanEmptyCollected={stats.emptyCylindersCollected + Object.values(emptyCollectedCounts).reduce((a, b) => a + b, 0)}
+              onBack={() => setStep('PAYMENT_ALLOCATION')}
+              onConfirmDelivery={() => {
+                handleConfirmDelivery(paymentMode, collectedAmount);
+              }}
+              isSubmitting={isSubmitting}
+              getInitials={getInitials}
+            />
+          </div>
         ) : (
           /* 4. Main Delivery Screen (Dashboard) */
           <MainDeliveryScreen
