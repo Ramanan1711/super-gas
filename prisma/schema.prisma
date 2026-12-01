@@ -124,6 +124,7 @@ model User {
   passwordHash     String
   name             String
   role             UserRole            @default(DELIVERY_PARTNER)
+  allowedPages     Json?
   isActive         Boolean             @default(true)
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt

@@ -8,6 +8,7 @@ import {
 } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
 import { hashPassword } from '@/lib/password';
+import { normalizeAllowedPages } from '@/lib/admin-permissions';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
@@ -22,6 +23,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         email: true,
         phone: true,
         role: true,
+        allowedPages: true,
         isActive: true,
         createdAt: true,
         updatedAt: true,
@@ -170,6 +172,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   // Hash password with scrypt
   const passwordHash = await hashPassword(password);
+  const resolvedAllowedPages =
+    role === 'ADMIN' && body.allowedPages !== undefined
+      ? normalizeAllowedPages(body.allowedPages)
+      : null;
 
   // 1. Create User
   const newUser = await prisma.user.create({
@@ -179,6 +185,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       email: cleanEmail,
       passwordHash,
       role: role as UserRole,
+      allowedPages: resolvedAllowedPages ?? undefined,
       isActive: true,
     },
   });

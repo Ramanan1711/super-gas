@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import { ADMIN_PAGES, ALL_ADMIN_PERMISSION_KEYS } from '@/lib/admin-permissions';
 import {
   Shield,
   KeyRound,
@@ -37,6 +38,7 @@ interface UserItem {
   email: string | null;
   phone: string;
   role: 'SUPER_ADMIN' | 'ADMIN' | 'DELIVERY_PARTNER';
+  allowedPages?: string[] | null;
   isActive: boolean;
   createdAt: string;
   partnerProfile?: {
@@ -127,7 +129,13 @@ export default function AdminSettingsPage() {
   const [customPartnerCode, setCustomPartnerCode] = useState('');
   const [selectedDepotId, setSelectedDepotId] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  const [createAllowedPages, setCreateAllowedPages] = useState<string[]>(ALL_ADMIN_PERMISSION_KEYS);
   const [isSubmittingUser, setIsSubmittingUser] = useState(false);
+
+  // Edit Admin Page Permissions Modal
+  const [permissionsTargetUser, setPermissionsTargetUser] = useState<UserItem | null>(null);
+  const [editAllowedPages, setEditAllowedPages] = useState<string[]>([]);
+  const [isSavingPermissions, setIsSavingPermissions] = useState(false);
 
   // Reset Password Modal
   const [resetTargetUser, setResetTargetUser] = useState<UserItem | null>(null);
@@ -336,6 +344,7 @@ export default function AdminSettingsPage() {
         partnerCode: customPartnerCode.trim() || undefined,
         depotId: selectedDepotId || undefined,
         assignedVehicleId: selectedVehicleId || undefined,
+        allowedPages: createRole === 'ADMIN' ? createAllowedPages : undefined,
       };
 
       const res = await fetch('/api/admin/users', {
@@ -356,11 +365,70 @@ export default function AdminSettingsPage() {
       setCreateEmail('');
       setCreatePassword('');
       setCustomPartnerCode('');
+      setCreateAllowedPages(ALL_ADMIN_PERMISSION_KEYS);
       await loadData();
     } catch (err) {
       triggerToast(err instanceof Error ? err.message : 'Error creating user');
     } finally {
       setIsSubmittingUser(false);
+    }
+  };
+
+  const togglePermissionSelection = (
+    current: string[],
+    targetKey: string,
+    parentKey?: string,
+    subKeys: string[] = []
+  ): string[] => {
+    const next = new Set(current);
+    if (!parentKey) {
+      // Toggling a top-level page
+      const isChecked = next.has(targetKey);
+      if (isChecked) {
+        next.delete(targetKey);
+        subKeys.forEach((sk) => next.delete(sk));
+      } else {
+        next.add(targetKey);
+        subKeys.forEach((sk) => next.add(sk));
+      }
+    } else {
+      // Toggling a sub-page
+      if (next.has(targetKey)) {
+        next.delete(targetKey);
+      } else {
+        next.add(targetKey);
+        next.add(parentKey);
+      }
+    }
+    return Array.from(next);
+  };
+
+  const handleSavePermissions = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!permissionsTargetUser || currentUserRole !== 'SUPER_ADMIN') return;
+
+    setIsSavingPermissions(true);
+    try {
+      const res = await fetch(`/api/admin/users/${permissionsTargetUser.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowedPages: editAllowedPages }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || 'Failed to update page permissions');
+      }
+      setUsersList((prev) =>
+        prev.map((u) =>
+          u.id === permissionsTargetUser.id ? { ...u, allowedPages: editAllowedPages } : u
+        )
+      );
+      triggerToast(`Updated page access for ${permissionsTargetUser.name}!`);
+      setPermissionsTargetUser(null);
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : 'Error updating permissions');
+    } finally {
+      setIsSavingPermissions(false);
     }
   };
 
@@ -890,10 +958,17 @@ export default function AdminSettingsPage() {
                                   </span>
                                 )}
                                 {user.role === 'ADMIN' && (
-                                  <span className="inline-flex items-center gap-1 bg-red-50 text-red-700 border border-red-200 text-xs font-bold px-2.5 py-0.5 rounded-full">
-                                    <Shield className="w-3 h-3" />
-                                    <span>Agency Admin</span>
-                                  </span>
+                                  <div className="space-y-1">
+                                    <span className="inline-flex items-center gap-1 bg-red-50 text-red-700 border border-red-200 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                                      <Shield className="w-3 h-3" />
+                                      <span>Agency Admin</span>
+                                    </span>
+                                    <div className="text-[10px] text-slate-500 font-semibold">
+                                      {Array.isArray(user.allowedPages)
+                                        ? `${user.allowedPages.length} modules allowed`
+                                        : 'All Pages (Unrestricted)'}
+                                    </div>
+                                  </div>
                                 )}
                                 {user.role === 'DELIVERY_PARTNER' && (
                                   <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold px-2.5 py-0.5 rounded-full">
@@ -942,6 +1017,26 @@ export default function AdminSettingsPage() {
                               <td className="py-3.5 px-4 text-center whitespace-nowrap">
                                 {currentUserRole === 'SUPER_ADMIN' ? (
                                   <div className="flex items-center justify-center gap-2">
+                                    {/* Edit Page Access (ADMIN only) */}
+                                    {user.role === 'ADMIN' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setPermissionsTargetUser(user);
+                                          setEditAllowedPages(
+                                            Array.isArray(user.allowedPages)
+                                              ? user.allowedPages
+                                              : ALL_ADMIN_PERMISSION_KEYS
+                                          );
+                                        }}
+                                        className="border border-blue-200 hover:bg-blue-50 text-blue-700 font-bold text-xs px-2.5 py-1 rounded-lg transition cursor-pointer flex items-center gap-1"
+                                        title="Manage Page & Sub-Page Access"
+                                      >
+                                        <ShieldCheck className="w-3 h-3" />
+                                        <span>Pages</span>
+                                      </button>
+                                    )}
+
                                     {/* Reset Password */}
                                     <button
                                       type="button"
@@ -1637,6 +1732,88 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
 
+              {/* Admin Page & Sub-Page Access Control */}
+              {createRole === 'ADMIN' && (
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="font-extrabold text-slate-900 text-xs block">
+                        Page &amp; Sub-Page Access
+                      </span>
+                      <span className="text-[10px] text-slate-500 font-medium">
+                        Select which Admin pages and actions this Admin can view
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCreateAllowedPages(ALL_ADMIN_PERMISSION_KEYS)}
+                        className="text-[10px] font-bold text-blue-700 hover:underline cursor-pointer"
+                      >
+                        Select All
+                      </button>
+                      <span className="text-slate-300">|</span>
+                      <button
+                        type="button"
+                        onClick={() => setCreateAllowedPages([])}
+                        className="text-[10px] font-bold text-slate-500 hover:underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
+                    {ADMIN_PAGES.map((page) => {
+                      const subKeys = page.subPages.map((sp) => sp.key);
+                      const isPageChecked = createAllowedPages.includes(page.key);
+                      return (
+                        <div
+                          key={page.key}
+                          className="bg-white border border-slate-200/80 rounded-lg p-2.5 space-y-1.5"
+                        >
+                          <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-900 text-xs">
+                            <input
+                              type="checkbox"
+                              checked={isPageChecked}
+                              onChange={() =>
+                                setCreateAllowedPages((prev) =>
+                                  togglePermissionSelection(prev, page.key, undefined, subKeys)
+                                )
+                              }
+                              className="h-3.5 w-3.5 accent-[#BC0118] rounded cursor-pointer"
+                            />
+                            <span>{page.label}</span>
+                          </label>
+                          {page.subPages.length > 0 && (
+                            <div className="pl-5 space-y-1 border-l border-slate-200 ml-1.5">
+                              {page.subPages.map((sp) => (
+                                <label
+                                  key={sp.key}
+                                  className="flex items-center gap-2 cursor-pointer text-[11px] font-medium text-slate-600"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={createAllowedPages.includes(sp.key)}
+                                    onChange={() =>
+                                      setCreateAllowedPages((prev) =>
+                                        togglePermissionSelection(prev, sp.key, page.key)
+                                      )
+                                    }
+                                    className="h-3 w-3 accent-[#BC0118] rounded cursor-pointer"
+                                  />
+                                  <span>{sp.label}</span>
+                                </label>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Delivery Partner Options */}
               {createRole === 'DELIVERY_PARTNER' && (
                 <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl space-y-3">
@@ -1731,6 +1908,134 @@ export default function AdminSettingsPage() {
                   className="flex-1 bg-[#BC0118] hover:bg-red-800 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-xs transition cursor-pointer text-center"
                 >
                   {isSubmittingUser ? 'Provisioning...' : 'Confirm & Create Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: EDIT ADMIN PAGE & SUB-PAGE PERMISSIONS */}
+      {permissionsTargetUser && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 bg-blue-50 text-blue-700 rounded-lg">
+                  <ShieldCheck className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900">
+                    Manage Page &amp; Sub-Page Access
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-medium">
+                    {permissionsTargetUser.name} ({permissionsTargetUser.phone})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPermissionsTargetUser(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePermissions} className="space-y-4 pt-4 text-xs font-semibold">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-600 font-bold">
+                  Selected: {editAllowedPages.length} of {ALL_ADMIN_PERMISSION_KEYS.length} permissions
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditAllowedPages(ALL_ADMIN_PERMISSION_KEYS)}
+                    className="text-blue-700 hover:underline font-bold cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => setEditAllowedPages([])}
+                    className="text-slate-500 hover:underline font-bold cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
+                {ADMIN_PAGES.map((page) => {
+                  const subKeys = page.subPages.map((sp) => sp.key);
+                  const isPageChecked = editAllowedPages.includes(page.key);
+                  return (
+                    <div
+                      key={page.key}
+                      className="bg-[#F8FAFC] border border-slate-200 rounded-xl p-3 space-y-2"
+                    >
+                      <label className="flex items-center gap-2.5 cursor-pointer font-extrabold text-slate-900 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={isPageChecked}
+                          onChange={() =>
+                            setEditAllowedPages((prev) =>
+                              togglePermissionSelection(prev, page.key, undefined, subKeys)
+                            )
+                          }
+                          className="h-4 w-4 accent-[#BC0118] rounded cursor-pointer"
+                        />
+                        <span>{page.label}</span>
+                        <span className="text-[10px] font-mono text-slate-400 ml-auto">
+                          {page.href}
+                        </span>
+                      </label>
+
+                      {page.subPages.length > 0 && (
+                        <div className="pl-6 space-y-1.5 border-l-2 border-slate-200 ml-2">
+                          {page.subPages.map((sp) => (
+                            <label
+                              key={sp.key}
+                              className="flex items-start gap-2 cursor-pointer text-[11px] font-medium text-slate-700"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={editAllowedPages.includes(sp.key)}
+                                onChange={() =>
+                                  setEditAllowedPages((prev) =>
+                                    togglePermissionSelection(prev, sp.key, page.key)
+                                  )
+                                }
+                                className="h-3.5 w-3.5 accent-[#BC0118] rounded cursor-pointer mt-0.5"
+                              />
+                              <div>
+                                <span className="font-bold text-slate-800 block">{sp.label}</span>
+                                <span className="text-[10px] text-slate-500">{sp.description}</span>
+                              </div>
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPermissionsTargetUser(null)}
+                  className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl transition cursor-pointer text-center"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingPermissions}
+                  className="flex-1 bg-[#BC0118] hover:bg-red-800 disabled:opacity-60 text-white font-extrabold text-xs py-2.5 rounded-xl shadow-xs transition cursor-pointer text-center"
+                >
+                  {isSavingPermissions ? 'Saving...' : 'Save Page Access'}
                 </button>
               </div>
             </form>

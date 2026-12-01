@@ -4,6 +4,11 @@ import { Prisma, UserRole } from '@prisma/client';
 import { prisma } from './prisma';
 import { verifySessionToken } from './session';
 import {
+  getApiPermissionForRequest,
+  hasPageAccess,
+  normalizeAllowedPages,
+} from './admin-permissions';
+import {
   errorResponse,
   badRequestResponse,
   notFoundResponse,
@@ -18,6 +23,7 @@ export interface AuthUser {
   email: string | null;
   phone: string;
   role: UserRole;
+  allowedPages: string[] | null;
   isActive: boolean;
 }
 
@@ -43,13 +49,24 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<AuthUser |
   try {
     const dbUser = await prisma.user.findUnique({
       where: { id: session.userId },
-      select: { id: true, name: true, email: true, phone: true, role: true, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phone: true,
+        role: true,
+        allowedPages: true,
+        isActive: true,
+      },
     });
     if (dbUser && dbUser.isActive && session.role === dbUser.role) {
-      return dbUser as AuthUser;
+      return {
+        ...dbUser,
+        allowedPages: normalizeAllowedPages(dbUser.allowedPages),
+      } as AuthUser;
     }
-  } catch {
-    // Database query failed
+  } catch (err) {
+    console.error('[Auth] getAuthenticatedUser DB error:', err);
   }
 
   return null;
@@ -112,6 +129,21 @@ export async function requireAdmin(req: NextRequest): Promise<
       authorized: false,
       response: forbiddenResponse('Access denied. Administrator privileges required.'),
     };
+  }
+
+  if (user.role === UserRole.ADMIN) {
+    const requiredPermission = getApiPermissionForRequest(req.nextUrl.pathname, req.method);
+    if (
+      requiredPermission &&
+      !hasPageAccess(user.role, user.allowedPages, requiredPermission)
+    ) {
+      return {
+        authorized: false,
+        response: forbiddenResponse(
+          'Access denied. You do not have permission to access this module.'
+        ),
+      };
+    }
   }
 
   return { authorized: true, user };

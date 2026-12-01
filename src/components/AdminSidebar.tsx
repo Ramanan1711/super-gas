@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { hasPageAccess } from '@/lib/admin-permissions';
 import {
   LayoutGrid,
   Users,
@@ -38,7 +39,11 @@ export default function AdminSidebar({
   const router = useRouter();
   const [internalActive, setInternalActive] = useState<string | null>(null);
   const [internalCollapsed, setInternalCollapsed] = useState(false);
-  const [currentUser, setCurrentUser] = useState<{ name: string; role: string } | null>(() => {
+  const [currentUser, setCurrentUser] = useState<{
+    name: string;
+    role: string;
+    allowedPages?: string[] | null;
+  } | null>(() => {
     if (typeof document !== 'undefined') {
       const matchRole = document.cookie.match(/(?:^|;\s*)user_role=([^;]+)/);
       const matchName = document.cookie.match(/(?:^|;\s*)user_name=([^;]+)/);
@@ -46,6 +51,7 @@ export default function AdminSidebar({
         return {
           name: matchName ? decodeURIComponent(matchName[1]) : 'Agency Admin',
           role: matchRole ? decodeURIComponent(matchRole[1]) : 'ADMIN',
+          allowedPages: null,
         };
       }
     }
@@ -60,6 +66,7 @@ export default function AdminSidebar({
           setCurrentUser({
             name: json.data.user.name,
             role: json.data.user.role,
+            allowedPages: json.data.user.allowedPages ?? null,
           });
         }
       })
@@ -122,17 +129,23 @@ export default function AdminSidebar({
   const isCollapsed = propCollapsed ?? internalCollapsed;
 
   const navItems = [
-    { name: 'Dashboard', icon: LayoutGrid, href: '/admin' },
-    { name: 'Customers', icon: Users, href: '/admin/customers' },
-    { name: 'Dispatch & Trips', icon: Truck, href: '/admin/dispatch' },
-    { name: 'Inventory', icon: Archive, href: '/admin/inventory' },
-    { name: 'Delivery Partners', icon: Truck, href: '/admin/delivery-partners' },
-    { name: 'Invoices & Payments', icon: ReceiptText, href: '/admin/invoices' },
-    { name: 'Settlements', icon: CheckSquare, href: '/admin/settlements' },
-    { name: 'Expenses', icon: FileText, href: '/admin/expenses' },
-    { name: 'Reports', icon: BarChart3, href: '/admin/reports' },
-    { name: 'Settings', icon: Settings, href: '/admin/settings' },
+    { key: 'dashboard', name: 'Dashboard', icon: LayoutGrid, href: '/admin' },
+    { key: 'customers', name: 'Customers', icon: Users, href: '/admin/customers' },
+    { key: 'dispatch', name: 'Dispatch & Trips', icon: Truck, href: '/admin/dispatch' },
+    { key: 'inventory', name: 'Inventory', icon: Archive, href: '/admin/inventory' },
+    { key: 'delivery-partners', name: 'Delivery Partners', icon: Truck, href: '/admin/delivery-partners' },
+    { key: 'invoices', name: 'Invoices & Payments', icon: ReceiptText, href: '/admin/invoices' },
+    { key: 'settlements', name: 'Settlements', icon: CheckSquare, href: '/admin/settlements' },
+    { key: 'expenses', name: 'Expenses', icon: FileText, href: '/admin/expenses' },
+    { key: 'reports', name: 'Reports', icon: BarChart3, href: '/admin/reports' },
+    { key: 'settings', name: 'Settings', icon: Settings, href: '/admin/settings' },
   ];
+
+  const visibleNavItems = currentUser
+    ? navItems.filter((item) =>
+        hasPageAccess(currentUser.role, currentUser.allowedPages ?? null, item.key)
+      )
+    : navItems;
 
   const handleClick = (name: string) => {
     setInternalActive(name);
@@ -209,7 +222,7 @@ export default function AdminSidebar({
             isCollapsed ? 'p-2 space-y-2' : 'p-3.5 space-y-1.5'
           }`}
         >
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = active === item.name;
 

@@ -9,6 +9,7 @@ import {
 } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
 import { hashPassword } from '@/lib/password';
+import { normalizeAllowedPages } from '@/lib/admin-permissions';
 
 export const PATCH = withApiHandler(
   async (
@@ -51,6 +52,7 @@ export const PATCH = withApiHandler(
       password,
       depotId,
       assignedVehicleId,
+      allowedPages,
     } = body;
 
     const dataToUpdate: Record<string, unknown> = {};
@@ -78,6 +80,13 @@ export const PATCH = withApiHandler(
 
     if (password && typeof password === 'string' && password.length >= 6) {
       dataToUpdate.passwordHash = await hashPassword(password);
+    }
+
+    if (allowedPages !== undefined) {
+      if (auth.user.role !== UserRole.SUPER_ADMIN) {
+        return forbiddenResponse('Only Super Admin can update admin page permissions.');
+      }
+      dataToUpdate.allowedPages = normalizeAllowedPages(allowedPages);
     }
 
     const updatedUser = await prisma.user.update({
@@ -112,6 +121,7 @@ export const PATCH = withApiHandler(
         phone: updatedUser.phone,
         email: updatedUser.email,
         role: updatedUser.role,
+        allowedPages: updatedUser.allowedPages,
         isActive: updatedUser.isActive,
         createdAt: updatedUser.createdAt,
         partnerProfile: updatedUser.partnerProfile,

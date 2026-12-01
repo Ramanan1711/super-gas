@@ -2,6 +2,11 @@
 
 import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import {
+  getFirstAllowedAdminPath,
+  getPageKeyForPath,
+  hasPageAccess,
+} from '@/lib/admin-permissions';
 
 export default function AdminAuthGuard() {
   const router = useRouter();
@@ -17,9 +22,21 @@ export default function AdminAuthGuard() {
           return;
         }
         const json = await res.json().catch(() => null);
-        const role = json?.data?.user?.role;
+        const user = json?.data?.user;
+        const role = user?.role;
+        const allowedPages: string[] | null = user?.allowedPages ?? null;
+
         if (role === 'DELIVERY_PARTNER') {
           router.replace('/?access_denied=admin');
+          return;
+        }
+
+        if (role === 'ADMIN') {
+          const requiredKey = getPageKeyForPath(pathname || '/admin');
+          if (!hasPageAccess(role, allowedPages, requiredKey)) {
+            const fallback = getFirstAllowedAdminPath(role, allowedPages);
+            router.replace(fallback || '/?access_denied=admin');
+          }
         }
       })
       .catch(() => {});
