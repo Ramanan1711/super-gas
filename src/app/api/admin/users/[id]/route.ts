@@ -1,11 +1,10 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, requireAdmin, requireSuperAdmin } from '@/lib/api-middleware';
+import { withApiHandler, requireSuperAdmin } from '@/lib/api-middleware';
 import {
   successResponse,
   notFoundResponse,
   badRequestResponse,
-  forbiddenResponse,
 } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
 import { hashPassword } from '@/lib/password';
@@ -23,6 +22,10 @@ export const PATCH = withApiHandler(
       return badRequestResponse('User ID is required.');
     }
 
+    // Role check: Only SUPER_ADMIN can modify user accounts & credentials
+    const auth = await requireSuperAdmin(req);
+    if (!auth.authorized) return auth.response;
+
     const user = await prisma.user.findUnique({
       where: { id },
       include: {
@@ -32,14 +35,6 @@ export const PATCH = withApiHandler(
 
     if (!user) {
       return notFoundResponse('User');
-    }
-
-    // Role check: Only ADMIN or SUPER_ADMIN can modify user accounts
-    const auth = await requireAdmin(req);
-    if (!auth.authorized) return auth.response;
-
-    if (auth.user.role !== UserRole.SUPER_ADMIN && user.role === UserRole.SUPER_ADMIN) {
-      return forbiddenResponse('Access denied. Only Super Admin can modify Super Admin accounts.');
     }
 
     const body = await req.json().catch(() => ({}));
@@ -83,9 +78,6 @@ export const PATCH = withApiHandler(
     }
 
     if (allowedPages !== undefined) {
-      if (auth.user.role !== UserRole.SUPER_ADMIN) {
-        return forbiddenResponse('Only Super Admin can update admin page permissions.');
-      }
       dataToUpdate.allowedPages = normalizeAllowedPages(allowedPages);
     }
 
