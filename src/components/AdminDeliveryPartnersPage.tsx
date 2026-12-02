@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import AdminProfileBranchMenu from './AdminProfileBranchMenu';
@@ -87,7 +87,7 @@ export default function AdminDeliveryPartnersPage({
   initialViewMode = 'list',
 }: AdminDeliveryPartnersPageProps) {
   const { can } = useAdminPermissions();
-  const { selectedBranch } = useAdminBranch();
+  const { selectedBranch, activeBranchLabel } = useAdminBranch();
   const [viewMode, setViewMode] = useState<'list' | 'add'>(initialViewMode);
   const [partners, setPartners] = useState<PartnerRecord[]>(initialPartners);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('');
@@ -133,6 +133,82 @@ export default function AdminDeliveryPartnersPage({
   const [onboardSendOtpSms, setOnboardSendOtpSms] = useState(true);
   const [onboardIndemnityBond, setOnboardIndemnityBond] = useState(true);
   const [onboardCashLimit, setOnboardCashLimit] = useState('50,000');
+
+  const dobInputRef = useRef<HTMLInputElement>(null);
+  const effectiveDateInputRef = useRef<HTMLInputElement>(null);
+
+  const maxDobDate = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setFullYear(cutoff.getFullYear() - 21);
+    return cutoff.toISOString().split('T')[0];
+  }, []);
+
+  const clearanceSteps = useMemo(() => {
+    const hasKyc =
+      onboardFullName.trim().length > 0 &&
+      onboardPrimaryPhone.replace(/\D/g, '').length >= 10 &&
+      onboardDob.trim().length > 0 &&
+      onboardAadhaar.trim().length > 0;
+    const hasLicense = onboardLicense.trim().length > 0;
+    const hasVehicleAndRoute =
+      onboardBeat.trim().length > 0 &&
+      onboardEffectiveDate.trim().length > 0 &&
+      onboardPlateNumber.trim().length > 0 &&
+      Number(onboardCustodyLimit) > 0;
+    const hasCompliance =
+      onboardIndemnityBond && onboardCashLimit.replace(/\D/g, '').length > 0;
+
+    return [
+      {
+        id: 'kyc',
+        title: '1. Demographic & Contact KYC',
+        subtitle: 'Name, phone, DOB & Aadhaar national identity check',
+        ready: hasKyc,
+      },
+      {
+        id: 'license',
+        title: '2. Commercial Driving License (LMV)',
+        subtitle: 'Valid LMV/HMV permit for hazardous material transit',
+        ready: hasLicense,
+      },
+      {
+        id: 'vehicle',
+        title: '3. Vehicle & Safe Cylinder Cap',
+        subtitle: 'Route beat, shift date, plate & custody threshold',
+        ready: hasVehicleAndRoute,
+      },
+      {
+        id: 'compliance',
+        title: '4. App Access & Security Bond',
+        subtitle: 'Indemnity bond on file & daily cash holding limit',
+        ready: hasCompliance,
+      },
+    ];
+  }, [
+    onboardFullName,
+    onboardPrimaryPhone,
+    onboardDob,
+    onboardAadhaar,
+    onboardLicense,
+    onboardBeat,
+    onboardEffectiveDate,
+    onboardPlateNumber,
+    onboardCustodyLimit,
+    onboardIndemnityBond,
+    onboardCashLimit,
+  ]);
+
+  const completedClearanceSteps = clearanceSteps.filter((s) => s.ready).length;
+
+  const badgeInitials = useMemo(() => {
+    const parts = onboardFullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'SG';
+    return parts
+      .map((part) => part[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+  }, [onboardFullName]);
 
   useEffect(() => {
     let isMounted = true;
@@ -348,6 +424,10 @@ export default function AdminDeliveryPartnersPage({
   const handleCompleteOnboardPartner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onboardFullName.trim()) return;
+    if (onboardDob && onboardDob > maxDobDate) {
+      triggerToast('Driver must be at least 21 years old.');
+      return;
+    }
 
     try {
       const res = await fetch('/api/drivers', {
@@ -660,14 +740,16 @@ export default function AdminDeliveryPartnersPage({
                     <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-between">
                       <div className="flex items-center gap-2.5">
                         <div className="w-7 h-7 rounded-lg bg-[#BC0118] text-white font-black text-[10px] flex items-center justify-center shrink-0">
-                          SG
+                          {badgeInitials}
                         </div>
                         <div>
                           <span className="text-xs font-bold text-slate-900 block">
-                            Terminal Badge Preview
+                            {onboardFullName.trim() || 'Terminal Badge Preview'}
                           </span>
                           <span className="text-[10px] text-slate-400 font-medium block">
-                            Madurai Central Division
+                            {activeBranchLabel !== 'All Branches (HQ)'
+                              ? `${activeBranchLabel} Division`
+                              : 'Madurai Central Division'}
                           </span>
                         </div>
                       </div>
@@ -679,49 +761,39 @@ export default function AdminDeliveryPartnersPage({
                   <div className="bg-white rounded-[24px] p-6 border border-slate-200/90 shadow-2xs space-y-3.5">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-extrabold text-slate-900">Onboarding Clearance</h3>
-                      <span className="text-xs text-slate-400 font-bold">2 of 4 Steps Ready</span>
+                      <span
+                        className={`text-xs font-bold ${
+                          completedClearanceSteps === clearanceSteps.length
+                            ? 'text-emerald-600'
+                            : 'text-slate-400'
+                        }`}
+                      >
+                        {completedClearanceSteps} of {clearanceSteps.length} Steps Ready
+                      </span>
                     </div>
 
                     <div className="space-y-2.5">
-                      <div className="flex items-start gap-2.5">
-                        <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 mt-0.5">
-                          <Check className="w-3 h-3 stroke-[3]" />
+                      {clearanceSteps.map((step) => (
+                        <div key={step.id} className="flex items-start gap-2.5">
+                          <div
+                            className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 mt-0.5 transition ${
+                              step.ready
+                                ? 'bg-emerald-500 text-white'
+                                : 'border-2 border-slate-300 text-transparent'
+                            }`}
+                          >
+                            {step.ready && <Check className="w-3 h-3 stroke-[3]" />}
+                          </div>
+                          <div>
+                            <span className="text-xs font-bold text-slate-900 block">
+                              {step.title}
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-medium block">
+                              {step.subtitle}
+                            </span>
+                          </div>
                         </div>
-                        <div>
-                          <span className="text-xs font-bold text-slate-900 block">
-                            1. Demographic &amp; Contact KYC
-                          </span>
-                          <span className="text-[11px] text-slate-500 font-medium block">
-                            Name, phone, and Aadhaar national identity check
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2.5">
-                        <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 mt-0.5">
-                          <Check className="w-3 h-3 stroke-[3]" />
-                        </div>
-                        <div>
-                          <span className="text-xs font-bold text-slate-900 block">
-                            2. Commercial Driving License (LMV)
-                          </span>
-                          <span className="text-[11px] text-slate-500 font-medium block">
-                            Valid LMV/HMV permit for hazardous material transit
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-2.5">
-                        <div className="w-5 h-5 rounded-full border-2 border-slate-300 text-transparent flex items-center justify-center shrink-0 mt-0.5"></div>
-                        <div>
-                          <span className="text-xs font-bold text-slate-900 block">
-                            3. Vehicle &amp; Safe Cylinder Cap
-                          </span>
-                          <span className="text-[11px] text-slate-500 font-medium block">
-                            Route allocation and custody capacity thresholding
-                          </span>
-                        </div>
-                      </div>
+                      ))}
                     </div>
                   </div>
 
@@ -855,13 +927,29 @@ export default function AdminDeliveryPartnersPage({
                             Date of Birth *
                           </label>
                           <div className="relative">
-                            <Calendar className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                            <button
+                              type="button"
+                              aria-label="Open Date of Birth calendar"
+                              onClick={() => {
+                                const el = dobInputRef.current;
+                                if (!el) return;
+                                if (typeof el.showPicker === 'function') {
+                                  el.showPicker();
+                                } else {
+                                  el.focus();
+                                }
+                              }}
+                              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                            >
+                              <Calendar className="w-4 h-4" />
+                            </button>
                             <input
-                              type="text"
+                              ref={dobInputRef}
+                              type="date"
+                              max={maxDobDate}
                               value={onboardDob}
                               onChange={(e) => setOnboardDob(e.target.value)}
-                              placeholder="06/14/1989"
-                              className="w-full bg-[#F1F4FA] rounded-2xl pl-11 pr-5 py-3.5 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+                              className="w-full bg-[#F1F4FA] rounded-2xl pl-11 pr-5 py-3.5 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                             />
                           </div>
                           <span className="text-[11px] text-slate-400 font-medium block mt-1">
@@ -987,13 +1075,28 @@ export default function AdminDeliveryPartnersPage({
                             Shift Effective Date *
                           </label>
                           <div className="relative">
-                            <Calendar className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+                            <button
+                              type="button"
+                              aria-label="Open Shift Effective Date calendar"
+                              onClick={() => {
+                                const el = effectiveDateInputRef.current;
+                                if (!el) return;
+                                if (typeof el.showPicker === 'function') {
+                                  el.showPicker();
+                                } else {
+                                  el.focus();
+                                }
+                              }}
+                              className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                            >
+                              <Calendar className="w-4 h-4" />
+                            </button>
                             <input
-                              type="text"
+                              ref={effectiveDateInputRef}
+                              type="date"
                               value={onboardEffectiveDate}
                               onChange={(e) => setOnboardEffectiveDate(e.target.value)}
-                              placeholder="08/16/2026"
-                              className="w-full bg-[#F1F4FA] rounded-2xl pl-11 pr-5 py-3.5 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+                              className="w-full bg-[#F1F4FA] rounded-2xl pl-11 pr-5 py-3.5 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                             />
                           </div>
                           <span className="text-[11px] text-slate-400 font-medium block mt-1">
