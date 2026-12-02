@@ -115,6 +115,7 @@ export const POST = withApiHandler(async (
       paymentMethod: validatedInput.paymentMethod,
       amountCollected: amount,
       paymentReference: validatedInput.paymentReference,
+      gstRequired: validatedInput.gstRequired,
       notes: validatedInput.notes,
     });
 

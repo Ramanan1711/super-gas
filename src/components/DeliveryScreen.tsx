@@ -321,19 +321,30 @@ export default function DeliveryScreen({
           emptyCollected: finalEmptyCount,
           quantity: totalDelivered,
           paymentMethod: chosenMethod === 'UPI' ? 'UPI_QR' : chosenMethod,
+          gstRequired,
           notes: `Customer delivery - ${categoryStr}`,
           items: itemsPayload,
         }),
       });
 
       if (res.ok) {
+        const resultJson = await res.json().catch(() => null);
+        const createdInvoice = resultJson?.data?.invoice;
+        const resolvedPaymentStatus =
+          createdInvoice?.paymentStatus ||
+          (finalAmount >= currentInvoiceTotal
+            ? 'PAID'
+            : finalAmount > 0
+              ? 'PARTIALLY_PAID'
+              : 'UNPAID');
+
         const completedPatch = {
           status: 'DELIVERED' as const,
           emptyCollected: finalEmptyCount,
           cylinderType: categoryStr,
           amount: finalAmount,
           paymentMethod: chosenMethod,
-          paymentStatus: 'PAID',
+          paymentStatus: resolvedPaymentStatus,
           deliveredAt: new Date().toISOString(),
         };
 

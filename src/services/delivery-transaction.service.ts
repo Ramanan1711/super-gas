@@ -75,10 +75,13 @@ export class DeliveryTransactionService {
         subtotal += item.filledDelivered * item.unitPrice;
       }
 
-      const gstPercent = getGstPercentForCustomerType(
-        task.customer.customerType,
-        settings.commercialPricing
-      );
+      const applyGst = input.gstRequired !== false;
+      const gstPercent = applyGst
+        ? getGstPercentForCustomerType(
+            task.customer.customerType,
+            settings.commercialPricing
+          )
+        : 0;
       const taxAmount = Math.round(subtotal * (gstPercent / 100) * 100) / 100;
       const totalAmount = subtotal + taxAmount;
       const paidAmount = Math.min(input.amountCollected, totalAmount);

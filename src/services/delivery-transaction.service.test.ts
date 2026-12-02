@@ -329,4 +329,99 @@ describe('DeliveryTransactionService', () => {
         err.message.includes('available: 2, requested: 10')
     );
   });
+
+  it('skips GST when gstRequired is false and marks invoice PAID for exact pre-tax collection', async (t) => {
+    const invoicesCreated: Array<Record<string, unknown>> = [];
+
+    const mockTx = {
+      agencyConfig: {
+        findUnique: async () => null,
+      },
+      deliveryTask: {
+        findUnique: async () => ({
+          id: 'task_nogst',
+          status: 'PENDING',
+          notes: null,
+          customerId: 'cust_1',
+          customer: {
+            id: 'cust_1',
+            name: 'Hotel Annapoorna',
+            customerType: 'COMMERCIAL',
+            creditDays: 15,
+            currentBalance: 0,
+          },
+          trip: {
+            id: 'trip_1',
+            partnerId: 'partner_1',
+            vehicleId: 'veh_1',
+          },
+        }),
+        updateMany: async () => ({ count: 1 }),
+        update: async () => ({ id: 'task_nogst', status: 'COMPLETED' }),
+      },
+      deliveryItem: {
+        deleteMany: async () => ({ count: 0 }),
+        create: async () => ({ id: 'di_1' }),
+      },
+      vehicleInventory: {
+        findUnique: async () => ({
+          vehicleId: 'veh_1',
+          productId: 'prod_19kg',
+          filledCount: 10,
+          emptyCount: 0,
+        }),
+        update: async (args: Record<string, unknown>) => args,
+      },
+      invoice: {
+        count: async () => 1,
+        create: async (args: { data: Record<string, unknown> }) => {
+          invoicesCreated.push(args.data);
+          return { id: 'inv_nogst', ...args.data };
+        },
+      },
+      paymentTransaction: {
+        create: async (args: { data: Record<string, unknown> }) => ({ id: 'pay_nogst', ...args.data }),
+      },
+      customer: {
+        update: async (args: { data: Record<string, unknown> }) => args.data,
+      },
+      customerLedgerEntry: {
+        create: async (args: { data: Record<string, unknown> }) => args.data,
+      },
+      dailySettlement: {
+        findUnique: async () => null,
+        create: async (args: { data: Record<string, unknown> }) => args.data,
+      },
+    };
+
+    const origTx = prisma.$transaction;
+    (prisma as { $transaction: unknown }).$transaction = async (fn: (tx: typeof mockTx) => Promise<unknown>) =>
+      fn(mockTx);
+    t.after(() => {
+      prisma.$transaction = origTx;
+    });
+
+    await DeliveryTransactionService.completeDelivery({
+      taskId: 'task_nogst',
+      paymentMethod: 'CASH',
+      amountCollected: 1850,
+      gstRequired: false,
+      items: [
+        {
+          productId: 'prod_19kg',
+          filledDelivered: 1,
+          emptyCollected: 1,
+          unitPrice: 1850,
+        },
+      ],
+    });
+
+    assert.equal(invoicesCreated.length, 1);
+    assert.equal(invoicesCreated[0].subtotal, 1850);
+    assert.equal(invoicesCreated[0].taxAmount, 0);
+    assert.equal(invoicesCreated[0].totalAmount, 1850);
+    assert.equal(invoicesCreated[0].paidAmount, 1850);
+    assert.equal(invoicesCreated[0].balanceDue, 0);
+    assert.equal(invoicesCreated[0].paymentStatus, 'PAID');
+  });
 });

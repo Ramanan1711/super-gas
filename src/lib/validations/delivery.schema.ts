@@ -23,6 +23,7 @@ export const completeDeliverySchema = z.object({
   quantity: z.number().int().min(1, 'Quantity must be at least 1').optional(),
   paymentReference: z.string().optional(),
   customerSignatureOrOtp: z.string().optional(),
+  gstRequired: z.boolean().optional(),
   notes: z.string().max(500).optional(),
 });
 
