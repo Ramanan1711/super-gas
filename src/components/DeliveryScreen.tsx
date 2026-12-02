@@ -349,10 +349,15 @@ export default function DeliveryScreen({
         };
 
         // Update both deliveries list and selectedDelivery to prevent re-submission
-        setDeliveries((prev) =>
-          prev.map((d) => (d.id === selectedDelivery.id ? { ...d, ...completedPatch } : d))
-        );
-        setSelectedDelivery((prev) => (prev ? { ...prev, ...completedPatch } : null));
+        const createdTaskId = resultJson?.data?.task?.id || selectedDelivery.id;
+        setDeliveries((prev) => {
+          const exists = prev.some((d) => d.id === selectedDelivery.id);
+          if (exists) {
+            return prev.map((d) => (d.id === selectedDelivery.id ? { ...d, ...completedPatch } : d));
+          }
+          return [{ ...selectedDelivery, ...completedPatch, id: createdTaskId }, ...prev];
+        });
+        setSelectedDelivery((prev) => (prev ? { ...prev, ...completedPatch, id: createdTaskId } : null));
 
         // Update stats
         setStats((prev) => {

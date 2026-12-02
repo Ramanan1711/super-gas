@@ -7,6 +7,65 @@ import { DeliveryTransactionService } from '@/services/delivery-transaction.serv
 import { getProductCodeAliases } from '@/lib/product-codes';
 import { generateDailyCode } from '@/lib/code-generator';
 
+import type { DeliveryItemInput } from '@/lib/validations/delivery.schema';
+
+async function resolveCompletionItems(
+  items: DeliveryItemInput[] | undefined,
+  existingTaskItems: Array<{ productId: string; filledDelivered: number; emptyCollected: number; unitPrice: unknown }> = [],
+  quantity?: number,
+  emptyCollected?: number,
+  amount = 0
+) {
+  if (!items || items.length === 0) {
+    if (existingTaskItems.length > 0) {
+      return existingTaskItems.map((i) => ({
+        productId: i.productId,
+        filledDelivered: i.filledDelivered,
+        emptyCollected: emptyCollected ?? i.emptyCollected,
+        unitPrice: Number(i.unitPrice),
+      }));
+    }
+    const firstProduct = await prisma.cylinderProduct.findFirst();
+    if (!firstProduct) return null;
+    return [
+      {
+        productId: firstProduct.id,
+        filledDelivered: quantity ?? 1,
+        emptyCollected: emptyCollected ?? 1,
+        unitPrice: amount > 0 ? amount : Number(firstProduct.unitPrice),
+      },
+    ];
+  }
+
+  return Promise.all(
+    items.map(async (item) => {
+      let prodId = item.productId;
+      if (!prodId) {
+        const codeAliases = item.productCode ? getProductCodeAliases(item.productCode) : [];
+        const p = await prisma.cylinderProduct.findFirst({
+          where: {
+            OR: [
+              ...(codeAliases.length > 0 ? [{ code: { in: codeAliases } }] : []),
+              { label: { contains: item.category || '19kg', mode: 'insensitive' } },
+            ],
+          },
+        });
+        prodId = p?.id;
+      }
+      if (!prodId) {
+        const defaultP = await prisma.cylinderProduct.findFirst();
+        prodId = defaultP?.id || '';
+      }
+      return {
+        productId: prodId,
+        filledDelivered: item.filledDelivered,
+        emptyCollected: item.emptyCollected,
+        unitPrice: item.unitPrice,
+      };
+    })
+  );
+}
+
 export const POST = withApiHandler(async (
   req: NextRequest,
   context?: { params?: Promise<Record<string, string | string[]>> }
@@ -56,58 +115,14 @@ export const POST = withApiHandler(async (
     const amount =
       body.amountCollected !== undefined ? validatedInput.amountCollected : (validatedInput.amount ?? 0);
 
-    let resolvedItems = validatedInput.items;
-    if (!resolvedItems || resolvedItems.length === 0) {
-      if (task.items.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        resolvedItems = task.items.map((i: any) => ({
-          productId: i.productId,
-          filledDelivered: i.filledDelivered,
-          emptyCollected: validatedInput.emptyCollected ?? i.emptyCollected,
-          unitPrice: i.unitPrice,
-        }));
-      } else {
-        const firstProduct = await prisma.cylinderProduct.findFirst();
-        if (!firstProduct) return notFoundResponse('Cylinder Product');
-        resolvedItems = [
-          {
-            productId: firstProduct.id,
-            filledDelivered: validatedInput.quantity ?? 1,
-            emptyCollected: validatedInput.emptyCollected ?? 1,
-            unitPrice: amount > 0 ? amount : Number(firstProduct.unitPrice),
-          },
-        ];
-      }
-    } else {
-      // Ensure each item has a valid productId
-      resolvedItems = await Promise.all(
-        resolvedItems.map(async (item) => {
-          let prodId = item.productId;
-          if (!prodId) {
-            const codeAliases = item.productCode ? getProductCodeAliases(item.productCode) : [];
-            const p = await prisma.cylinderProduct.findFirst({
-              where: {
-                OR: [
-                  ...(codeAliases.length > 0 ? [{ code: { in: codeAliases } }] : []),
-                  { label: { contains: item.category || '19kg', mode: 'insensitive' } },
-                ],
-              },
-            });
-            prodId = p?.id;
-          }
-          if (!prodId) {
-            const defaultP = await prisma.cylinderProduct.findFirst();
-            prodId = defaultP?.id || '';
-          }
-          return {
-            productId: prodId,
-            filledDelivered: item.filledDelivered,
-            emptyCollected: item.emptyCollected,
-            unitPrice: item.unitPrice,
-          };
-        })
-      );
-    }
+    const resolvedItems = await resolveCompletionItems(
+      validatedInput.items,
+      task.items,
+      validatedInput.quantity,
+      validatedInput.emptyCollected,
+      amount
+    );
+    if (!resolvedItems) return notFoundResponse('Cylinder Product');
 
     const result = await DeliveryTransactionService.completeDelivery({
       taskId: id,
@@ -410,6 +425,100 @@ export const POST = withApiHandler(async (
 
     return successResponse({
       message: 'Delivery completed successfully and reconciled with customer ledger & inventory.',
+      ...result,
+    }, 200);
+  }
+
+  // 3. Support ad-hoc delivery started directly from Customers tab (where [id] is a Customer ID)
+  const adhocCustomer = await prisma.customer.findUnique({
+    where: { id },
+  });
+
+  if (adhocCustomer) {
+    const partner =
+      auth.user.role === 'DELIVERY_PARTNER'
+        ? await getPartnerForUser(auth.user.id)
+        : await prisma.deliveryPartner.findFirst({ where: { status: 'ACTIVE' } });
+
+    if (!partner) {
+      return auth.user.role === 'DELIVERY_PARTNER'
+        ? forbiddenResponse('No active delivery partner profile is linked to your account.')
+        : badRequestResponse('No active delivery partner found to record this delivery.');
+    }
+
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    let activeTrip = await prisma.deliveryTrip.findFirst({
+      where: {
+        partnerId: partner.id,
+        shiftDate: { gte: todayStart },
+        status: { in: ['IN_PROGRESS', 'SCHEDULED'] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!activeTrip) {
+      const fallbackVehicle = partner.assignedVehicleId
+        ? { id: partner.assignedVehicleId }
+        : await prisma.vehicle.findFirst({ where: { depotId: partner.depotId } });
+
+      if (!fallbackVehicle) {
+        return badRequestResponse('No vehicle assigned to this delivery partner for today’s trip.');
+      }
+
+      const tripNumber = generateDailyCode('TRIP');
+      activeTrip = await prisma.deliveryTrip.create({
+        data: {
+          tripNumber,
+          shiftDate: new Date(),
+          partnerId: partner.id,
+          vehicleId: fallbackVehicle.id,
+          routeName: adhocCustomer.route || 'Ad-hoc Direct Route',
+          status: 'IN_PROGRESS',
+          startedAt: new Date(),
+        },
+      });
+    }
+
+    const existingTaskCount = await prisma.deliveryTask.count({
+      where: { tripId: activeTrip.id },
+    });
+
+    const adhocTask = await prisma.deliveryTask.create({
+      data: {
+        tripId: activeTrip.id,
+        customerId: adhocCustomer.id,
+        sequence: existingTaskCount + 1,
+        status: 'PENDING',
+        notes: validatedInput.notes || 'Ad-hoc customer delivery',
+      },
+    });
+
+    const amount =
+      body.amountCollected !== undefined ? validatedInput.amountCollected : (validatedInput.amount ?? 0);
+
+    const resolvedItems = await resolveCompletionItems(
+      validatedInput.items,
+      [],
+      validatedInput.quantity,
+      validatedInput.emptyCollected,
+      amount
+    );
+    if (!resolvedItems) return notFoundResponse('Cylinder Product');
+
+    const result = await DeliveryTransactionService.completeDelivery({
+      taskId: adhocTask.id,
+      items: resolvedItems,
+      paymentMethod: validatedInput.paymentMethod,
+      amountCollected: amount,
+      paymentReference: validatedInput.paymentReference,
+      gstRequired: validatedInput.gstRequired,
+      notes: validatedInput.notes,
+    });
+
+    return successResponse({
+      message: 'Ad-hoc customer delivery completed and reconciled with customer ledger & inventory.',
       ...result,
     }, 200);
   }

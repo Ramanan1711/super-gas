@@ -73,10 +73,12 @@ export default function CustomerDetailScreen({
           type: customerType,
         },
         status: 'PENDING',
-        cylinderType: '19.5kg Commercial',
-        quantity: 6,
+        cylinderType:
+          customer?.cylinderType ||
+          (customerType.toUpperCase() === 'COMMERCIAL' ? '19 kg Commercial' : '14.2 kg Domestic'),
+        quantity: 1,
         emptyCollected: 0,
-        amount: 5550,
+        amount: 0,
         paymentMethod: 'CASH',
         paymentStatus: 'PENDING',
         notes: null,
