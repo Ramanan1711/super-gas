@@ -5,17 +5,27 @@ import { withApiHandler, requireAuth, requireAdmin } from '@/lib/api-middleware'
 import { successResponse, badRequestResponse } from '@/lib/api-response';
 import { UserRole } from '@prisma/client';
 import { hashPassword } from '@/lib/password';
+import { resolveBranchDepot } from '@/lib/branch';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
   if (!auth.authorized) return auth.response;
+
+  const branchParam = req.nextUrl.searchParams.get('branch');
+  const selectedDepot =
+    auth.user.role === 'DELIVERY_PARTNER' ? null : await resolveBranchDepot(branchParam);
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
   const [partners, todayTransfers] = await Promise.all([
     prisma.deliveryPartner.findMany({
-      where: auth.user.role === 'DELIVERY_PARTNER' ? { userId: auth.user.id } : undefined,
+      where:
+        auth.user.role === 'DELIVERY_PARTNER'
+          ? { userId: auth.user.id }
+          : selectedDepot
+          ? { depotId: selectedDepot.id }
+          : undefined,
       orderBy: { partnerCode: 'asc' },
       include: {
         assignedVehicle: {

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
 import { successResponse, errorResponse } from '@/lib/api-response';
 import { getAgencySettings, getDefaultCylinderPrice, getGstPercentForCustomerType } from '@/lib/agency-settings';
+import { resolveBranchDepot, buildBranchCustomerWhere } from '@/lib/branch';
 import { Prisma, PaymentStatus, PaymentMethod } from '@prisma/client';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
@@ -12,17 +13,28 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   const search = req.nextUrl.searchParams.get('search')?.trim().toLowerCase();
   const status = req.nextUrl.searchParams.get('status')?.trim().toUpperCase();
+  const branchParam = req.nextUrl.searchParams.get('branch');
+  const selectedDepot = await resolveBranchDepot(branchParam);
 
   const whereClause: Prisma.InvoiceWhereInput = {};
   if (status && status !== 'ALL' && Object.values(PaymentStatus).includes(status as PaymentStatus)) {
     whereClause.paymentStatus = status as PaymentStatus;
   }
-  if (search) {
+  if (selectedDepot) {
     whereClause.OR = [
-      { invoiceNumber: { contains: search, mode: 'insensitive' } },
-      { customer: { name: { contains: search, mode: 'insensitive' } } },
-      { customer: { phone: { contains: search, mode: 'insensitive' } } },
+      { task: { trip: { partner: { depotId: selectedDepot.id } } } },
+      { customer: buildBranchCustomerWhere(selectedDepot) },
     ];
+  }
+  if (search) {
+    const searchFilter: Prisma.InvoiceWhereInput = {
+      OR: [
+        { invoiceNumber: { contains: search, mode: 'insensitive' } },
+        { customer: { name: { contains: search, mode: 'insensitive' } } },
+        { customer: { phone: { contains: search, mode: 'insensitive' } } },
+      ],
+    };
+    whereClause.AND = [searchFilter];
   }
 
   const settings = await getAgencySettings();

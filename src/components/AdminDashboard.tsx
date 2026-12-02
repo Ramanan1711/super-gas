@@ -25,7 +25,21 @@ import {
   ShieldCheck,
   Check,
   X,
+  MapPin,
 } from 'lucide-react';
+
+interface BranchOption {
+  id: string;
+  code: string;
+  name: string;
+  city: string;
+}
+
+const DEFAULT_BRANCHES: BranchOption[] = [
+  { id: 'tirunelveli', code: 'TVL-01', name: 'Tirunelveli Branch Hub', city: 'Tirunelveli' },
+  { id: 'tenkasi', code: 'TKS-01', name: 'Tenkasi Branch Hub', city: 'Tenkasi' },
+  { id: 'madurai', code: 'MDU-HQ', name: 'Madurai Central Hub', city: 'Madurai' },
+];
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -35,6 +49,10 @@ export default function AdminDashboard() {
   const [headerSearch, setHeaderSearch] = useState('');
   const [showNotifications, setShowNotifications] = useState(false);
   const [alertsMarkedRead, setAlertsMarkedRead] = useState(false);
+  const [selectedBranch, setSelectedBranch] = useState<string>('ALL');
+  const [branches, setBranches] = useState<BranchOption[]>(DEFAULT_BRANCHES);
+  const [showBranchMenu, setShowBranchMenu] = useState(false);
+  const [adminName, setAdminName] = useState<string>('Agency Admin');
 
   // Live KPI counters
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
@@ -206,13 +224,20 @@ export default function AdminDashboard() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const fetchMetrics = useCallback(async () => {
+  const fetchMetrics = useCallback(async (branchOverride?: string) => {
+    const activeBranch = branchOverride ?? selectedBranch;
     try {
-      const res = await fetch('/api/admin/metrics');
+      const qs = activeBranch && activeBranch !== 'ALL'
+        ? `?branch=${encodeURIComponent(activeBranch)}`
+        : '';
+      const res = await fetch(`/api/admin/metrics${qs}`);
       if (!res.ok) return;
       const result = await res.json();
       if (result.success && result.data) {
         const d = result.data;
+        if (Array.isArray(d.branches) && d.branches.length > 0) {
+          setBranches(d.branches);
+        }
         if (d.totalRevenue !== undefined) setTotalRevenue(d.totalRevenue);
         if (d.todayCollection !== undefined) setTodayCollection(d.todayCollection);
         if (d.activeVehicles !== undefined) setActiveVehicles(d.activeVehicles);
@@ -259,17 +284,32 @@ export default function AdminDashboard() {
     } catch (err) {
       console.warn('Could not load admin metrics from database:', err);
     }
-  }, []);
+  }, [selectedBranch]);
 
-  // Fetch live metrics from database on mount
+  // Fetch live metrics from database on mount and branch switch
   React.useEffect(() => {
     let ignore = false;
     async function loadData() {
       if (!ignore) {
-        await fetchMetrics();
+        await fetchMetrics(selectedBranch);
+      }
+      const branchQuery =
+        selectedBranch && selectedBranch !== 'ALL'
+          ? `?branch=${encodeURIComponent(selectedBranch)}`
+          : '';
+      try {
+        const meRes = await fetch('/api/auth/me');
+        if (meRes.ok) {
+          const meJson = await meRes.json();
+          if (!ignore && meJson?.data?.user?.name) {
+            setAdminName(meJson.data.user.name);
+          }
+        }
+      } catch {
+        // ignore
       }
       try {
-        const res = await fetch('/api/drivers');
+        const res = await fetch(`/api/drivers${branchQuery}`);
         if (!res.ok) return;
         const result = await res.json();
         if (!ignore && result.success && Array.isArray(result.data?.partners)) {
@@ -285,6 +325,8 @@ export default function AdminDashboard() {
           setDispatchDrivers(mapped);
           if (mapped.length > 0) {
             setDispatchPartner(`${mapped[0].name} (${mapped[0].code}) · ${mapped[0].route}`);
+          } else {
+            setDispatchPartner('');
           }
         }
       } catch (err) {
@@ -292,7 +334,7 @@ export default function AdminDashboard() {
       }
 
       try {
-        const invRes = await fetch('/api/admin/invoices');
+        const invRes = await fetch(`/api/admin/invoices${branchQuery}`);
         if (invRes.ok) {
           const invJson = await invRes.json();
           if (!ignore && invJson.success && Array.isArray(invJson.data?.invoices)) {
@@ -318,7 +360,7 @@ export default function AdminDashboard() {
     return () => {
       ignore = true;
     };
-  }, [fetchMetrics]);
+  }, [fetchMetrics, selectedBranch]);
 
   const handleForceSync = async () => {
     setIsSyncing(true);
@@ -488,16 +530,92 @@ export default function AdminDashboard() {
               )}
             </div>
 
-            {/* Admin User Profile */}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200/90">
-              <div className="w-8 h-8 rounded-full bg-[#BC0118] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                A
-              </div>
-              <div className="hidden sm:block text-left">
-                <p className="text-xs font-bold text-slate-900 leading-tight">Agency Admin</p>
-                <p className="text-[10px] text-slate-400 font-medium">HQ Branch</p>
-              </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            {/* Admin User Profile & Branch Switcher */}
+            <div className="relative pl-2 border-l border-slate-200/90">
+              <button
+                type="button"
+                onClick={() => setShowBranchMenu((prev) => !prev)}
+                className="flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-slate-50 transition cursor-pointer"
+                aria-expanded={showBranchMenu}
+                aria-label="Switch branch"
+              >
+                <div className="w-8 h-8 rounded-full bg-[#BC0118] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                  {adminName.charAt(0).toUpperCase() || 'A'}
+                </div>
+                <div className="hidden sm:block text-left">
+                  <p className="text-xs font-bold text-slate-900 leading-tight">{adminName}</p>
+                  <p className="text-[10px] text-[#BC0118] font-bold flex items-center gap-1">
+                    <MapPin className="w-2.5 h-2.5" />
+                    <span>
+                      {selectedBranch === 'ALL'
+                        ? 'All Branches (HQ)'
+                        : branches.find((b) => b.code === selectedBranch)?.city || selectedBranch}
+                    </span>
+                  </p>
+                </div>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {showBranchMenu && (
+                <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-40 p-2 space-y-1 text-xs">
+                  <div className="px-2.5 py-1.5 border-b border-slate-100">
+                    <p className="font-extrabold text-slate-900">Switch Operating Branch</p>
+                    <p className="text-[10px] text-slate-400 font-medium">
+                      Filter drivers, customers &amp; metrics by area
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedBranch('ALL');
+                      setShowBranchMenu(false);
+                      setToastMessage('Switched view to All Branches (HQ)');
+                      setTimeout(() => setToastMessage(null), 2500);
+                    }}
+                    className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center justify-between transition cursor-pointer ${
+                      selectedBranch === 'ALL'
+                        ? 'bg-red-50 text-[#BC0118] font-bold'
+                        : 'text-slate-700 hover:bg-slate-50 font-semibold'
+                    }`}
+                  >
+                    <div>
+                      <span className="block">All Branches</span>
+                      <span className="text-[10px] text-slate-400 font-medium">Consolidated HQ View</span>
+                    </div>
+                    {selectedBranch === 'ALL' && <Check className="w-3.5 h-3.5 text-[#BC0118]" />}
+                  </button>
+
+                  {branches.map((branch) => {
+                    const isActive = selectedBranch === branch.code;
+                    return (
+                      <button
+                        key={branch.code}
+                        type="button"
+                        onClick={() => {
+                          setSelectedBranch(branch.code);
+                          setShowBranchMenu(false);
+                          setToastMessage(`Switched branch to ${branch.city} (${branch.code})`);
+                          setTimeout(() => setToastMessage(null), 2500);
+                        }}
+                        className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center justify-between transition cursor-pointer ${
+                          isActive
+                            ? 'bg-red-50 text-[#BC0118] font-bold'
+                            : 'text-slate-700 hover:bg-slate-50 font-semibold'
+                        }`}
+                      >
+                        <div>
+                          <span className="block">{branch.city}</span>
+                          <span className="text-[10px] text-slate-400 font-medium">
+                            {branch.name} · {branch.code}
+                          </span>
+                        </div>
+                        {isActive && <Check className="w-3.5 h-3.5 text-[#BC0118]" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </header>

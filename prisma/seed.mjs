@@ -43,6 +43,30 @@ async function main() {
     },
   });
 
+  const tirunelveliDepot = await prisma.depot.upsert({
+    where: { code: "TVL-01" },
+    update: {},
+    create: {
+      code: "TVL-01",
+      name: "Tirunelveli Branch Hub",
+      address: "Vannarpettai Bypass Road, Tirunelveli",
+      city: "Tirunelveli",
+      phone: "+91 462 2501234",
+    },
+  });
+
+  const tenkasiDepot = await prisma.depot.upsert({
+    where: { code: "TKS-01" },
+    update: {},
+    create: {
+      code: "TKS-01",
+      name: "Tenkasi Branch Hub",
+      address: "Courtallam Main Road, Tenkasi",
+      city: "Tenkasi",
+      phone: "+91 4633 221456",
+    },
+  });
+
   // 2. VEHICLES
   console.log("Seeding Vehicles...");
   const van1 = await prisma.vehicle.upsert({
@@ -841,6 +865,270 @@ async function main() {
   });
 
   console.log("Super Gas master data seeding completed successfully!");
+
+  // 12. BRANCH DATA FOR TIRUNELVELI & TENKASI
+  console.log("Seeding Tirunelveli & Tenkasi Branch Data...");
+  const tvlVan = await prisma.vehicle.upsert({
+    where: { regNumber: "TN 72 AB 3104" },
+    update: { depotId: tirunelveliDepot.id },
+    create: {
+      regNumber: "TN 72 AB 3104",
+      model: "Mahindra Bolero Pik-Up",
+      capacity: 30,
+      depotId: tirunelveliDepot.id,
+      isActive: true,
+    },
+  });
+
+  const tksVan = await prisma.vehicle.upsert({
+    where: { regNumber: "TN 76 AC 7742" },
+    update: { depotId: tenkasiDepot.id },
+    create: {
+      regNumber: "TN 76 AC 7742",
+      model: "Tata Ace Gold Diesel",
+      capacity: 30,
+      depotId: tenkasiDepot.id,
+      isActive: true,
+    },
+  });
+
+  await prisma.depotInventory.upsert({
+    where: { depotId_productId: { depotId: tirunelveliDepot.id, productId: prod19.id } },
+    update: { filledCount: 155, emptyCount: 95, damagedCount: 3 },
+    create: { depotId: tirunelveliDepot.id, productId: prod19.id, filledCount: 155, emptyCount: 95, damagedCount: 3 },
+  });
+  await prisma.depotInventory.upsert({
+    where: { depotId_productId: { depotId: tenkasiDepot.id, productId: prod19.id } },
+    update: { filledCount: 110, emptyCount: 70, damagedCount: 2 },
+    create: { depotId: tenkasiDepot.id, productId: prod19.id, filledCount: 110, emptyCount: 70, damagedCount: 2 },
+  });
+
+  await prisma.vehicleInventory.upsert({
+    where: { vehicleId_productId: { vehicleId: tvlVan.id, productId: prod19.id } },
+    update: { filledCount: 14, emptyCount: 6, damagedCount: 0 },
+    create: { vehicleId: tvlVan.id, productId: prod19.id, filledCount: 14, emptyCount: 6, damagedCount: 0 },
+  });
+  await prisma.vehicleInventory.upsert({
+    where: { vehicleId_productId: { vehicleId: tksVan.id, productId: prod19.id } },
+    update: { filledCount: 10, emptyCount: 4, damagedCount: 0 },
+    create: { vehicleId: tksVan.id, productId: prod19.id, filledCount: 10, emptyCount: 4, damagedCount: 0 },
+  });
+
+  const tvlUser = await prisma.user.upsert({
+    where: { phone: "+919842100011" },
+    update: { passwordHash: defaultSeedPasswordHash },
+    create: {
+      phone: "+919842100011",
+      email: "karthik.tvl@supergas.in",
+      name: "Karthik Raja",
+      role: "DELIVERY_PARTNER",
+      passwordHash: defaultSeedPasswordHash,
+      isActive: true,
+    },
+  });
+
+  const tksUser = await prisma.user.upsert({
+    where: { phone: "+919842100022" },
+    update: { passwordHash: defaultSeedPasswordHash },
+    create: {
+      phone: "+919842100022",
+      email: "muthu.tks@supergas.in",
+      name: "Muthuvel Pandian",
+      role: "DELIVERY_PARTNER",
+      passwordHash: defaultSeedPasswordHash,
+      isActive: true,
+    },
+  });
+
+  const tvlPartner = await prisma.deliveryPartner.upsert({
+    where: { partnerCode: "DP-TVL-01" },
+    update: { depotId: tirunelveliDepot.id, assignedVehicleId: tvlVan.id, userId: tvlUser.id },
+    create: {
+      partnerCode: "DP-TVL-01",
+      name: "Karthik Raja",
+      phone: "+919842100011",
+      address: "18, Palayamkottai High Road, Tirunelveli",
+      status: "ON_DUTY",
+      userId: tvlUser.id,
+      depotId: tirunelveliDepot.id,
+      assignedVehicleId: tvlVan.id,
+    },
+  });
+
+  const tksPartner = await prisma.deliveryPartner.upsert({
+    where: { partnerCode: "DP-TKS-01" },
+    update: { depotId: tenkasiDepot.id, assignedVehicleId: tksVan.id, userId: tksUser.id },
+    create: {
+      partnerCode: "DP-TKS-01",
+      name: "Muthuvel Pandian",
+      phone: "+919842100022",
+      address: "9, Kasi Viswanathar Street, Tenkasi",
+      status: "ON_DUTY",
+      userId: tksUser.id,
+      depotId: tenkasiDepot.id,
+      assignedVehicleId: tksVan.id,
+    },
+  });
+
+  const tvlCustomer = await upsertCustomer({
+    customerCode: "CUS-TVL-001",
+    name: "Nellai Arya Bhavan",
+    businessName: "Nellai Arya Bhavan",
+    contactPerson: "Mr. Subramanian",
+    phone: "+91 94431 22001",
+    address: "24, Tirunelveli Junction, Tirunelveli",
+    customerType: "COMMERCIAL",
+    type: "Commercial",
+    creditDays: 15,
+    creditLimit: 40000,
+    currentBalance: 1850,
+    route: "Tirunelveli Junction & Vannarpettai",
+  });
+
+  const tksCustomer = await upsertCustomer({
+    customerCode: "CUS-TKS-001",
+    name: "Courtallam Spice Kitchen",
+    businessName: "Courtallam Spice Kitchen",
+    contactPerson: "Mr. Arumugam",
+    phone: "+91 94431 22002",
+    address: "11, Main Falls Road, Tenkasi",
+    customerType: "COMMERCIAL",
+    type: "Commercial",
+    creditDays: 15,
+    creditLimit: 30000,
+    currentBalance: 900,
+    route: "Tenkasi Town & Courtallam",
+  });
+
+  const tvlTrip = await prisma.deliveryTrip.upsert({
+    where: { tripNumber: "TRIP-TVL-20261102-01" },
+    update: {},
+    create: {
+      tripNumber: "TRIP-TVL-20261102-01",
+      shiftDate: new Date("2026-11-02T06:00:00Z"),
+      partnerId: tvlPartner.id,
+      vehicleId: tvlVan.id,
+      routeName: "Tirunelveli Junction & Vannarpettai",
+      status: "COMPLETED",
+      startedAt: new Date("2026-11-02T08:00:00Z"),
+      completedAt: new Date("2026-11-02T16:30:00Z"),
+    },
+  });
+
+  const tvlTask = await ensureDeliveryTask({
+    tripId: tvlTrip.id,
+    customerId: tvlCustomer.id,
+    sequence: 1,
+    status: "COMPLETED",
+    deliveredAt: new Date("2026-11-02T12:15:00Z"),
+    notes: "Tirunelveli branch delivery",
+    items: {
+      create: [
+        { productId: prod19.id, filledDelivered: 2, emptyCollected: 2, unitPrice: 1850, totalPrice: 3700 },
+      ],
+    },
+  });
+
+  await prisma.invoice.upsert({
+    where: { invoiceNumber: "INV-TVL-20261102-001" },
+    update: {},
+    create: {
+      invoiceNumber: "INV-TVL-20261102-001",
+      customerId: tvlCustomer.id,
+      taskId: tvlTask.id,
+      subtotal: 3700,
+      totalAmount: 3700,
+      paidAmount: 1850,
+      balanceDue: 1850,
+      paymentStatus: "PARTIALLY_PAID",
+      createdAt: new Date("2026-11-02T12:15:00Z"),
+    },
+  });
+
+  const tksTrip = await prisma.deliveryTrip.upsert({
+    where: { tripNumber: "TRIP-TKS-20261102-01" },
+    update: {},
+    create: {
+      tripNumber: "TRIP-TKS-20261102-01",
+      shiftDate: new Date("2026-11-02T06:00:00Z"),
+      partnerId: tksPartner.id,
+      vehicleId: tksVan.id,
+      routeName: "Tenkasi Town & Courtallam",
+      status: "COMPLETED",
+      startedAt: new Date("2026-11-02T08:30:00Z"),
+      completedAt: new Date("2026-11-02T16:00:00Z"),
+    },
+  });
+
+  const tksTask = await ensureDeliveryTask({
+    tripId: tksTrip.id,
+    customerId: tksCustomer.id,
+    sequence: 1,
+    status: "COMPLETED",
+    deliveredAt: new Date("2026-11-02T11:45:00Z"),
+    notes: "Tenkasi branch delivery",
+    items: {
+      create: [
+        { productId: prod19.id, filledDelivered: 1, emptyCollected: 1, unitPrice: 1850, totalPrice: 1850 },
+      ],
+    },
+  });
+
+  await prisma.invoice.upsert({
+    where: { invoiceNumber: "INV-TKS-20261102-001" },
+    update: {},
+    create: {
+      invoiceNumber: "INV-TKS-20261102-001",
+      customerId: tksCustomer.id,
+      taskId: tksTask.id,
+      subtotal: 1850,
+      totalAmount: 1850,
+      paidAmount: 950,
+      balanceDue: 900,
+      paymentStatus: "PARTIALLY_PAID",
+      createdAt: new Date("2026-11-02T11:45:00Z"),
+    },
+  });
+
+  await prisma.dailySettlement.upsert({
+    where: {
+      businessDate_partnerId: {
+        businessDate: new Date("2026-11-02T00:00:00Z"),
+        partnerId: tvlPartner.id,
+      },
+    },
+    update: {},
+    create: {
+      businessDate: new Date("2026-11-02T00:00:00Z"),
+      partnerId: tvlPartner.id,
+      cashExpected: 3700,
+      cashHandedOver: 3700,
+      remainingBalance: 0,
+      shortfallAmount: 0,
+      status: "VERIFIED",
+      auditRemarks: "Tirunelveli shift cleared",
+    },
+  });
+
+  await prisma.dailySettlement.upsert({
+    where: {
+      businessDate_partnerId: {
+        businessDate: new Date("2026-11-02T00:00:00Z"),
+        partnerId: tksPartner.id,
+      },
+    },
+    update: {},
+    create: {
+      businessDate: new Date("2026-11-02T00:00:00Z"),
+      partnerId: tksPartner.id,
+      cashExpected: 1850,
+      cashHandedOver: 1000,
+      remainingBalance: 850,
+      shortfallAmount: 0,
+      status: "PARTIALLY_HANDED_OVER",
+      auditRemarks: "Pending Tenkasi vault deposit",
+    },
+  });
 }
 
 main()

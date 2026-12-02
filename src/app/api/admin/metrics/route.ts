@@ -2,10 +2,37 @@ import { NextRequest } from 'next/server';
 import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
 import { successResponse } from '@/lib/api-response';
 import { prisma } from '@/lib/prisma';
+import {
+  resolveBranchDepot,
+  buildBranchCustomerWhere,
+  DEFAULT_BRANCH_OPTIONS,
+} from '@/lib/branch';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
   if (!auth.authorized) return auth.response;
+
+  const branchParam = req.nextUrl.searchParams.get('branch');
+  const [selectedDepot, allDepots] = await Promise.all([
+    resolveBranchDepot(branchParam),
+    prisma.depot.findMany({
+      orderBy: { city: 'asc' },
+      select: { id: true, code: true, name: true, city: true },
+    }),
+  ]);
+
+  const customerWhere = selectedDepot ? buildBranchCustomerWhere(selectedDepot) : undefined;
+  const partnerWhere = selectedDepot ? { depotId: selectedDepot.id } : undefined;
+  const vehicleWhere = selectedDepot ? { depotId: selectedDepot.id } : undefined;
+  const taskWhere = selectedDepot
+    ? { trip: { partner: { depotId: selectedDepot.id } } }
+    : undefined;
+  const invoiceWhere = selectedDepot
+    ? { OR: [{ task: taskWhere }, { customer: customerWhere }] }
+    : undefined;
+  const paymentWhere = selectedDepot
+    ? { OR: [{ partner: partnerWhere }, { customer: customerWhere }] }
+    : undefined;
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -31,20 +58,50 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     recentExpenses,
     activePartnersCustody,
   ] = await Promise.all([
-    prisma.customer.count(),
-    prisma.deliveryPartner.count({ where: { status: { in: ['ACTIVE', 'ON_DUTY'] } } }),
-    prisma.vehicle.count({ where: { isActive: true } }),
-    prisma.deliveryTask.count({ where: { status: 'PENDING' } }),
-    prisma.deliveryTask.count({ where: { status: 'COMPLETED' } }),
-    prisma.expenseClaim.count({ where: { status: 'PENDING' } }),
+    prisma.customer.count({ where: customerWhere }),
+    prisma.deliveryPartner.count({
+      where: {
+        status: { in: ['ACTIVE', 'ON_DUTY'] },
+        ...(partnerWhere || {}),
+      },
+    }),
+    prisma.vehicle.count({
+      where: {
+        isActive: true,
+        ...(vehicleWhere || {}),
+      },
+    }),
+    prisma.deliveryTask.count({
+      where: {
+        status: 'PENDING',
+        ...(taskWhere || {}),
+      },
+    }),
+    prisma.deliveryTask.count({
+      where: {
+        status: 'COMPLETED',
+        ...(taskWhere || {}),
+      },
+    }),
+    prisma.expenseClaim.count({
+      where: {
+        status: 'PENDING',
+        ...(partnerWhere ? { partner: partnerWhere } : {}),
+      },
+    }),
     prisma.depotInventory.findMany({
+      where: selectedDepot ? { depotId: selectedDepot.id } : undefined,
       include: { product: true, depot: true },
     }),
-    prisma.vehicleInventory.findMany(),
+    prisma.vehicleInventory.findMany({
+      where: selectedDepot ? { vehicle: { depotId: selectedDepot.id } } : undefined,
+    }),
     prisma.dailySettlement.findFirst({
+      where: partnerWhere ? { partner: partnerWhere } : undefined,
       orderBy: { businessDate: 'desc' },
     }),
     prisma.invoice.aggregate({
+      where: invoiceWhere,
       _sum: {
         totalAmount: true,
         paidAmount: true,
@@ -54,6 +111,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       where: {
         status: 'COMPLETED',
         deliveredAt: { gte: thirtyDaysAgo },
+        ...(taskWhere || {}),
       },
       select: {
         deliveredAt: true,
@@ -68,6 +126,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     prisma.dailySettlement.findMany({
       where: {
         businessDate: { gte: thirtyDaysAgo },
+        ...(partnerWhere ? { partner: partnerWhere } : {}),
       },
       include: {
         partner: { select: { name: true, partnerCode: true } },
@@ -75,25 +134,40 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       orderBy: { businessDate: 'desc' },
     }),
     prisma.paymentTransaction.aggregate({
-      where: { paymentMethod: { in: ['UPI_QR', 'BANK_TRANSFER'] } },
+      where: {
+        paymentMethod: { in: ['UPI_QR', 'BANK_TRANSFER'] },
+        ...(paymentWhere || {}),
+      },
       _sum: { amount: true },
     }),
     prisma.customer.aggregate({
-      where: { currentBalance: { gt: 0 } },
+      where: {
+        currentBalance: { gt: 0 },
+        ...(customerWhere || {}),
+      },
       _sum: { currentBalance: true },
     }),
     prisma.invoice.count({
-      where: { paymentStatus: 'PARTIALLY_PAID' },
+      where: {
+        paymentStatus: 'PARTIALLY_PAID',
+        ...(invoiceWhere || {}),
+      },
     }),
     prisma.expenseClaim.findMany({
-      where: { claimDate: { gte: monthStart } },
+      where: {
+        claimDate: { gte: monthStart },
+        ...(partnerWhere ? { partner: partnerWhere } : {}),
+      },
       include: {
         partner: { select: { name: true, partnerCode: true } },
       },
       orderBy: { claimDate: 'desc' },
     }),
     prisma.deliveryPartner.findMany({
-      where: { status: { in: ['ACTIVE', 'ON_DUTY'] } },
+      where: {
+        status: { in: ['ACTIVE', 'ON_DUTY'] },
+        ...(partnerWhere || {}),
+      },
       include: {
         assignedVehicle: {
           include: { inventory: true },
@@ -396,5 +470,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     pendingApprovals: {
       expenseClaims: pendingExpenseClaims,
     },
+    branches: allDepots.length > 0 ? allDepots : DEFAULT_BRANCH_OPTIONS,
+    activeBranch: selectedDepot,
   });
 });
