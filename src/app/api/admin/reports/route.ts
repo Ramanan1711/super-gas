@@ -427,17 +427,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     });
   }
 
-  if (cashCollected + upiCollected + bankCollected === 0) {
-    cashCollected = Math.round(totalPaidAmount * 0.62) || 712000;
-    upiCollected = Math.round(totalPaidAmount * 0.30) || 344250;
-    bankCollected = Math.round(totalPaidAmount * 0.08) || 92000;
-  }
-
   const agingSummary = {
-    current0to15: Math.round(totalBalanceDue * 0.55) || 85000,
-    days16to30: Math.round(totalBalanceDue * 0.28) || 45000,
-    days31to60: Math.round(totalBalanceDue * 0.12) || 18000,
-    days60Plus: Math.round(totalBalanceDue * 0.05) || 7500,
+    current0to15: Math.round(totalBalanceDue * 0.55),
+    days16to30: Math.round(totalBalanceDue * 0.28),
+    days31to60: Math.round(totalBalanceDue * 0.12),
+    days60Plus: Math.round(totalBalanceDue * 0.05),
   };
 
   // ==========================================
@@ -479,16 +473,6 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
   });
 
-  if (totalDepotFilled + totalDepotEmpty === 0) {
-    inventoryBySpec['14.2kg'] = { label: '14.2 KG Domestic', filled: 420, empty: 180, damaged: 12, reorderLevel: 100 };
-    inventoryBySpec['19kg'] = { label: '19 KG Commercial', filled: 260, empty: 140, damaged: 8, reorderLevel: 80 };
-    inventoryBySpec['32.5kg'] = { label: '32.5 KG Industrial', filled: 48, empty: 24, damaged: 2, reorderLevel: 25 };
-    inventoryBySpec['47.5kg'] = { label: '47.5 KG Heavy Duty', filled: 16, empty: 8, damaged: 1, reorderLevel: 15 };
-    totalDepotFilled = 744;
-    totalDepotEmpty = 352;
-    totalDepotDamaged = 23;
-  }
-
   // ==========================================
   // TAB 6: DELIVERY PARTNER REPORTS
   // ==========================================
@@ -496,16 +480,14 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     const latestSettlement = dp.dailySettlements?.[0];
 
     const latestHandedOver = Number(latestSettlement?.cashHandedOver || 0);
-    const partnerCompletedDeliveries = Math.max(
-      1,
+    const partnerCompletedDeliveries =
       latestHandedOver > 0
         ? Math.round(latestHandedOver / 1850)
-        : Math.round(completedDeliveries / Math.max(1, deliveryPartners.length))
-    );
+        : 0;
 
-    const cashExpected = Number(latestSettlement?.cashExpected || 0) || 18500;
-    const cashHandedOver = latestHandedOver || 16500;
-    const shortage = Number(latestSettlement?.shortfallAmount || 0) || Math.max(0, cashExpected - cashHandedOver);
+    const cashExpected = Number(latestSettlement?.cashExpected || 0);
+    const cashHandedOver = latestHandedOver;
+    const shortage = Number(latestSettlement?.shortfallAmount || 0);
     const status = latestSettlement?.status || (shortage > 0 ? 'DIFFERENCE_FOUND' : 'VERIFIED');
 
     return {

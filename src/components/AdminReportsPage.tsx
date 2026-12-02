@@ -756,7 +756,7 @@ export default function AdminReportsPage() {
                     <p className="text-2xl font-black text-slate-900 tracking-tight">{reportMetrics.deliveries.toLocaleString('en-IN')}</p>
                     <p className="text-[11px] font-bold text-emerald-600 flex items-center gap-1 mt-1">
                       <CheckCircle2 className="w-3 h-3" />
-                      <span>{reportsData?.overall?.metrics?.fulfillmentRate || 98}% fulfillment</span>
+                      <span>{reportsData?.overall?.metrics?.fulfillmentRate ?? 0}% fulfillment</span>
                     </p>
                   </div>
                 </div>
@@ -1298,7 +1298,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">CYLINDER SECURITY DEPOSITS</span>
                   <div className="text-2xl font-black text-emerald-700 mt-2">
-                    ₹{(reportsData?.customerReports?.metrics?.totalSecurityDeposits || 185000).toLocaleString('en-IN')}
+                    ₹{(reportsData?.customerReports?.metrics?.totalSecurityDeposits ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-emerald-600 font-bold mt-1">Refundable holding deposits</p>
                 </div>
@@ -1402,7 +1402,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">FULFILLMENT RATE</span>
                   <div className="text-2xl font-black text-emerald-700 mt-2">
-                    {reportsData?.deliveryReports?.metrics?.fulfillmentRate || 98}%
+                    {reportsData?.deliveryReports?.metrics?.fulfillmentRate ?? 0}%
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
                     {reportsData?.deliveryReports?.metrics?.completedDeliveries || reportMetrics.deliveries} completed on time
@@ -1412,7 +1412,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">EMPTY CYLINDER COLLECTION RATE</span>
                   <div className="text-2xl font-black text-blue-700 mt-2">
-                    {reportsData?.deliveryReports?.metrics?.emptyCollectionRate || 92}%
+                    {reportsData?.deliveryReports?.metrics?.emptyCollectionRate ?? 0}%
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Custody return reconciliation</p>
                 </div>
@@ -1420,7 +1420,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">TOTAL FILLED DELIVERED</span>
                   <div className="text-2xl font-black text-slate-900 mt-2">
-                    {(reportsData?.deliveryReports?.metrics?.totalFilledDelivered || 846).toLocaleString('en-IN')}
+                    {(reportsData?.deliveryReports?.metrics?.totalFilledDelivered ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Commercial &amp; domestic units</p>
                 </div>
@@ -1428,7 +1428,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">TOTAL EMPTIES RECOVERED</span>
                   <div className="text-2xl font-black text-slate-900 mt-2">
-                    {(reportsData?.deliveryReports?.metrics?.totalEmptyCollected || 780).toLocaleString('en-IN')}
+                    {(reportsData?.deliveryReports?.metrics?.totalEmptyCollected ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-emerald-600 font-bold mt-1">Safely back in depot custody</p>
                 </div>
@@ -1500,7 +1500,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">GROSS INVOICED</span>
                   <div className="text-2xl font-black text-slate-900 mt-2">
-                    ₹{(reportsData?.invoiceReports?.metrics?.totalInvoicedAmount || 1333250).toLocaleString('en-IN')}
+                    ₹{(reportsData?.invoiceReports?.metrics?.totalInvoicedAmount ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Total billing volume generated</p>
                 </div>
@@ -1524,7 +1524,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">ESTIMATED GST COLLECTED</span>
                   <div className="text-2xl font-black text-indigo-700 mt-2">
-                    ₹{(reportsData?.invoiceReports?.metrics?.totalGstEstimate || 185000).toLocaleString('en-IN')}
+                    ₹{(reportsData?.invoiceReports?.metrics?.totalGstEstimate ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">18% Commercial / 5% Domestic GST</p>
                 </div>
@@ -1541,7 +1541,7 @@ export default function AdminReportsPage() {
                         Cash Handover at Depot
                       </span>
                       <span className="font-black text-slate-900">
-                        ₹{(reportsData?.invoiceReports?.paymentSplit?.cash || 712000).toLocaleString('en-IN')}
+                        ₹{(reportsData?.invoiceReports?.paymentSplit?.cash ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
 
@@ -1551,7 +1551,7 @@ export default function AdminReportsPage() {
                         Instant UPI / BharatQR
                       </span>
                       <span className="font-black text-slate-900">
-                        ₹{(reportsData?.invoiceReports?.paymentSplit?.upi || 344250).toLocaleString('en-IN')}
+                        ₹{(reportsData?.invoiceReports?.paymentSplit?.upi ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
 
@@ -1561,7 +1561,7 @@ export default function AdminReportsPage() {
                         Direct Bank NEFT / RTGS
                       </span>
                       <span className="font-black text-slate-900">
-                        ₹{(reportsData?.invoiceReports?.paymentSplit?.bank || 92000).toLocaleString('en-IN')}
+                        ₹{(reportsData?.invoiceReports?.paymentSplit?.bank ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
@@ -1573,25 +1573,25 @@ export default function AdminReportsPage() {
                     <div className="flex justify-between items-center bg-emerald-50/60 p-3 rounded-xl">
                       <span className="text-emerald-900 font-bold">Current (0 - 15 Days)</span>
                       <span className="font-black text-emerald-800">
-                        ₹{(reportsData?.invoiceReports?.agingSummary?.current0to15 || 85000).toLocaleString('en-IN')}
+                        ₹{(reportsData?.invoiceReports?.agingSummary?.current0to15 ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div className="flex justify-between items-center bg-amber-50/60 p-3 rounded-xl">
                       <span className="text-amber-900 font-bold">16 - 30 Days Due</span>
                       <span className="font-black text-amber-800">
-                        ₹{(reportsData?.invoiceReports?.agingSummary?.days16to30 || 45000).toLocaleString('en-IN')}
+                        ₹{(reportsData?.invoiceReports?.agingSummary?.days16to30 ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div className="flex justify-between items-center bg-rose-50/60 p-3 rounded-xl">
                       <span className="text-rose-900 font-bold">31 - 60 Days Overdue</span>
                       <span className="font-black text-rose-800">
-                        ₹{(reportsData?.invoiceReports?.agingSummary?.days31to60 || 18000).toLocaleString('en-IN')}
+                        ₹{(reportsData?.invoiceReports?.agingSummary?.days31to60 ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                     <div className="flex justify-between items-center bg-red-100/60 p-3 rounded-xl">
                       <span className="text-red-900 font-black">60+ Days Severely Overdue</span>
                       <span className="font-black text-red-900">
-                        ₹{(reportsData?.invoiceReports?.agingSummary?.days60Plus || 7500).toLocaleString('en-IN')}
+                        ₹{(reportsData?.invoiceReports?.agingSummary?.days60Plus ?? 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
@@ -1609,7 +1609,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">DEPOT FILLED STOCK</span>
                   <div className="text-2xl font-black text-emerald-700 mt-2">
-                    {(reportsData?.inventoryReports?.metrics?.totalDepotFilled || 744).toLocaleString('en-IN')}
+                    {(reportsData?.inventoryReports?.metrics?.totalDepotFilled ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Ready for immediate delivery</p>
                 </div>
@@ -1617,7 +1617,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">DEPOT EMPTY STOCK</span>
                   <div className="text-2xl font-black text-slate-800 mt-2">
-                    {(reportsData?.inventoryReports?.metrics?.totalDepotEmpty || 352).toLocaleString('en-IN')}
+                    {(reportsData?.inventoryReports?.metrics?.totalDepotEmpty ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Ready for refinery refill turnaround</p>
                 </div>
@@ -1625,7 +1625,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">DAMAGED / UNDER INSPECTION</span>
                   <div className="text-2xl font-black text-rose-600 mt-2">
-                    {(reportsData?.inventoryReports?.metrics?.totalDepotDamaged || 23).toLocaleString('en-IN')}
+                    {(reportsData?.inventoryReports?.metrics?.totalDepotDamaged ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-rose-500 font-bold mt-1">Quarantined safety stock</p>
                 </div>
@@ -1633,7 +1633,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">ASSETS IN CIRCULATION</span>
                   <div className="text-2xl font-black text-indigo-700 mt-2">
-                    {(reportsData?.inventoryReports?.metrics?.totalCylindersInCirculation || 1965).toLocaleString('en-IN')}
+                    {(reportsData?.inventoryReports?.metrics?.totalCylindersInCirculation ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Depot, vans &amp; customer custody</p>
                 </div>
@@ -1662,12 +1662,7 @@ export default function AdminReportsPage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-semibold">
                       {Object.entries(
-                        reportsData?.inventoryReports?.inventoryBySpec || {
-                          '14.2kg': { label: '14.2 KG Domestic', filled: 420, empty: 180, damaged: 12, reorderLevel: 100 },
-                          '19kg': { label: '19 KG Commercial', filled: 260, empty: 140, damaged: 8, reorderLevel: 80 },
-                          '32.5kg': { label: '32.5 KG Industrial', filled: 48, empty: 24, damaged: 2, reorderLevel: 25 },
-                          '47.5kg': { label: '47.5 KG Heavy Duty', filled: 16, empty: 8, damaged: 1, reorderLevel: 15 },
-                        }
+                        reportsData?.inventoryReports?.inventoryBySpec || {}
                       // eslint-disable-next-line @typescript-eslint/no-explicit-any
                       ).map(([key, item]: [string, any]) => (
                         <tr key={key} className="hover:bg-slate-50/80 transition">
@@ -1716,7 +1711,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">ACTIVE DRIVER FLEET</span>
                   <div className="text-2xl font-black text-slate-900 mt-2">
-                    {reportsData?.partnerReports?.metrics?.activePartners || 4} / {reportsData?.partnerReports?.metrics?.totalPartners || 6}
+                    {reportsData?.partnerReports?.metrics?.activePartners ?? 0} / {reportsData?.partnerReports?.metrics?.totalPartners ?? 0}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">On-duty delivery partners</p>
                 </div>
@@ -1724,7 +1719,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">HANDOVERS VERIFIED</span>
                   <div className="text-2xl font-black text-emerald-700 mt-2">
-                    {reportsData?.partnerReports?.metrics?.totalHandoversVerified || 4}
+                    {reportsData?.partnerReports?.metrics?.totalHandoversVerified ?? 0}
                   </div>
                   <p className="text-xs text-emerald-600 font-bold mt-1">Reconciled depot settlements</p>
                 </div>
@@ -1732,7 +1727,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">CASH SHORTAGE DISCREPANCIES</span>
                   <div className="text-2xl font-black text-rose-600 mt-2">
-                    {reportsData?.partnerReports?.metrics?.discrepanciesFlagged || 1} Flagged
+                    {reportsData?.partnerReports?.metrics?.discrepanciesFlagged ?? 0} Flagged
                   </div>
                   <p className="text-xs text-rose-500 font-bold mt-1">Pending driver audit resolution</p>
                 </div>
@@ -1833,7 +1828,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">PENDING REVIEW</span>
                   <div className="text-2xl font-black text-amber-700 mt-2">
-                    ₹{(reportsData?.expensesReports?.metrics?.totalPending || 3200).toLocaleString('en-IN')}
+                    ₹{(reportsData?.expensesReports?.metrics?.totalPending ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-amber-600 font-bold mt-1">Awaiting management approval</p>
                 </div>
@@ -1841,7 +1836,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">REJECTED CLAIMS</span>
                   <div className="text-2xl font-black text-rose-600 mt-2">
-                    ₹{(reportsData?.expensesReports?.metrics?.totalRejected || 1500).toLocaleString('en-IN')}
+                    ₹{(reportsData?.expensesReports?.metrics?.totalRejected ?? 0).toLocaleString('en-IN')}
                   </div>
                   <p className="text-xs text-rose-500 font-bold mt-1">Disallowed claims</p>
                 </div>
@@ -1849,7 +1844,7 @@ export default function AdminReportsPage() {
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">TOTAL CLAIMS AUDITED</span>
                   <div className="text-2xl font-black text-indigo-700 mt-2">
-                    {reportsData?.expensesReports?.metrics?.totalClaims || 47}
+                    {reportsData?.expensesReports?.metrics?.totalClaims ?? 0}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">Fuel, maintenance, allowance</p>
                 </div>

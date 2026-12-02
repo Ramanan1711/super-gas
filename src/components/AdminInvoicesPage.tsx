@@ -252,6 +252,7 @@ export default function AdminInvoicesPage({
   const [showCreateInvoiceModal, setShowCreateInvoiceModal] = useState(false);
   const [showRecordPaymentModal, setShowRecordPaymentModal] = useState(false);
   const [showInvestigateModal, setShowInvestigateModal] = useState(false);
+  const [investigatingCashRecord, setInvestigatingCashRecord] = useState<CashReconciliationRecord | null>(null);
   const [isSubmittingModal, setIsSubmittingModal] = useState(false);
 
   // Record Payment form
@@ -515,6 +516,45 @@ export default function AdminInvoicesPage({
       setSelectedPaymentIds(paymentsList.map((p) => p.id));
     }
   };
+
+  const overviewFifoPreview = useMemo(() => {
+    const latestPayment = paymentsList[0];
+    if (!latestPayment) return null;
+    const customerInvoices = invoicesList
+      .filter(
+        (inv) =>
+          inv.customerCode === latestPayment.customerCode ||
+          inv.customerName.toLowerCase() === latestPayment.customerName.toLowerCase()
+      )
+      .slice(0, 3);
+    let remainingPool = latestPayment.receivedAmount;
+    const steps = customerInvoices.map((inv, idx) => {
+      const billAmount = inv.invoiceAmount || 0;
+      const allocated = Math.min(remainingPool, billAmount);
+      remainingPool = Math.max(0, remainingPool - allocated);
+      const dueAfter = Math.max(0, billAmount - allocated);
+      return {
+        stepLabel:
+          idx === 0
+            ? 'STEP 1: OLDEST'
+            : idx === 1
+              ? 'STEP 2: INTERMEDIATE'
+              : 'STEP 3: CURRENT',
+        invoiceNo: inv.invoiceNo,
+        date: inv.date,
+        billAmount,
+        allocated,
+        remainingPool,
+        dueAfter,
+        fullyPaid: dueAfter === 0,
+      };
+    });
+    return {
+      payment: latestPayment,
+      steps,
+      excess: remainingPool,
+    };
+  }, [paymentsList, invoicesList]);
 
   const invoiceStats = useMemo(() => {
     const invoicesCount = invoicesList.length;
@@ -834,12 +874,12 @@ export default function AdminInvoicesPage({
                   </h1>
                   {activeTab === 'Invoices' && (
                     <span className="bg-slate-100 text-slate-600 font-bold text-xs px-2.5 py-0.5 rounded-full">
-                      86 Total
+                      {invoicesList.length} Total
                     </span>
                   )}
                   {activeTab === 'Payments' && (
                     <span className="bg-slate-100 text-slate-600 font-bold text-xs px-2.5 py-0.5 rounded-full">
-                      58 Entries
+                      {paymentsList.length} Entries
                     </span>
                   )}
                   {activeTab === 'Overview' && (
@@ -1955,31 +1995,41 @@ export default function AdminInvoicesPage({
                       </div>
 
                       <div className="space-y-2">
-                        <div className="bg-[#F0FDF4] rounded-xl p-2.5 border border-emerald-200/80 space-y-1">
-                          <div className="flex items-center justify-between text-xs font-extrabold">
-                            <span className="flex items-center gap-1.5 text-emerald-800">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                              Auto-allocated ₹500.00
-                            </span>
-                            <span className="text-[10px] text-slate-500 font-medium">15 Oct, 11:35 AM</span>
+                        {inspectedInvoice.paidAmount > 0 && (
+                          <div className="bg-[#F0FDF4] rounded-xl p-2.5 border border-emerald-200/80 space-y-1">
+                            <div className="flex items-center justify-between text-xs font-extrabold">
+                              <span className="flex items-center gap-1.5 text-emerald-800">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                Allocated ₹{inspectedInvoice.paidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                              </span>
+                              <span className="text-[10px] text-slate-500 font-medium">{inspectedInvoice.date}</span>
+                            </div>
+                            <p className="text-[10px] text-slate-600 font-medium pl-5 leading-tight">
+                              Settled via {inspectedInvoice.allocationHistory?.[0]?.note || 'Customer payment'}. Oldest pending invoice prioritized.
+                            </p>
                           </div>
-                          <p className="text-[10px] text-slate-600 font-medium pl-5 leading-tight">
-                            Settled via Customer UPI (#PAY-9921). Oldest pending invoice prioritized.
-                          </p>
-                        </div>
+                        )}
 
-                        <div className="bg-[#F8FAFC] rounded-xl p-2.5 border border-slate-200 space-y-1">
-                          <div className="flex items-center justify-between text-xs font-extrabold">
-                            <span className="flex items-center gap-1.5 text-slate-700">
-                              <Hourglass className="w-3.5 h-3.5 text-slate-500" />
-                              ₹700.00 Awaiting Collection
-                            </span>
-                            <span className="text-[10px] text-slate-500 font-medium">Due Next Cycle</span>
+                        {inspectedInvoice.balanceDue > 0 && (
+                          <div className="bg-[#F8FAFC] rounded-xl p-2.5 border border-slate-200 space-y-1">
+                            <div className="flex items-center justify-between text-xs font-extrabold">
+                              <span className="flex items-center gap-1.5 text-slate-700">
+                                <Hourglass className="w-3.5 h-3.5 text-slate-500" />
+                                ₹{inspectedInvoice.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })} Awaiting Collection
+                              </span>
+                              <span className="text-[10px] text-slate-500 font-medium">Due Next Cycle</span>
+                            </div>
+                            <p className="text-[10px] text-slate-500 font-medium pl-5 leading-tight">
+                              Assigned to {inspectedInvoice.deliveryPartnerCode} {inspectedInvoice.deliveryPartnerName}.
+                            </p>
                           </div>
-                          <p className="text-[10px] text-slate-500 font-medium pl-5 leading-tight">
-                            Assigned to next settlement batch for DP-003 Suresh Babu.
-                          </p>
-                        </div>
+                        )}
+
+                        {inspectedInvoice.paidAmount === 0 && inspectedInvoice.balanceDue === 0 && (
+                          <div className="bg-[#F8FAFC] rounded-xl p-2.5 border border-slate-200 text-[11px] text-slate-500 font-medium">
+                            No FIFO allocations recorded for this invoice yet.
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -2151,136 +2201,138 @@ export default function AdminInvoicesPage({
                 </div>
 
                 <div className="bg-white rounded-2xl p-5 border border-blue-100 shadow-2xs space-y-4">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-slate-800 text-white font-black text-xs flex items-center justify-center shrink-0">
-                        SKS
-                      </div>
-                      <div>
+                  {!overviewFifoPreview ? (
+                    <div className="py-6 text-center text-xs text-slate-500 font-medium">
+                      No payments recorded yet for FIFO allocation preview.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-slate-800 text-white font-black text-xs flex items-center justify-center shrink-0">
+                            {overviewFifoPreview.payment.customerName
+                              .split(/\s+/)
+                              .map((w) => w[0])
+                              .join('')
+                              .slice(0, 3)
+                              .toUpperCase()}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-extrabold text-slate-900">
+                                {overviewFifoPreview.payment.customerName}
+                              </span>
+                              <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5 rounded">
+                                {overviewFifoPreview.payment.customerCode}
+                              </span>
+                              <span className="bg-red-50 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded border border-red-100">
+                                {overviewFifoPreview.payment.method}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-slate-400 font-medium block">
+                              Live FIFO breakdown of latest recorded customer collection
+                            </span>
+                          </div>
+                        </div>
+
                         <div className="flex items-center gap-2">
-                          <span className="text-sm font-extrabold text-slate-900">Sri Krishna Sweets</span>
-                          <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-1.5 py-0.5 rounded">
-                            CUS-00366
+                          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                            RECEIVED PAYMENT
                           </span>
-                          <span className="bg-red-50 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded border border-red-100">
-                            Commercial
+                          <span className="text-base sm:text-lg font-black text-[#BC0118]">
+                            ₹{overviewFifoPreview.payment.receivedAmount.toLocaleString('en-IN')}
+                          </span>
+                          <span className="bg-slate-100 text-slate-600 text-[10px] font-extrabold px-2 py-0.5 rounded">
+                            {overviewFifoPreview.payment.paymentRef}
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-400 font-medium block">
-                          Simulated real-time automated breakdown of incoming lump-sum collection
-                        </span>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                        RECEIVED PAYMENT
-                      </span>
-                      <span className="text-base sm:text-lg font-black text-[#BC0118]">
-                        ₹4,000
-                      </span>
-                      <span className="bg-slate-100 text-slate-600 text-[10px] font-extrabold px-2 py-0.5 rounded">
-                        PAY-558802
-                      </span>
-                    </div>
-                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        {overviewFifoPreview.steps.map((step) => (
+                          <div
+                            key={step.invoiceNo}
+                            className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-200/80 flex flex-col justify-between space-y-2.5"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                                {step.stepLabel}
+                              </span>
+                              {step.fullyPaid ? (
+                                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-700" />
+                                  Fully Paid
+                                </span>
+                              ) : (
+                                <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1">
+                                  <Zap className="w-3 h-3 text-blue-700 fill-blue-700" />
+                                  Partial
+                                </span>
+                              )}
+                            </div>
+                            <div>
+                              <div className="text-xs font-black text-slate-900">{step.invoiceNo}</div>
+                              <div className="text-[11px] text-slate-400 font-medium mt-0.5">
+                                {step.date} · Bill: ₹{step.billAmount.toLocaleString('en-IN')}
+                              </div>
+                            </div>
+                            <div className="bg-[#EBF2FF] rounded-lg p-2.5 flex items-center justify-between text-xs font-bold">
+                              <span className="text-slate-600">Allocated</span>
+                              <span className="text-emerald-700 font-extrabold text-sm">
+                                ₹{step.allocated.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 pt-1">
+                              {step.dueAfter > 0 ? (
+                                <>
+                                  <span className="text-red-600">Remaining Due</span>
+                                  <span className="text-red-600 font-black">
+                                    ₹{step.dueAfter.toLocaleString('en-IN')}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span>Remaining pool</span>
+                                  <span className="text-slate-700 font-extrabold">
+                                    ₹{step.remainingPool.toLocaleString('en-IN')}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        ))}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-200/80 flex flex-col justify-between space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                          STEP 1: OLDEST
-                        </span>
-                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-700" />
-                          Fully Paid
-                        </span>
+                        <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-200/80 flex flex-col justify-between space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
+                              EXCESS / ADVANCE
+                            </span>
+                            <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded">
+                              {overviewFifoPreview.excess > 0 ? 'Credited' : 'Exhausted'}
+                            </span>
+                          </div>
+                          <div>
+                            <div className="text-xs font-black text-slate-900">Customer Advance</div>
+                            <div className="text-[11px] text-slate-400 font-medium mt-0.5">
+                              {overviewFifoPreview.excess > 0 ? 'Surplus applied to advance' : 'No overpayment surplus'}
+                            </div>
+                          </div>
+                          <div className="bg-[#EBF2FF] rounded-lg p-2.5 flex items-center justify-between text-xs font-bold">
+                            <span className="text-slate-600">Credit Added</span>
+                            <span className="text-slate-900 font-extrabold text-sm">
+                              ₹{overviewFifoPreview.excess.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 pt-1">
+                            <span>Advance Balance</span>
+                            <span className="text-slate-700 font-extrabold">
+                              ₹{overviewFifoPreview.excess.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <div className="text-xs font-black text-slate-900">INV-20261019-050</div>
-                        <div className="text-[11px] text-slate-400 font-medium mt-0.5">Date: Oct 19 · Bill: ₹1,500</div>
-                      </div>
-                      <div className="bg-[#EBF2FF] rounded-lg p-2.5 flex items-center justify-between text-xs font-bold">
-                        <span className="text-slate-600">Allocated</span>
-                        <span className="text-emerald-700 font-extrabold text-sm">₹1,500</span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 pt-1">
-                        <span>Remaining pool</span>
-                        <span className="text-slate-700 font-extrabold">₹2,500</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-200/80 flex flex-col justify-between space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                          STEP 2: INTERMEDIATE
-                        </span>
-                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-700" />
-                          Fully Paid
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-xs font-black text-slate-900">INV-20261021-065</div>
-                        <div className="text-[11px] text-slate-400 font-medium mt-0.5">Date: Oct 21 · Bill: ₹2,200</div>
-                      </div>
-                      <div className="bg-[#EBF2FF] rounded-lg p-2.5 flex items-center justify-between text-xs font-bold">
-                        <span className="text-slate-600">Allocated</span>
-                        <span className="text-emerald-700 font-extrabold text-sm">₹2,200</span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 pt-1">
-                        <span>Remaining pool</span>
-                        <span className="text-slate-700 font-extrabold">₹300</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-200/80 flex flex-col justify-between space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                          STEP 3: CURRENT
-                        </span>
-                        <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1">
-                          <Zap className="w-3 h-3 text-blue-700 fill-blue-700" />
-                          Partial
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-xs font-black text-slate-900">INV-20261024-091</div>
-                        <div className="text-[11px] text-slate-400 font-medium mt-0.5">Date: Oct 24 · Bill: ₹1,100</div>
-                      </div>
-                      <div className="bg-[#EBF2FF] rounded-lg p-2.5 flex items-center justify-between text-xs font-bold">
-                        <span className="text-slate-600">Allocated</span>
-                        <span className="text-slate-900 font-extrabold text-sm">₹300</span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 pt-1">
-                        <span className="text-red-600">Remaining Due</span>
-                        <span className="text-red-600 font-black">₹800</span>
-                      </div>
-                    </div>
-
-                    <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-200/80 flex flex-col justify-between space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">
-                          STEP 4: EXCESS
-                        </span>
-                        <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded">
-                          Exhausted
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-xs font-black text-slate-900">Customer Advance</div>
-                        <div className="text-[11px] text-slate-400 font-medium mt-0.5">No overpayment surplus</div>
-                      </div>
-                      <div className="bg-[#EBF2FF] rounded-lg p-2.5 flex items-center justify-between text-xs font-bold">
-                        <span className="text-slate-600">Credit Added</span>
-                        <span className="text-slate-900 font-extrabold text-sm">₹0</span>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 pt-1">
-                        <span>Advance Balance</span>
-                        <span className="text-slate-700 font-extrabold">₹0.00</span>
-                      </div>
-                    </div>
-                  </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -2447,70 +2499,86 @@ export default function AdminInvoicesPage({
                   </div>
 
                   <div className="space-y-3 pt-1">
-                    <div className="bg-[#F8FAFC] rounded-2xl p-4 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-800 font-black text-xs flex items-center justify-center shrink-0">
-                          DP1
-                        </div>
-                        <div>
-                          <div className="font-black text-slate-900 text-sm">Rajesh Kumar</div>
-                          <div className="text-[11px] text-slate-400 font-medium mt-0.5">ID: DP-001 · 12 Cash Deliveries</div>
-                        </div>
+                    {cashReconciliationsList.length === 0 ? (
+                      <div className="bg-[#F8FAFC] rounded-2xl p-6 border border-slate-200/80 text-center text-xs text-slate-500 font-medium">
+                        No partner cash handover records yet.
                       </div>
-                      <div className="flex items-center gap-4 text-xs">
-                        <div className="text-center sm:text-right">
-                          <div className="text-[10px] text-slate-400 font-bold uppercase">Reported</div>
-                          <div className="font-extrabold text-slate-800">₹16,500</div>
-                        </div>
-                        <div className="text-center sm:text-right">
-                          <div className="text-[10px] text-slate-400 font-bold uppercase">Counted</div>
-                          <div className="font-extrabold text-slate-900">₹16,500</div>
-                        </div>
-                        <div className="text-center sm:text-right">
-                          <div className="text-[10px] text-slate-400 font-bold uppercase">Diff</div>
-                          <div className="font-extrabold text-emerald-700">₹0</div>
-                        </div>
-                        <span className="bg-emerald-100 text-emerald-800 font-extrabold text-xs px-3 py-1 rounded-lg flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                          Verified
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="bg-[#FFF8F8] rounded-2xl p-4 border border-red-200/90 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-red-100 text-red-800 font-black text-xs flex items-center justify-center shrink-0">
-                          DP3
-                        </div>
-                        <div>
-                          <div className="font-black text-slate-900 text-sm">Suresh Babu</div>
-                          <div className="text-[11px] text-slate-400 font-medium mt-0.5">ID: DP-003 · 14 Cash Deliveries</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3.5 text-xs">
-                        <div className="text-center sm:text-right">
-                          <div className="text-[10px] text-slate-400 font-bold uppercase">Reported</div>
-                          <div className="font-extrabold text-slate-800">₹18,500</div>
-                        </div>
-                        <div className="text-center sm:text-right">
-                          <div className="text-[10px] text-slate-400 font-bold uppercase">Counted</div>
-                          <div className="font-extrabold text-slate-900">₹16,500</div>
-                        </div>
-                        <div className="text-center sm:text-right">
-                          <div className="text-[10px] text-slate-400 font-bold uppercase">Diff</div>
-                          <div className="font-black text-red-600">-₹2,000</div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setShowInvestigateModal(true)}
-                            className="bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs px-3 py-1 rounded-lg transition cursor-pointer shadow-2xs"
+                    ) : (
+                      cashReconciliationsList.slice(0, 3).map((rec) => {
+                        const hasShortfall = (rec.shortfall || 0) < 0 || rec.status === 'Discrepancy Found';
+                        return (
+                          <div
+                            key={rec.id}
+                            className={`rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                              hasShortfall
+                                ? 'bg-[#FFF8F8] border-red-200/90'
+                                : 'bg-[#F8FAFC] border-slate-200/80'
+                            }`}
                           >
-                            Investigate
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                            <div className="flex items-center gap-3">
+                              <div
+                                className={`w-10 h-10 rounded-xl font-black text-xs flex items-center justify-center shrink-0 ${
+                                  hasShortfall
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-blue-100 text-blue-800'
+                                }`}
+                              >
+                                {rec.partnerCode.replace(/[^A-Z0-9]/gi, '').slice(0, 4)}
+                              </div>
+                              <div>
+                                <div className="font-black text-slate-900 text-sm">{rec.partnerName}</div>
+                                <div className="text-[11px] text-slate-400 font-medium mt-0.5">
+                                  ID: {rec.partnerCode} · {rec.breakdown?.length || 0} Cash Deliveries
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-4 text-xs">
+                              <div className="text-center sm:text-right">
+                                <div className="text-[10px] text-slate-400 font-bold uppercase">Reported</div>
+                                <div className="font-extrabold text-slate-800">
+                                  ₹{rec.cashReported.toLocaleString('en-IN')}
+                                </div>
+                              </div>
+                              <div className="text-center sm:text-right">
+                                <div className="text-[10px] text-slate-400 font-bold uppercase">Counted</div>
+                                <div className="font-extrabold text-slate-900">
+                                  ₹{(rec.cashReceived ?? 0).toLocaleString('en-IN')}
+                                </div>
+                              </div>
+                              <div className="text-center sm:text-right">
+                                <div className="text-[10px] text-slate-400 font-bold uppercase">Diff</div>
+                                <div
+                                  className={`font-extrabold ${
+                                    hasShortfall ? 'text-red-600' : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {rec.shortfall < 0
+                                    ? `-₹${Math.abs(rec.shortfall).toLocaleString('en-IN')}`
+                                    : `₹${rec.shortfall.toLocaleString('en-IN')}`}
+                                </div>
+                              </div>
+                              {hasShortfall ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setInvestigatingCashRecord(rec);
+                                    setShowInvestigateModal(true);
+                                  }}
+                                  className="bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs px-3 py-1 rounded-lg transition cursor-pointer shadow-2xs"
+                                >
+                                  Investigate
+                                </button>
+                              ) : (
+                                <span className="bg-emerald-100 text-emerald-800 font-extrabold text-xs px-3 py-1 rounded-lg flex items-center gap-1">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                                  {rec.status}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
 
@@ -2547,26 +2615,31 @@ export default function AdminInvoicesPage({
                       </span>
                     </div>
                     <div className="space-y-2.5 divide-y divide-slate-100 pt-1">
-                      <div className="flex items-center justify-between pt-1">
-                        <div>
-                          <div className="text-xs font-bold text-slate-900">Priya Enterprises</div>
-                          <div className="text-[10px] text-slate-400 font-medium">CUS-00128 · Advance Deposit</div>
+                      {customerLedgerList.filter((c) => (c.availableAdvance || 0) > 0).length === 0 ? (
+                        <div className="py-4 text-center text-xs text-slate-500 font-medium">
+                          No customer advance balances available.
                         </div>
-                        <div className="text-right">
-                          <div className="text-xs font-black text-emerald-600">₹4,200</div>
-                          <div className="text-[10px] text-slate-400 font-medium">Next bill priority</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between pt-2">
-                        <div>
-                          <div className="text-xs font-bold text-slate-900">Madurai Mess</div>
-                          <div className="text-[10px] text-slate-400 font-medium">CUS-00234 · Overpayment</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-xs font-black text-emerald-600">₹3,500</div>
-                          <div className="text-[10px] text-slate-400 font-medium">Next bill priority</div>
-                        </div>
-                      </div>
+                      ) : (
+                        customerLedgerList
+                          .filter((c) => (c.availableAdvance || 0) > 0)
+                          .slice(0, 4)
+                          .map((cust) => (
+                            <div key={cust.id} className="flex items-center justify-between pt-2 first:pt-1">
+                              <div>
+                                <div className="text-xs font-bold text-slate-900">{cust.name}</div>
+                                <div className="text-[10px] text-slate-400 font-medium">
+                                  {cust.customerCode} · Advance Credit
+                                </div>
+                              </div>
+                              <div className="text-right">
+                                <div className="text-xs font-black text-emerald-600">
+                                  ₹{cust.availableAdvance.toLocaleString('en-IN')}
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-medium">Next bill priority</div>
+                              </div>
+                            </div>
+                          ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2674,7 +2747,7 @@ export default function AdminInvoicesPage({
                       </p>
                     </div>
                     <span className="bg-slate-100 text-slate-600 font-bold text-xs px-2.5 py-0.5 rounded-full border border-slate-200">
-                      28 Entries
+                      {cashReconciliationsList.length} Entries
                     </span>
                   </div>
 
@@ -3105,7 +3178,9 @@ export default function AdminInvoicesPage({
                         <div className="bg-[#FEE2E2] border border-red-100 rounded-xl p-2.5 sm:p-3">
                           <span className="text-[10px] font-bold text-red-600 block">Shortfall</span>
                           <span className="text-sm sm:text-base font-black text-red-600 block mt-0.5">
-                            -₹{Math.abs(inspectedCashRecord.shortfall || 1000).toLocaleString('en-IN')}
+                            {inspectedCashRecord.shortfall < 0
+                              ? `-₹${Math.abs(inspectedCashRecord.shortfall).toLocaleString('en-IN')}`
+                              : `₹${(inspectedCashRecord.shortfall || 0).toLocaleString('en-IN')}`}
                           </span>
                         </div>
                       </div>
@@ -3647,13 +3722,19 @@ export default function AdminInvoicesPage({
                     </div>
                     <div className="flex items-center gap-6 sm:gap-10 font-bold">
                       <div>
-                        <span className="text-slate-900 font-black text-sm">₹3,000.00</span>
+                        <span className="text-slate-900 font-black text-sm">
+                          ₹{(currentLedgerCustomer?.totalInvoiced ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
                       </div>
                       <div>
-                        <span className="text-emerald-700 font-black text-sm">₹2,000.00</span>
+                        <span className="text-emerald-700 font-black text-sm">
+                          ₹{(currentLedgerCustomer?.paymentsReceived ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[#BC0118] font-black text-sm">₹2,000.00</span>
+                        <span className="text-[#BC0118] font-black text-sm">
+                          ₹{(currentLedgerCustomer?.outstandingBalance ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
                         <span className="text-slate-500 font-semibold text-xs">Total Outstanding</span>
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                       </div>
@@ -4355,7 +4436,11 @@ export default function AdminInvoicesPage({
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-900 tracking-tight">Investigate Cash Discrepancy</h3>
-                  <p className="text-xs text-slate-400 font-medium">Suresh Babu · ID: DP-003</p>
+                  <p className="text-xs text-slate-400 font-medium">
+                    {investigatingCashRecord
+                      ? `${investigatingCashRecord.partnerName} · ID: ${investigatingCashRecord.partnerCode}`
+                      : 'Partner Reconciliation'}
+                  </p>
                 </div>
               </div>
               <button
@@ -4371,15 +4456,21 @@ export default function AdminInvoicesPage({
               <div className="bg-[#FFF5F5] rounded-2xl p-4 border border-red-200 space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-600 font-semibold">Reported Cash Collections</span>
-                  <span className="font-extrabold text-slate-900">₹18,500</span>
+                  <span className="font-extrabold text-slate-900">
+                    ₹{(investigatingCashRecord?.cashReported ?? 0).toLocaleString('en-IN')}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-600 font-semibold">Counted at Depot Counter</span>
-                  <span className="font-extrabold text-slate-900">₹16,500</span>
+                  <span className="font-extrabold text-slate-900">
+                    ₹{(investigatingCashRecord?.cashReceived ?? 0).toLocaleString('en-IN')}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-xs pt-1 border-t border-red-200/80 font-black">
                   <span className="text-red-700">Shortage / Variance</span>
-                  <span className="text-red-600 text-sm">-₹2,000</span>
+                  <span className="text-red-600 text-sm">
+                    -₹{Math.abs(investigatingCashRecord?.shortfall ?? 0).toLocaleString('en-IN')}
+                  </span>
                 </div>
               </div>
 
