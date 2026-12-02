@@ -35,6 +35,23 @@ export interface CustomerInvoiceDetailScreenProps {
   totalAmount?: number;
   receivedAmount?: number;
   balanceDue?: number;
+  subtotal?: number;
+  taxAmount?: number;
+  items?: Array<{
+    label: string;
+    filledDelivered: number;
+    emptyCollected: number;
+    unitPrice: number;
+    totalPrice: number;
+  }>;
+  payments?: Array<{
+    id?: string;
+    amount: number;
+    paymentMethod: string;
+    referenceNumber?: string;
+    transactionDate: string;
+    notes?: string;
+  }>;
   onBack?: () => void;
   initialVariant?: 'with-gst-paid' | 'without-gst-unpaid' | 'without-gst-partial';
 }
@@ -45,16 +62,20 @@ export default function CustomerInvoiceDetailScreen({
   hasGst: propHasGst,
   dateTime = '18 Oct 2026, 03:45 PM',
   deliveryDate = '18 Oct 2026',
-  customerName = 'Hotel Annapoorna',
-  customerCode = 'CUS-00042',
+  customerName = 'Customer',
+  customerCode = 'CUS-N/A',
   customerCategory = 'Commercial',
-  customerAddress = '14/2 Bypass Road, Near Mattuthavani Junction, Madurai - 625007, Tamil Nadu',
-  customerPhone = '+91 99432 11223',
-  deliveryRef = 'DEL-20261018-94',
-  deliveryPartner = 'Suresh Babu (DP-003)',
-  totalAmount = 7200,
+  customerAddress = 'Address not available',
+  customerPhone = 'Not provided',
+  deliveryRef = 'DEL-N/A',
+  deliveryPartner = 'Assigned Delivery Partner',
+  totalAmount = 0,
   receivedAmount: propReceivedAmount,
   balanceDue: propBalanceDue,
+  subtotal: propSubtotal,
+  taxAmount: propTaxAmount,
+  items = [],
+  payments = [],
   onBack,
   initialVariant = 'with-gst-paid',
 }: CustomerInvoiceDetailScreenProps) {
@@ -285,53 +306,42 @@ export default function CustomerInvoiceDetailScreen({
             </span>
           </div>
 
-          {/* Item 1: 19.5 KG Commercial LPG */}
-          <div className="space-y-1.5 pt-1 border-b border-slate-100 pb-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-black text-slate-900">19.5 KG Commercial LPG</span>
-                <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded">
-                  Standard
-                </span>
+          {/* Line Items */}
+          {items.length === 0 ? (
+            <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 text-xs text-slate-500 text-center font-medium">
+              No cylinder line items recorded for this invoice.
+            </div>
+          ) : (
+            items.map((item, idx) => (
+              <div
+                key={`${item.label}-${idx}`}
+                className={`space-y-1.5 pt-1 ${idx < items.length - 1 ? 'border-b border-slate-100 pb-3' : ''}`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-black text-slate-900">{item.label}</span>
+                    <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded">
+                      Standard
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-slate-900">
+                    ₹{Number(item.totalPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 font-medium">
+                  Rate: ₹{Number(item.unitPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} / cyl
+                </p>
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="bg-[#E8F8EE] text-[#16A34A] text-[10px] font-bold px-2 py-0.5 rounded">
+                    Filled Delivered: {item.filledDelivered} cyl
+                  </span>
+                  <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded">
+                    Empty Collected: {item.emptyCollected} cyl
+                  </span>
+                </div>
               </div>
-              <span className="text-xs font-black text-slate-900">₹5,400.00</span>
-            </div>
-            <p className="text-[11px] text-slate-400 font-medium">
-              Rate: ₹1,800.00 / cyl · Grade 4
-            </p>
-            <div className="flex items-center gap-2 pt-1">
-              <span className="bg-[#E8F8EE] text-[#16A34A] text-[10px] font-bold px-2 py-0.5 rounded">
-                Filled Delivered: 3 cyl
-              </span>
-              <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded">
-                Empty Collected: 3 cyl
-              </span>
-            </div>
-          </div>
-
-          {/* Item 2: 47.5 KG Industrial LPG */}
-          <div className="space-y-1.5 pt-1">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-black text-slate-900">47.5 KG Industrial LPG</span>
-                <span className="bg-slate-100 text-slate-600 text-[9px] font-bold px-1.5 py-0.5 rounded">
-                  Heavy Duty
-                </span>
-              </div>
-              <span className="text-xs font-black text-slate-900">₹1,800.00</span>
-            </div>
-            <p className="text-[11px] text-slate-400 font-medium">
-              Rate: ₹1,800.00 / cyl · Grade 4
-            </p>
-            <div className="flex items-center gap-2 pt-1">
-              <span className="bg-[#E8F8EE] text-[#16A34A] text-[10px] font-bold px-2 py-0.5 rounded">
-                Filled Delivered: 1 cyl
-              </span>
-              <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded">
-                Empty Collected: 1 cyl
-              </span>
-            </div>
-          </div>
+            ))
+          )}
 
           {/* Info Note */}
           <div className="bg-[#F8FAFC] border border-slate-100 rounded-xl p-2.5 flex items-start gap-1.5 text-[10px] text-slate-500 font-medium leading-relaxed">
@@ -351,8 +361,12 @@ export default function CustomerInvoiceDetailScreen({
 
           <div className="space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-600 font-medium">Cylinder Amount (7 Cylinders)</span>
-              <span className="font-extrabold text-slate-900">₹7,200.00</span>
+              <span className="text-slate-600 font-medium">
+                Cylinder Amount ({items.reduce((s, i) => s + Number(i.filledDelivered || 0), 0)} Cylinders)
+              </span>
+              <span className="font-extrabold text-slate-900">
+                ₹{Number(propSubtotal ?? totalAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-600 font-medium">Delivery / Freight Charges</span>
@@ -369,7 +383,9 @@ export default function CustomerInvoiceDetailScreen({
             {isWithGst && (
               <div className="flex items-center justify-between">
                 <span className="text-slate-600 font-medium">Taxes / GST</span>
-                <span className="font-extrabold text-slate-900">Included (₹0.00)</span>
+                <span className="font-extrabold text-slate-900">
+                  ₹{Number(propTaxAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
               </div>
             )}
           </div>
@@ -420,45 +436,48 @@ export default function CustomerInvoiceDetailScreen({
               <h3 className="text-sm font-black text-slate-900">Payment History</h3>
             </div>
             <span className="bg-slate-100 text-slate-600 text-[10px] font-bold px-2 py-0.5 rounded-full">
-              2 Records
+              {payments.length} {payments.length === 1 ? 'Record' : 'Records'}
             </span>
           </div>
 
-          {/* Record 1 */}
-          <div className="p-3 bg-[#F8FAFC] rounded-xl border border-slate-100/90 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-900">₹5,000.00</span>
-              <span className="bg-[#E8F8EE] text-[#16A34A] text-[9px] font-bold px-1.5 py-0.5 rounded">
-                ✓ Successful
-              </span>
+          {payments.length === 0 ? (
+            <div className="p-3 bg-[#F8FAFC] rounded-xl border border-slate-100/90 text-xs text-slate-500 text-center font-medium">
+              No payments recorded yet for this invoice.
             </div>
-            <p className="text-[10px] text-slate-400 font-medium">Instant UPI / BharatQR</p>
-            <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-              <span>Ref: App-20261018-052-1</span>
-              <span>18 Oct 2026, 03:48 PM</span>
-            </div>
-            <p className="text-[10px] text-slate-400 font-medium">
-              UPI Ref: UPI-SBIN-99214
-            </p>
-          </div>
-
-          {/* Record 2 */}
-          <div className="p-3 bg-[#F8FAFC] rounded-xl border border-slate-100/90 space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-slate-900">₹2,200.00</span>
-              <span className="bg-[#E8F8EE] text-[#16A34A] text-[9px] font-bold px-1.5 py-0.5 rounded">
-                ✓ Received
-              </span>
-            </div>
-            <p className="text-[10px] text-slate-400 font-medium">Cash Handover</p>
-            <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
-              <span>Ref: App-20261018-052-2</span>
-              <span>18 Oct 2026, 03:50 PM</span>
-            </div>
-            <p className="text-[10px] text-slate-400 font-medium">
-              Receipt: SET-CASH-1018-03
-            </p>
-          </div>
+          ) : (
+            payments.map((pay, idx) => (
+              <div key={pay.id || idx} className="p-3 bg-[#F8FAFC] rounded-xl border border-slate-100/90 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-slate-900">
+                    ₹{Number(pay.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                  <span className="bg-[#E8F8EE] text-[#16A34A] text-[9px] font-bold px-1.5 py-0.5 rounded">
+                    ✓ Received
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 font-medium">
+                  {pay.paymentMethod === 'UPI_QR'
+                    ? 'Instant UPI / BharatQR'
+                    : pay.paymentMethod === 'BANK_TRANSFER'
+                      ? 'Bank Transfer'
+                      : 'Cash Handover'}
+                </p>
+                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
+                  <span>Ref: {pay.referenceNumber || invoiceNo}</span>
+                  <span>
+                    {new Date(pay.transactionDate).toLocaleString('en-GB', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      hour12: true,
+                    })}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
 
           {/* Info Note */}
           <div className="bg-[#F8FAFC] border border-slate-100 rounded-xl p-2.5 flex items-start gap-1.5 text-[10px] text-slate-500 font-medium leading-relaxed">
@@ -470,13 +489,33 @@ export default function CustomerInvoiceDetailScreen({
         </div>
 
         {/* 7. Settlement Summary Card */}
-        <div className="bg-[#E8F8EE] rounded-2xl p-4 border border-emerald-100 shadow-2xs space-y-2">
+        <div
+          className={`rounded-2xl p-4 border shadow-2xs space-y-2 ${
+            status === 'Paid'
+              ? 'bg-[#E8F8EE] border-emerald-100'
+              : status === 'Partial Payment'
+                ? 'bg-amber-50 border-amber-100'
+                : 'bg-rose-50 border-rose-100'
+          }`}
+        >
           <div className="flex items-center justify-between">
             <span className="text-[9px] font-black text-slate-500 uppercase tracking-wider">
               SETTLEMENT SUMMARY
             </span>
-            <span className="bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full">
-              Fully Settled
+            <span
+              className={`text-white text-[9px] font-bold px-2 py-0.5 rounded-full ${
+                status === 'Paid'
+                  ? 'bg-emerald-600'
+                  : status === 'Partial Payment'
+                    ? 'bg-amber-600'
+                    : 'bg-rose-600'
+              }`}
+            >
+              {status === 'Paid'
+                ? 'Fully Settled'
+                : status === 'Partial Payment'
+                  ? 'Partially Settled'
+                  : 'Payment Pending'}
             </span>
           </div>
 
@@ -489,7 +528,11 @@ export default function CustomerInvoiceDetailScreen({
             </div>
             <div className="text-right">
               <span className="block text-[10px] text-slate-500 font-medium">Remaining Balance</span>
-              <span className="text-base font-black text-emerald-600">
+              <span
+                className={`text-base font-black ${
+                  balanceDue === 0 ? 'text-emerald-600' : 'text-rose-600'
+                }`}
+              >
                 ₹{balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </span>
             </div>
@@ -498,10 +541,15 @@ export default function CustomerInvoiceDetailScreen({
       </div>
 
       {/* Sticky Bottom Action Buttons */}
-      <div className="absolute bottom-0 left-0 right-0 p-4 bg-white/95 backdrop-blur-md border-t border-slate-100 flex items-center gap-3 z-30">
+      <div className="absolute bottom-0 left-0 right-0 p-4 bg-white/95 backdrop-blur-md border-t border-slate-100 flex items-center gap-3 z-30 print:hidden">
         <button
           type="button"
-          onClick={() => triggerToast(`Downloading PDF for ${invoiceNo}...`)}
+          onClick={() => {
+            if (typeof window !== 'undefined') {
+              window.print();
+            }
+            triggerToast(`Opened print/PDF view for ${invoiceNo}`);
+          }}
           className="flex-1 bg-slate-100 hover:bg-slate-200 active:scale-98 text-slate-700 font-bold text-xs py-3 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
         >
           <Download className="w-4 h-4 text-slate-600" />
@@ -510,7 +558,21 @@ export default function CustomerInvoiceDetailScreen({
 
         <button
           type="button"
-          onClick={() => triggerToast(`Sharing invoice link for ${invoiceNo}...`)}
+          onClick={async () => {
+            const shareText = `Super Gas Invoice ${invoiceNo}\nCustomer: ${customerName} (${customerCode})\nTotal: ₹${totalAmount.toFixed(2)}\nStatus: ${status}\nBalance Due: ₹${balanceDue.toFixed(2)}`;
+            if (typeof navigator !== 'undefined' && navigator.share) {
+              try {
+                await navigator.share({ title: `Invoice ${invoiceNo}`, text: shareText });
+                return;
+              } catch {
+                // fallback to clipboard
+              }
+            }
+            if (typeof navigator !== 'undefined' && navigator.clipboard) {
+              await navigator.clipboard.writeText(shareText).catch(() => undefined);
+            }
+            triggerToast(`Invoice summary for ${invoiceNo} copied to clipboard`);
+          }}
           className="flex-1 bg-slate-100 hover:bg-slate-200 active:scale-98 text-slate-700 font-bold text-xs py-3 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
         >
           <Share2 className="w-4 h-4 text-slate-600" />

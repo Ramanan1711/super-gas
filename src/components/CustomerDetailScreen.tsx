@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import CustomerAllDeliveriesScreen from './CustomerAllDeliveriesScreen';
 import {
   ArrowLeft,
@@ -38,6 +38,24 @@ export default function CustomerDetailScreen({
 }: CustomerDetailScreenProps) {
   const [copied, setCopied] = useState(false);
   const [showAllDeliveries, setShowAllDeliveries] = useState(false);
+  const [historyRecords, setHistoryRecords] = useState<
+    Array<{
+      id: string;
+      invoiceNumber: string;
+      timestamp: string;
+      deliveredAtIso?: string;
+      amount: number;
+      paidAmount: number;
+      dueAmount: number;
+      paymentStatus: string;
+      items?: Array<{
+        label: string;
+        filledDelivered: number;
+        emptyCollected: number;
+      }>;
+    }>
+  >([]);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   const customerName = customer?.name || customer?.matchedDelivery?.customer?.name || 'Customer';
   const customerCode = customer?.code || customer?.matchedDelivery?.customer?.customerCode || 'CUS-N/A';
@@ -46,11 +64,70 @@ export default function CustomerDetailScreen({
   const customerAddress =
     customer?.address || customer?.matchedDelivery?.customer?.address || 'Address not available';
 
+  useEffect(() => {
+    const targetId = customer?.id || customer?.matchedDelivery?.customerId;
+    if (!targetId) return;
+    let ignore = false;
+    async function loadHistory() {
+      setIsLoadingHistory(true);
+      try {
+        const res = await fetch(`/api/deliveries/history?customerId=${encodeURIComponent(targetId!)}`);
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!ignore && json?.success && Array.isArray(json?.data?.records)) {
+          setHistoryRecords(json.data.records);
+        }
+      } catch {
+        // ignore network error
+      } finally {
+        if (!ignore) setIsLoadingHistory(false);
+      }
+    }
+    loadHistory();
+    return () => {
+      ignore = true;
+    };
+  }, [customer?.id, customer?.matchedDelivery?.customerId]);
+
   const matchedAmount = customer?.matchedDelivery?.amount ?? 0;
   const isMatchedPaid = customer?.matchedDelivery?.paymentStatus === 'PAID';
-  const outstandingAmount = customer?.matchedDelivery && !isMatchedPaid ? matchedAmount : 0;
-  const paidAmount = customer?.matchedDelivery && isMatchedPaid ? matchedAmount : 0;
-  const unpaidCount = outstandingAmount > 0 ? 1 : 0;
+  const outstandingAmount =
+    historyRecords.length > 0
+      ? historyRecords.reduce((sum, r) => sum + Number(r.dueAmount || 0), 0)
+      : customer?.matchedDelivery && !isMatchedPaid
+        ? matchedAmount
+        : 0;
+  const paidAmount =
+    historyRecords.length > 0
+      ? historyRecords.reduce((sum, r) => sum + Number(r.paidAmount || 0), 0)
+      : customer?.matchedDelivery && isMatchedPaid
+        ? matchedAmount
+        : 0;
+  const unpaidCount =
+    historyRecords.length > 0
+      ? historyRecords.filter((r) => r.paymentStatus === 'Unpaid').length
+      : outstandingAmount > 0
+        ? 1
+        : 0;
+  const partialCount =
+    historyRecords.length > 0
+      ? historyRecords.filter((r) => r.paymentStatus === 'Partially Paid').length
+      : 0;
+
+  const cylinderSummaries = useMemo(() => {
+    const map = new Map<string, { label: string; delivered: number; returned: number }>();
+    for (const rec of historyRecords) {
+      for (const item of rec.items || []) {
+        const current = map.get(item.label) || { label: item.label, delivered: 0, returned: 0 };
+        current.delivered += Number(item.filledDelivered || 0);
+        current.returned += Number(item.emptyCollected || 0);
+        map.set(item.label, current);
+      }
+    }
+    return Array.from(map.values());
+  }, [historyRecords]);
+
+  const recentDispatches = useMemo(() => historyRecords.slice(0, 2), [historyRecords]);
 
   const handleCopyPhone = () => {
     navigator.clipboard?.writeText(customerPhone);
@@ -94,7 +171,12 @@ export default function CustomerDetailScreen({
     return (
       <div className="absolute inset-0 z-40 bg-white flex flex-col overflow-hidden animate-in fade-in slide-in-from-right duration-200">
         <CustomerAllDeliveriesScreen
+          customerId={customer?.id || customer?.matchedDelivery?.customerId}
           customerName={customerName}
+          customerCode={customerCode}
+          customerAddress={customerAddress}
+          customerPhone={customerPhone}
+          customerCategory={customerType}
           onBack={() => setShowAllDeliveries(false)}
         />
       </div>
@@ -244,7 +326,7 @@ export default function CustomerDetailScreen({
                 Partially Paid
               </span>
               <span className="text-sm font-black text-slate-900 block mt-0.5">
-                0 Invoices
+                {partialCount} {partialCount === 1 ? 'Invoice' : 'Invoices'}
               </span>
             </div>
           </div>
@@ -264,133 +346,48 @@ export default function CustomerDetailScreen({
 
           {/* Categories List */}
           <div className="space-y-3">
-            {/* 19.5 KG Commercial LPG */}
-            <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs sm:text-sm font-bold text-slate-900">
-                  19.5 KG Commercial LPG
-                </span>
-                <span className="bg-[#EEF2F6] text-[#475569] text-[10px] font-bold px-2 py-0.5 rounded">
-                  Standard
-                </span>
+            {isLoadingHistory ? (
+              <div className="bg-[#F8FAFC] rounded-xl p-4 border border-slate-100 text-xs text-slate-500 text-center font-medium">
+                Loading cylinder history...
               </div>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    TOTAL DELIVERED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-slate-900">42</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
+            ) : cylinderSummaries.length === 0 ? (
+              <div className="bg-[#F8FAFC] rounded-xl p-4 border border-slate-100 text-xs text-slate-500 text-center font-medium">
+                No cylinder deliveries recorded yet for this customer.
+              </div>
+            ) : (
+              cylinderSummaries.map((cat) => (
+                <div key={cat.label} className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs sm:text-sm font-bold text-slate-900">
+                      {cat.label}
+                    </span>
+                    <span className="bg-[#EEF2F6] text-[#475569] text-[10px] font-bold px-2 py-0.5 rounded">
+                      Catalog Sync
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
+                        TOTAL DELIVERED
+                      </span>
+                      <div className="flex items-baseline mt-0.5">
+                        <span className="text-lg font-black text-slate-900">{cat.delivered}</span>
+                        <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
+                        EMPTY RETURNED
+                      </span>
+                      <div className="flex items-baseline mt-0.5">
+                        <span className="text-lg font-black text-[#16A34A]">{cat.returned}</span>
+                        <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    EMPTY RETURNED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-[#16A34A]">35</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 21 KG Commercial LPG */}
-            <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs sm:text-sm font-bold text-slate-900">
-                  21 KG Commercial LPG
-                </span>
-                <span className="bg-[#EEF2F6] text-[#475569] text-[10px] font-bold px-2 py-0.5 rounded">
-                  Commercial
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    TOTAL DELIVERED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-slate-900">14</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    EMPTY RETURNED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-[#16A34A]">10</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 32.5 KG Heavy Commercial LPG */}
-            <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs sm:text-sm font-bold text-slate-900">
-                  32.5 KG Heavy Commercial LPG
-                </span>
-                <span className="bg-[#EEF2F6] text-[#475569] text-[10px] font-bold px-2 py-0.5 rounded">
-                  High Vol
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    TOTAL DELIVERED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-slate-900">8</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    EMPTY RETURNED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-[#16A34A]">6</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 47.5 KG Bulk Cylinder */}
-            <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs sm:text-sm font-bold text-slate-900">
-                  47.5 KG Bulk Cylinder
-                </span>
-                <span className="bg-[#EEF2F6] text-[#475569] text-[10px] font-bold px-2 py-0.5 rounded">
-                  Special Order
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    TOTAL DELIVERED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-slate-900">0</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
-                  </div>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase block">
-                    EMPTY RETURNED
-                  </span>
-                  <div className="flex items-baseline mt-0.5">
-                    <span className="text-lg font-black text-[#16A34A]">0</span>
-                    <span className="text-xs font-medium text-slate-500 ml-1">cyl</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              ))
+            )}
           </div>
 
           {/* Historical Note */}
@@ -405,6 +402,7 @@ export default function CustomerDetailScreen({
           <div className="grid grid-cols-2 gap-3 pt-1">
             <button
               type="button"
+              onClick={() => setShowAllDeliveries(true)}
               className="bg-[#F8FAFC] hover:bg-slate-100 active:scale-98 border border-slate-200/80 rounded-xl py-2.5 px-3 flex items-center justify-center gap-2 text-xs font-bold text-slate-800 transition cursor-pointer shadow-2xs"
             >
               <Truck className="w-4 h-4 text-[#E81B24]" />
@@ -412,6 +410,7 @@ export default function CustomerDetailScreen({
             </button>
             <button
               type="button"
+              onClick={() => setShowAllDeliveries(true)}
               className="bg-[#F8FAFC] hover:bg-slate-100 active:scale-98 border border-slate-200/80 rounded-xl py-2.5 px-3 flex items-center justify-center gap-2 text-xs font-bold text-slate-800 transition cursor-pointer shadow-2xs"
             >
               <RotateCcw className="w-4 h-4 text-[#16A34A]" />
@@ -428,65 +427,64 @@ export default function CustomerDetailScreen({
               Recent Delivery History
             </h3>
             <span className="bg-[#EEF2F6] text-[#475569] text-[10px] font-bold px-2 py-0.5 rounded">
-              Last 2 Dispatches
+              Last {Math.min(2, recentDispatches.length)} Dispatches
             </span>
           </div>
 
-          {/* Invoice 1: #INV-20261024-064 */}
-          <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900">
-                #INV-20261024-064
-              </span>
-              <span className="text-[11px] text-slate-500 font-medium">
-                Today, 12:10 PM
-              </span>
+          {recentDispatches.length === 0 ? (
+            <div className="bg-[#F8FAFC] rounded-xl p-4 border border-slate-100 text-xs text-slate-500 text-center font-medium">
+              No recent dispatches found for this customer.
             </div>
-            <div className="space-y-1 text-xs text-slate-600 font-medium">
-              <div className="flex items-center justify-between">
-                <span>19.5 KG:</span>
-                <span className="text-slate-700">6x Delivered · 5x Collected</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>32.5 KG:</span>
-                <span className="text-slate-700">2x Delivered · 1x Collected</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between pt-1 border-t border-slate-200/60">
-              <span className="text-xs font-extrabold text-slate-900">
-                Total: ₹5,550.00
-              </span>
-              <span className="bg-[#FEE2E2] text-[#DC2626] font-bold text-[10px] px-2 py-0.5 rounded">
-                Unpaid
-              </span>
-            </div>
-          </div>
-
-          {/* Invoice 2: #INV-20261018-052 */}
-          <div className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900">
-                #INV-20261018-052
-              </span>
-              <span className="text-[11px] text-slate-500 font-medium">
-                18 Oct 2026, 03:45 PM
-              </span>
-            </div>
-            <div className="space-y-1 text-xs text-slate-600 font-medium">
-              <div className="flex items-center justify-between">
-                <span>19.5 KG:</span>
-                <span className="text-slate-700">8x Delivered · 8x Collected</span>
-              </div>
-            </div>
-            <div className="flex items-center justify-between pt-1 border-t border-slate-200/60">
-              <span className="text-xs font-extrabold text-slate-900">
-                Total: ₹7,200.00
-              </span>
-              <span className="bg-[#DCFCE7] text-[#16A34A] font-bold text-[10px] px-2 py-0.5 rounded">
-                Paid
-              </span>
-            </div>
-          </div>
+          ) : (
+            recentDispatches.map((rec) => {
+              const dtLabel = rec.deliveredAtIso
+                ? new Date(rec.deliveredAtIso).toLocaleString('en-GB', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true,
+                  })
+                : rec.timestamp;
+              const badgeCls =
+                rec.paymentStatus === 'Paid'
+                  ? 'bg-[#DCFCE7] text-[#16A34A]'
+                  : rec.paymentStatus === 'Partially Paid'
+                    ? 'bg-amber-50 text-amber-700'
+                    : 'bg-[#FEE2E2] text-[#DC2626]';
+              return (
+                <div key={rec.id} className="bg-[#F8FAFC] rounded-xl p-3.5 border border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-900">
+                      #{rec.invoiceNumber}
+                    </span>
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      {dtLabel}
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-xs text-slate-600 font-medium">
+                    {(rec.items || []).map((item, idx) => (
+                      <div key={idx} className="flex items-center justify-between">
+                        <span>{item.label}:</span>
+                        <span className="text-slate-700">
+                          {item.filledDelivered}x Delivered · {item.emptyCollected}x Collected
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-200/60">
+                    <span className="text-xs font-extrabold text-slate-900">
+                      Total: ₹{Number(rec.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                    <span className={`${badgeCls} font-bold text-[10px] px-2 py-0.5 rounded`}>
+                      {rec.paymentStatus}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          )}
 
           {/* View All Deliveries Link */}
           <button
@@ -494,7 +492,7 @@ export default function CustomerDetailScreen({
             onClick={() => setShowAllDeliveries(true)}
             className="w-full pt-1 flex items-center justify-between text-xs font-bold text-slate-900 hover:text-[#E81B24] transition cursor-pointer"
           >
-            <span>View All Deliveries (14)</span>
+            <span>View All Deliveries ({historyRecords.length})</span>
             <ChevronRight className="w-4 h-4 stroke-[2.2]" />
           </button>
         </div>

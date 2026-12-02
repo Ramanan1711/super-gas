@@ -72,7 +72,15 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
         if (result.success && result.data) {
           const p = result.data;
           if (p.name) setDriverName(p.name);
-          if (p.partnerCode) setPartnerCode(p.partnerCode);
+          if (p.partnerCode) {
+            setPartnerCode(p.partnerCode);
+            try {
+              const savedPhoto = window.localStorage.getItem(`sg_driver_photo_${p.partnerCode}`);
+              if (savedPhoto) setPhotoUrl(savedPhoto);
+            } catch {
+              // ignore storage error
+            }
+          }
           if (p.phone) setPrimaryPhone(p.phone);
           if (p.altPhone) setAltPhone(p.altPhone);
           if (p.bloodGroup) setBloodGroup(p.bloodGroup);
@@ -99,8 +107,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
     loadDriverProfile();
   }, []);
 
-  const handleSaveContact = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const saveProfileToServer = async () => {
     setIsSaving(true);
     try {
       const fullAddress = `${addressLine1}, ${addressLine2}`.replace(/,\s*,/g, ',').trim();
@@ -129,6 +136,11 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
     }
   };
 
+  const handleSaveContact = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await saveProfileToServer();
+  };
+
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -141,7 +153,13 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
       if (!res.ok || !json.success) {
         throw new Error(json.error?.message || 'Failed to upload profile photo');
       }
-      setPhotoUrl(json.data.signedUrl || json.data.fileUrl);
+      const uploadedUrl = json.data.signedUrl || json.data.fileUrl;
+      setPhotoUrl(uploadedUrl);
+      try {
+        window.localStorage.setItem(`sg_driver_photo_${partnerCode}`, uploadedUrl);
+      } catch {
+        // ignore storage error
+      }
       triggerToast('Profile photo uploaded successfully');
     } catch (err) {
       triggerToast(err instanceof Error ? err.message : 'Could not upload photo');
@@ -675,14 +693,12 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
         <div className="pt-2">
           <button
             type="button"
-            onClick={() => {
-              setShowSuccessToast(true);
-              setTimeout(() => setShowSuccessToast(false), 3000);
-            }}
-            className="w-full bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
+            disabled={isSaving}
+            onClick={saveProfileToServer}
+            className="w-full bg-[#BC0118] hover:bg-red-800 active:scale-98 disabled:opacity-60 text-white font-bold text-xs py-3.5 rounded-xl flex items-center justify-center gap-2 shadow-xs transition cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4 stroke-[2.2]" />
-            <span>Update Profile Details</span>
+            <RefreshCw className={`w-4 h-4 stroke-[2.2] ${isSaving ? 'animate-spin' : ''}`} />
+            <span>{isSaving ? 'Saving Profile...' : 'Update Profile Details'}</span>
           </button>
         </div>
       </div>

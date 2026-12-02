@@ -243,16 +243,19 @@ export default function CustomersTabScreen({
             </p>
           </div>
 
-          {/* OUTSTANDING */}
+          {/* OUTSTANDING / PENDING */}
           <div className="bg-white rounded-xl p-3.5 border border-slate-100 shadow-2xs">
             <span className="text-[11px] font-bold tracking-wider text-slate-900 uppercase block">
-              OUTSTANDING
+              PENDING TODAY
             </span>
             <p className="text-xl sm:text-2xl font-black text-slate-900 mt-1 tracking-tight">
-              ₹ 50,000
+              ₹ {deliveries
+                .filter((d) => d.status !== 'DELIVERED' || d.paymentStatus !== 'PAID')
+                .reduce((sum, d) => sum + Number(d.amount || 0), 0)
+                .toLocaleString('en-IN')}
             </p>
             <p className="text-xs text-[#DC2626] font-semibold mt-0.5">
-              Customer pending dues
+              {deliveries.filter((d) => d.status !== 'DELIVERED').length} pending stops
             </p>
           </div>
 

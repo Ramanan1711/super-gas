@@ -9,9 +9,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   const search = req.nextUrl.searchParams.get('search')?.toLowerCase().trim() || '';
   const filter = req.nextUrl.searchParams.get('filter') || 'Today';
+  const customerId = req.nextUrl.searchParams.get('customerId')?.trim() || '';
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const whereClause: any = { status: 'COMPLETED' };
+  if (customerId) {
+    whereClause.customerId = customerId;
+  }
   if (auth.user.role === 'DELIVERY_PARTNER') {
     const partner = await getPartnerForUser(auth.user.id);
     if (!partner) {
@@ -93,8 +97,28 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         ? 'Paid'
         : (inv?.paymentStatus === 'PARTIALLY_PAID' ? 'Partially Paid' : 'Unpaid'),
       settlementMethod: payment?.notes || (payment?.paymentMethod === 'UPI_QR' ? 'UPI / QR Settlement' : 'Cash on Counter'),
-      paidAmount: inv?.paidAmount || 0,
-      dueAmount: inv?.balanceDue || 0,
+      paidAmount: Number(inv?.paidAmount || 0),
+      dueAmount: Number(inv?.balanceDue || 0),
+      subtotal: Number(inv?.subtotal || inv?.totalAmount || 0),
+      taxAmount: Number(inv?.taxAmount || 0),
+      deliveredAtIso: t.deliveredAt ? t.deliveredAt.toISOString() : t.createdAt.toISOString(),
+      partnerName: t.trip?.partner?.name || 'Delivery Partner',
+      partnerCode: t.trip?.partner?.partnerCode || 'DP',
+      items: t.items.map((i) => ({
+        label: i.product.label,
+        filledDelivered: i.filledDelivered,
+        emptyCollected: i.emptyCollected,
+        unitPrice: Number(i.unitPrice),
+        totalPrice: Number(i.totalPrice),
+      })),
+      payments: (inv?.payments || []).map((p) => ({
+        id: p.id,
+        amount: Number(p.amount),
+        paymentMethod: p.paymentMethod,
+        referenceNumber: p.referenceNumber || undefined,
+        transactionDate: p.transactionDate.toISOString(),
+        notes: p.notes || undefined,
+      })),
       creditPeriod: inv?.creditDueDate ? '15-Day Net Period' : undefined,
     };
   });
@@ -112,9 +136,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   return successResponse({
     metrics: {
-      totalDeliveries: Math.max(14, tasks.length),
-      cylindersGiven: Math.max(22, totalCylindersGiven),
-      emptyReturned: Math.max(14, totalEmptyReturned),
+      totalDeliveries: tasks.length,
+      cylindersGiven: totalCylindersGiven,
+      emptyReturned: totalEmptyReturned,
       filterPeriod: filter,
     },
     records: filtered,

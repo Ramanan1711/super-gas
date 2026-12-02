@@ -9,25 +9,56 @@ export interface DeliveryHistoryItem {
   id: string;
   invoiceNo: string;
   dateTime: string;
+  deliveryDate: string;
   timestamp: number;
   specs: {
     cylinderType: string;
     details: string;
   }[];
   totalAmount: number;
+  receivedAmount: number;
+  balanceDue: number;
+  subtotal: number;
+  taxAmount: number;
   totalDisplay: string;
   status: 'Paid' | 'Unpaid' | 'Partial Payment';
   hasGst?: boolean;
+  deliveryPartner?: string;
+  items?: Array<{
+    label: string;
+    filledDelivered: number;
+    emptyCollected: number;
+    unitPrice: number;
+    totalPrice: number;
+  }>;
+  payments?: Array<{
+    id?: string;
+    amount: number;
+    paymentMethod: string;
+    referenceNumber?: string;
+    transactionDate: string;
+    notes?: string;
+  }>;
 }
 
 interface CustomerAllDeliveriesScreenProps {
   onBack?: () => void;
+  customerId?: string;
   customerName?: string;
+  customerCode?: string;
+  customerAddress?: string;
+  customerPhone?: string;
+  customerCategory?: string;
 }
 
 export default function CustomerAllDeliveriesScreen({
   onBack,
+  customerId,
   customerName,
+  customerCode,
+  customerAddress,
+  customerPhone,
+  customerCategory,
 }: CustomerAllDeliveriesScreenProps) {
   const liveClock = useLiveClock();
   const [deliveries, setDeliveries] = useState<DeliveryHistoryItem[]>([]);
@@ -43,32 +74,51 @@ export default function CustomerAllDeliveriesScreen({
       setIsLoading(true);
       setLoadError(null);
       try {
-        const res = await fetch('/api/deliveries?status=DELIVERED');
+        const query = customerId ? `?customerId=${encodeURIComponent(customerId)}` : '';
+        const res = await fetch(`/api/deliveries/history${query}`);
         if (!res.ok) {
           if (!ignore) setLoadError('Could not load deliveries.');
           return;
         }
-        const data = await res.json();
-        const rawList = Array.isArray(data?.deliveries) ? data.deliveries : [];
+        const json = await res.json();
+        const rawList = Array.isArray(json?.data?.records) ? json.data.records : [];
         const normalizedTarget = customerName?.trim().toLowerCase();
 
         const mapped: DeliveryHistoryItem[] = rawList
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           .filter((d: any) => {
-            if (!normalizedTarget) return true;
-            return (d.customer?.name || '').toLowerCase().includes(normalizedTarget);
+            if (customerId || !normalizedTarget) return true;
+            return (d.customerName || '').toLowerCase().includes(normalizedTarget);
           })
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           .map((d: any) => {
-            const dt = new Date(d.deliveredAt || d.createdAt);
+            const dt = new Date(d.deliveredAtIso || Date.now());
             const totalAmount = Number(d.amount || 0);
+            const receivedAmount = Number(d.paidAmount || 0);
+            const balanceDue = Number(d.dueAmount || 0);
+            const subtotal = Number(d.subtotal || totalAmount);
+            const taxAmount = Number(d.taxAmount || 0);
             let status: DeliveryHistoryItem['status'] = 'Unpaid';
-            if (d.paymentStatus === 'PAID') status = 'Paid';
-            else if (d.paymentStatus === 'PARTIALLY_PAID') status = 'Partial Payment';
+            if (d.paymentStatus === 'Paid') status = 'Paid';
+            else if (d.paymentStatus === 'Partially Paid') status = 'Partial Payment';
+
+            const itemSpecs =
+              Array.isArray(d.items) && d.items.length > 0
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                ? d.items.map((item: any) => ({
+                    cylinderType: item.label || 'LPG Cylinder',
+                    details: `${item.filledDelivered || 0}x Delivered · ${item.emptyCollected || 0}x Collected`,
+                  }))
+                : [
+                    {
+                      cylinderType: d.filledBreakdown || 'LPG Cylinder',
+                      details: `${d.filledDeliveredCount || 0}x Delivered · ${d.emptyCollectedText || '0 Collected'}`,
+                    },
+                  ];
 
             return {
               id: d.id,
-              invoiceNo: `#INV-${String(d.id).slice(-8).toUpperCase()}`,
+              invoiceNo: `#${d.invoiceNumber || `INV-${String(d.id).slice(-6).toUpperCase()}`}`,
               dateTime: dt.toLocaleString('en-GB', {
                 day: '2-digit',
                 month: 'short',
@@ -77,17 +127,27 @@ export default function CustomerAllDeliveriesScreen({
                 minute: '2-digit',
                 hour12: true,
               }),
+              deliveryDate: dt.toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              }),
               timestamp: dt.getTime(),
-              specs: [
-                {
-                  cylinderType: d.cylinderType || 'LPG Cylinder',
-                  details: `${d.quantity || 0}x Delivered · ${d.emptyCollected || 0}x Collected`,
-                },
-              ],
+              specs: itemSpecs,
               totalAmount,
+              receivedAmount,
+              balanceDue,
+              subtotal,
+              taxAmount,
               totalDisplay: `₹${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
               status,
-              hasGst: false,
+              hasGst: taxAmount > 0,
+              deliveryPartner:
+                d.partnerName && d.partnerCode
+                  ? `${d.partnerName} (${d.partnerCode})`
+                  : d.partnerName || undefined,
+              items: Array.isArray(d.items) ? d.items : [],
+              payments: Array.isArray(d.payments) ? d.payments : [],
             };
           });
 
@@ -104,7 +164,7 @@ export default function CustomerAllDeliveriesScreen({
     return () => {
       ignore = true;
     };
-  }, [customerName]);
+  }, [customerId, customerName]);
 
   const filteredAndSorted = useMemo(() => {
     let list = deliveries.filter((item) => {
@@ -138,7 +198,21 @@ export default function CustomerAllDeliveriesScreen({
           hasGst={selectedInvoice.hasGst}
           invoiceNo={selectedInvoice.invoiceNo.replace('#', '')}
           dateTime={selectedInvoice.dateTime}
+          deliveryDate={selectedInvoice.deliveryDate}
+          customerName={customerName}
+          customerCode={customerCode}
+          customerAddress={customerAddress}
+          customerPhone={customerPhone}
+          customerCategory={customerCategory}
+          deliveryRef={`DEL-${selectedInvoice.id.slice(-6).toUpperCase()}`}
+          deliveryPartner={selectedInvoice.deliveryPartner}
           totalAmount={selectedInvoice.totalAmount}
+          receivedAmount={selectedInvoice.receivedAmount}
+          balanceDue={selectedInvoice.balanceDue}
+          subtotal={selectedInvoice.subtotal}
+          taxAmount={selectedInvoice.taxAmount}
+          items={selectedInvoice.items}
+          payments={selectedInvoice.payments}
           onBack={() => setSelectedInvoice(null)}
         />
       </div>
