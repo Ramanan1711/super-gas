@@ -88,7 +88,7 @@ export default function DeliveryExpensesScreen() {
             code: c.claimNumber,
             category: c.categoryLabel || c.category?.replace(/_/g, ' ') || 'Expense',
             categoryType: catType,
-            amount: c.amount,
+            amount: Number(c.amount || 0),
             dateStr,
             status: c.status as ExpenseClaim['status'],
             paymentStatus: c.paymentStatus || 'Unpaid',
@@ -147,7 +147,7 @@ export default function DeliveryExpensesScreen() {
               code: c.claimNumber,
               category: c.categoryLabel || c.category?.replace(/_/g, ' ') || 'Expense',
               categoryType: catType,
-              amount: c.amount,
+              amount: Number(c.amount || 0),
               dateStr,
               status: c.status as ExpenseClaim['status'],
               paymentStatus: c.paymentStatus || 'Unpaid',
@@ -622,7 +622,7 @@ export default function DeliveryExpensesScreen() {
                           item.status === 'REJECTED' ? 'text-[#BC0118]' : 'text-slate-900'
                         }`}
                       >
-                        ₹{item.amount.toFixed(2)}
+                        ₹{Number(item.amount || 0).toFixed(2)}
                       </p>
                       {item.hasReceipt ? (
                         <p className="text-[11px] text-slate-400 font-medium flex items-center justify-end gap-1 mt-0.5">

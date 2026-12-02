@@ -63,20 +63,23 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       year: 'numeric',
     });
 
+    const remaining = Number(s.remainingBalance);
+    const shortfall = Number(s.shortfallAmount);
     return {
       id: s.id,
       date: dateFormatted,
       status: displayStatus,
       rawStatus: s.status,
-      partnerName: s.partner?.name || 'Suresh Babu',
-      partnerCode: s.partner?.partnerCode || 'DP-003',
-      expectedAmount: s.cashExpected,
-      handedOverAmount: s.cashHandedOver,
-      remainingAmount: s.remainingBalance,
-      shortfall: s.shortfallAmount > 0 ? s.shortfallAmount : undefined,
-      footerStatusText: s.auditRemarks || (s.remainingBalance === 0 ? 'Fully Cleared' : 'In Progress'),
+      partnerName: s.partner?.name || 'Delivery Partner',
+      partnerCode: s.partner?.partnerCode || 'DP-000',
+      expectedAmount: Number(s.cashExpected),
+      handedOverAmount: Number(s.cashHandedOver),
+      remainingAmount: remaining,
+      shortfall: shortfall > 0 ? shortfall : undefined,
+      footerStatusText: s.auditRemarks || (remaining === 0 ? 'Fully Cleared' : 'In Progress'),
       isShortfallNotice: s.status === 'DIFFERENCE_FOUND',
-      handovers: s.handovers || [],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      handovers: (s.handovers || []).map((h: any) => ({ ...h, amount: Number(h.amount) })),
     };
   });
 

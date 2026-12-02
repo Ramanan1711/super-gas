@@ -71,6 +71,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     status: settlement.status,
     progressPercent,
     depotCounterInstruction: `Deposit remaining cash at ${partner.depot?.name || 'Madurai Depot'} Counter #2 before shift closing (21:30 IST).`,
-    handovers: settlement.handovers,
+    handovers: settlement.handovers.map((h) => ({
+      ...h,
+      amount: Number(h.amount),
+    })),
   });
 });

@@ -78,7 +78,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       totalRejected,
       entryCount: claims.length,
     },
-    claims,
+    claims: claims.map((c) => ({
+      ...c,
+      amount: Number(c.amount),
+      disbursedAmount: Number(c.disbursedAmount ?? 0),
+    })),
   });
 });
 
