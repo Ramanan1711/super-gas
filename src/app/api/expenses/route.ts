@@ -5,6 +5,7 @@ import { successResponse, notFoundResponse } from '@/lib/api-response';
 import { getAgencySettings } from '@/lib/agency-settings';
 import { createExpenseSchema } from '@/lib/validations/expense.schema';
 import { generateDailyCode } from '@/lib/code-generator';
+import { resolveBranchDepot } from '@/lib/branch';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -42,6 +43,14 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   if (status && status !== 'All' && status !== 'ALL') {
     where.status = status.toUpperCase();
+  }
+
+  if (auth.user.role !== 'DELIVERY_PARTNER') {
+    const branchParam = req.nextUrl.searchParams.get('branch');
+    const selectedDepot = await resolveBranchDepot(branchParam);
+    if (selectedDepot) {
+      where.partner = { depotId: selectedDepot.id };
+    }
   }
 
   const claims = await prisma.expenseClaim.findMany({

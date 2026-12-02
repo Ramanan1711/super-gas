@@ -3,6 +3,8 @@
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import AdminProfileBranchMenu from './AdminProfileBranchMenu';
+import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
 import {
@@ -61,6 +63,7 @@ export interface SettlementLedgerRecord {
 
 export default function AdminSettlementsPage() {
   const { can } = useAdminPermissions();
+  const { selectedBranch } = useAdminBranch();
   const [ledgerRecords, setLedgerRecords] = useState<SettlementLedgerRecord[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -344,14 +347,22 @@ export default function AdminSettlementsPage() {
     };
   }, [ledgerRecords]);
 
-  // Fetch live settlements and cash vault drops on mount
+  // Fetch live settlements and cash vault drops on mount and branch switch
   React.useEffect(() => {
     let ignore = false;
+    const branchParam =
+      selectedBranch && selectedBranch !== 'ALL'
+        ? `&branch=${encodeURIComponent(selectedBranch)}`
+        : '';
+    const branchQuery =
+      selectedBranch && selectedBranch !== 'ALL'
+        ? `?branch=${encodeURIComponent(selectedBranch)}`
+        : '';
     async function loadSettlements() {
       try {
         const [settlementsRes, expensesRes] = await Promise.all([
-          fetch('/api/settlements/history?partnerCode=ALL'),
-          fetch('/api/expenses'),
+          fetch(`/api/settlements/history?partnerCode=ALL${branchParam}`),
+          fetch(`/api/expenses${branchQuery}`),
         ]);
 
         const liveRecords: SettlementLedgerRecord[] = [];
@@ -459,7 +470,7 @@ export default function AdminSettlementsPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [selectedBranch]);
 
   const handleApproveRecord = async (id: string) => {
     const target = ledgerRecords.find((r) => r.id === id);
@@ -556,16 +567,10 @@ export default function AdminSettlementsPage() {
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#E81B24] rounded-full ring-2 ring-white"></span>
             </button>
 
-            {/* Profile Avatar & Info */}
-            <div className="flex items-center gap-2.5 pl-2 sm:border-l sm:border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-[#BC0118] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
-                A
-              </div>
-              <div className="hidden md:block leading-tight">
-                <div className="text-xs font-bold text-slate-800">Agency Admin</div>
-                <div className="text-[10px] text-slate-400 font-medium">HQ Branch</div>
-              </div>
-            </div>
+            {/* Profile Avatar & Branch Switcher */}
+            <AdminProfileBranchMenu
+              onBranchChange={(_, label) => triggerToast(`Switched branch to ${label}`)}
+            />
           </div>
         </header>
 

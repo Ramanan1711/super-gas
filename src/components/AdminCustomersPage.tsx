@@ -4,6 +4,8 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import AdminProfileBranchMenu from './AdminProfileBranchMenu';
+import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
 import {
@@ -120,6 +122,7 @@ function mapDbCustomerToRecord(dbCust: any): CustomerRecord {
 
 export default function AdminCustomersPage() {
   const { can } = useAdminPermissions();
+  const { selectedBranch } = useAdminBranch();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [partnerFilter, setPartnerFilter] = useState('All');
@@ -165,12 +168,20 @@ export default function AdminCustomersPage() {
     }
   }, []);
 
-  // Fetch live customers & partners from database on mount
+  // Fetch live customers & partners from database on mount and branch switch
   useEffect(() => {
     let ignore = false;
+    const branchParam =
+      selectedBranch && selectedBranch !== 'ALL'
+        ? `&branch=${encodeURIComponent(selectedBranch)}`
+        : '';
+    const branchQuery =
+      selectedBranch && selectedBranch !== 'ALL'
+        ? `?branch=${encodeURIComponent(selectedBranch)}`
+        : '';
     async function loadCustomers() {
       try {
-        const res = await fetch('/api/customers?limit=100');
+        const res = await fetch(`/api/customers?limit=100${branchParam}`);
         if (!res.ok) return;
         const result = await res.json();
         if (!ignore && result.success && Array.isArray(result.data)) {
@@ -184,7 +195,7 @@ export default function AdminCustomersPage() {
 
     async function loadPartners() {
       try {
-        const res = await fetch('/api/drivers');
+        const res = await fetch(`/api/drivers${branchQuery}`);
         if (!res.ok) return;
         const result = await res.json();
         if (!ignore && result.success && Array.isArray(result.data?.partners)) {
@@ -211,7 +222,7 @@ export default function AdminCustomersPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [selectedBranch]);
 
   // Action Popup & Interactive Modals State
   const [activeActionMenuId, setActiveActionMenuId] = useState<string | null>(null);
@@ -601,16 +612,13 @@ export default function AdminCustomersPage() {
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#E81B24]"></span>
             </button>
 
-            {/* Admin User Profile */}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200/90">
-              <div className="w-8 h-8 rounded-full bg-[#BC0118] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                A
-              </div>
-              <div className="hidden sm:block text-left">
-                <p className="text-xs font-bold text-slate-900 leading-tight">Agency Admin</p>
-                <p className="text-[10px] text-slate-400 font-medium">HQ Branch</p>
-              </div>
-            </div>
+            {/* Admin User Profile & Branch Switcher */}
+            <AdminProfileBranchMenu
+              onBranchChange={(_, label) => {
+                setActionToast(`Switched branch to ${label}`);
+                setTimeout(() => setActionToast(null), 3000);
+              }}
+            />
           </div>
         </header>
 

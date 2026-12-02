@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse } from '@/lib/api-response';
+import { resolveBranchDepot } from '@/lib/branch';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -29,6 +30,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
 
     where.partnerId = partner.id;
+  } else {
+    const branchParam = req.nextUrl.searchParams.get('branch');
+    const selectedDepot = await resolveBranchDepot(branchParam);
+    if (selectedDepot) {
+      where.partner = { depotId: selectedDepot.id };
+    }
   }
 
   if (filter === 'Verified') {

@@ -64,6 +64,14 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
     }),
     prisma.paymentTransaction.findMany({
+      where: selectedDepot
+        ? {
+            OR: [
+              { partner: { depotId: selectedDepot.id } },
+              { customer: buildBranchCustomerWhere(selectedDepot) },
+            ],
+          }
+        : undefined,
       orderBy: { createdAt: 'desc' },
       include: {
         customer: true,
@@ -72,6 +80,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
     }),
     prisma.customer.findMany({
+      where: selectedDepot ? buildBranchCustomerWhere(selectedDepot) : undefined,
       include: {
         ledgerEntries: {
           orderBy: { createdAt: 'desc' },

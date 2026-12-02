@@ -3,6 +3,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AdminSidebar from '@/components/AdminSidebar';
+import AdminProfileBranchMenu from '@/components/AdminProfileBranchMenu';
+import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
 import {
@@ -196,6 +198,7 @@ export default function AdminInvoicesPage({
   initialTab = 'Overview',
 }: AdminInvoicesPageProps) {
   const { can } = useAdminPermissions();
+  const { selectedBranch } = useAdminBranch();
   const [activeTab, setActiveTab] = useState<'Overview' | 'Invoices' | 'Payments' | 'Cash Reconciliation' | 'Customer Ledger'>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -267,9 +270,13 @@ export default function AdminInvoicesPage({
 
   const reloadInvoicesData = async () => {
     try {
+      const branchQuery =
+        selectedBranch && selectedBranch !== 'ALL'
+          ? `?branch=${encodeURIComponent(selectedBranch)}`
+          : '';
       const [res, driversRes] = await Promise.all([
-        fetch('/api/admin/invoices'),
-        fetch('/api/drivers'),
+        fetch(`/api/admin/invoices${branchQuery}`),
+        fetch(`/api/drivers${branchQuery}`),
       ]);
       const driversJson = await driversRes.json().catch(() => null);
       if (driversJson?.success && Array.isArray(driversJson.data?.partners)) {
@@ -316,7 +323,11 @@ export default function AdminInvoicesPage({
 
   useEffect(() => {
     let isMounted = true;
-    fetch('/api/admin/invoices')
+    const branchQuery =
+      selectedBranch && selectedBranch !== 'ALL'
+        ? `?branch=${encodeURIComponent(selectedBranch)}`
+        : '';
+    fetch(`/api/admin/invoices${branchQuery}`)
       .then((res) => res.json())
       .then((json) => {
         if (!isMounted) return;
@@ -370,7 +381,7 @@ export default function AdminInvoicesPage({
         console.error('Failed to load live invoices:', err);
       });
 
-    fetch('/api/settlements/history')
+    fetch(`/api/settlements/history${branchQuery}`)
       .then((res) => res.json())
       .then((json) => {
         if (!isMounted) return;
@@ -427,7 +438,7 @@ export default function AdminInvoicesPage({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [selectedBranch]);
 
   const currentLedgerCustomer = useMemo(() => {
     if (!activeCustomerLedgerId) return customerLedgerList[0] || null;
@@ -796,16 +807,10 @@ export default function AdminInvoicesPage({
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#E81B24] rounded-full ring-2 ring-white"></span>
             </button>
 
-            {/* Profile Avatar & Info */}
-            <div className="flex items-center gap-2.5 pl-2 sm:border-l sm:border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-[#BC0118] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
-                A
-              </div>
-              <div className="hidden md:block leading-tight">
-                <div className="text-xs font-bold text-slate-800">Agency Admin</div>
-                <div className="text-[10px] text-slate-400 font-medium">HQ Branch</div>
-              </div>
-            </div>
+            {/* Profile Avatar & Branch Switcher */}
+            <AdminProfileBranchMenu
+              onBranchChange={(_, label) => triggerToast(`Switched branch to ${label}`)}
+            />
           </div>
         </header>
 

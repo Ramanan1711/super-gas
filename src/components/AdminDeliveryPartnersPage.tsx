@@ -3,6 +3,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import AdminProfileBranchMenu from './AdminProfileBranchMenu';
+import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { getCanonicalProductCode } from '@/lib/product-codes';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
@@ -85,6 +87,7 @@ export default function AdminDeliveryPartnersPage({
   initialViewMode = 'list',
 }: AdminDeliveryPartnersPageProps) {
   const { can } = useAdminPermissions();
+  const { selectedBranch } = useAdminBranch();
   const [viewMode, setViewMode] = useState<'list' | 'add'>(initialViewMode);
   const [partners, setPartners] = useState<PartnerRecord[]>(initialPartners);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('');
@@ -150,7 +153,11 @@ export default function AdminDeliveryPartnersPage({
       customersCount?: number;
     }
 
-    fetch('/api/drivers')
+    const branchQuery =
+      selectedBranch && selectedBranch !== 'ALL'
+        ? `?branch=${encodeURIComponent(selectedBranch)}`
+        : '';
+    fetch(`/api/drivers${branchQuery}`)
       .then((res) => res.json())
       .then((json) => {
         if (!isMounted) return;
@@ -218,7 +225,7 @@ export default function AdminDeliveryPartnersPage({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [selectedBranch]);
 
   const triggerToast = (msg: string) => {
     setActionToast(msg);
@@ -540,16 +547,10 @@ export default function AdminDeliveryPartnersPage({
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#E81B24] rounded-full ring-2 ring-white"></span>
             </button>
 
-            {/* Profile Avatar & Info */}
-            <div className="flex items-center gap-2.5 pl-2 sm:border-l sm:border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-[#BC0118] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
-                A
-              </div>
-              <div className="hidden md:block leading-tight">
-                <div className="text-xs font-bold text-slate-800">Agency Admin</div>
-                <div className="text-[10px] text-slate-400 font-medium">HQ Branch</div>
-              </div>
-            </div>
+            {/* Profile Avatar & Branch Switcher */}
+            <AdminProfileBranchMenu
+              onBranchChange={(_, label) => triggerToast(`Switched branch to ${label}`)}
+            />
           </div>
         </header>
 

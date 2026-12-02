@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import AdminSidebar from './AdminSidebar';
+import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Calendar,
@@ -22,7 +23,6 @@ import {
   Bell,
   Wallet,
   Receipt,
-  User,
   PackageCheck,
   RefreshCw,
 } from 'lucide-react';
@@ -552,15 +552,9 @@ export default function AdminReportsPage() {
               <span className="absolute top-1 right-1 w-2 h-2 bg-red-600 rounded-full" />
             </button>
 
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-100">
-              <div className="w-7 h-7 rounded-full bg-[#BC0118] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
-                <User className="w-4 h-4" />
-              </div>
-              <div className="text-left hidden sm:block">
-                <p className="text-xs font-bold text-slate-800 leading-tight">Agency Admin</p>
-                <p className="text-[10px] text-slate-400 leading-tight">HQ Branch</p>
-              </div>
-            </div>
+            <AdminProfileBranchMenu
+              onBranchChange={(_, label) => triggerToast(`Switched branch to ${label}`)}
+            />
           </div>
         </header>
 

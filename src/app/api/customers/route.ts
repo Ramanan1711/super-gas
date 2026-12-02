@@ -4,6 +4,7 @@ import { withApiHandler, validateBody, requireAuth, requireAdmin, getPartnerForU
 import { successResponse, conflictResponse } from '@/lib/api-response';
 import { createCustomerSchema } from '@/lib/validations/customer.schema';
 import { getAgencySettings } from '@/lib/agency-settings';
+import { resolveBranchDepot, buildBranchCustomerWhere } from '@/lib/branch';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -49,6 +50,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   if (route && route !== 'All') {
     where.route = { contains: route, mode: 'insensitive' };
+  }
+
+  const branchParam = req.nextUrl.searchParams.get('branch');
+  const selectedDepot = !isDriver ? await resolveBranchDepot(branchParam) : null;
+  if (selectedDepot) {
+    where.AND = [...(where.AND || []), buildBranchCustomerWhere(selectedDepot)];
   }
 
   const selectFields = isDriver

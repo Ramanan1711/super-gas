@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Bell,
@@ -19,7 +20,6 @@ import {
   RotateCcw,
   MapPin,
   Flame,
-  User,
   Printer,
 } from 'lucide-react';
 
@@ -1047,19 +1047,7 @@ export default function AdminInventoryPage() {
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-600 rounded-full ring-2 ring-white"></span>
             </button>
 
-            <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-[#BC0118] text-white flex items-center justify-center font-bold text-xs shadow-2xs">
-                <User className="w-4 h-4 stroke-[2.2]" />
-              </div>
-              <div className="hidden sm:block text-left">
-                <p className="text-xs font-extrabold text-slate-900 leading-tight">
-                  {currentUser.name}
-                </p>
-                <p className="text-[10px] text-slate-400 font-medium leading-tight">
-                  {currentUser.roleLabel}
-                </p>
-              </div>
-            </div>
+            <AdminProfileBranchMenu displayName={currentUser.name} />
           </div>
         </header>
 
