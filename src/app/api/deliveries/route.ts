@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { getAgencySettings } from '@/lib/agency-settings';
+import { normalizeDecimals } from '@/lib/api-response';
 import type { Delivery } from '@/components/DeliveryScreen';
 
 export async function GET(req: NextRequest) {
@@ -114,8 +115,11 @@ export async function GET(req: NextRequest) {
           : '19kg Commercial';
         const inv = t.invoice;
         const payment = inv?.payments?.[0];
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const amount = inv?.totalAmount ?? t.items.reduce((sum: number, item: any) => sum + item.totalPrice, 0);
+        const amount =
+          inv?.totalAmount !== undefined
+            ? Number(inv.totalAmount)
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            : t.items.reduce((sum: number, item: any) => sum + Number(item.totalPrice), 0);
 
         let deliveryStatus: 'PENDING' | 'DELIVERED' | 'CANCELLED' = 'PENDING';
         if (t.status === 'COMPLETED') deliveryStatus = 'DELIVERED';
@@ -238,15 +242,15 @@ export async function GET(req: NextRequest) {
 
     const totalCollected = deliveries
       .filter((d: Delivery) => d.status === 'DELIVERED')
-      .reduce((sum: number, d: Delivery) => sum + d.amount, 0);
+      .reduce((sum: number, d: Delivery) => sum + Number(d.amount), 0);
 
     const cashInHand = deliveries
       .filter((d: Delivery) => d.status === 'DELIVERED' && d.paymentMethod === 'CASH')
-      .reduce((sum: number, d: Delivery) => sum + d.amount, 0);
+      .reduce((sum: number, d: Delivery) => sum + Number(d.amount), 0);
 
     const onlineCollected = deliveries
       .filter((d: Delivery) => d.status === 'DELIVERED' && (d.paymentMethod === 'UPI' || d.paymentMethod === 'ONLINE'))
-      .reduce((sum: number, d: Delivery) => sum + d.amount, 0);
+      .reduce((sum: number, d: Delivery) => sum + Number(d.amount), 0);
 
     return NextResponse.json({
       stats: {
@@ -259,7 +263,7 @@ export async function GET(req: NextRequest) {
         cashInHand,
         onlineCollected,
       },
-      deliveries,
+      deliveries: normalizeDecimals(deliveries),
     });
   } catch (error) {
     console.error('Error fetching deliveries:', error);

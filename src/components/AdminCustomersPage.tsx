@@ -92,7 +92,7 @@ function mapDbCustomerToRecord(dbCust: any): CustomerRecord {
     }
   }
 
-  const balance = dbCust.currentBalance || 0;
+  const balance = Number(dbCust.currentBalance || 0);
   const isSettled = balance <= 0;
   const balanceText = isSettled ? 'Settled (₹0)' : `₹${balance.toLocaleString('en-IN')}`;
 
@@ -512,11 +512,11 @@ export default function AdminCustomersPage() {
 
   const customerStats = useMemo(() => {
     const total = customerList.length;
-    const withOutstanding = customerList.filter((c) => (c.balance || 0) > 0);
+    const withOutstanding = customerList.filter((c) => Number(c.balance || 0) > 0);
     const withOutstandingCount = withOutstanding.length;
     const pct = total > 0 ? ((withOutstandingCount / total) * 100).toFixed(1) : '0';
     const totalOutstanding = withOutstanding.reduce(
-      (sum, c) => sum + (c.balance || 0),
+      (sum, c) => sum + Number(c.balance || 0),
       0
     );
     return {

@@ -1,4 +1,41 @@
 import { NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
+
+function isDecimalLike(value: unknown): value is { toNumber: () => number } {
+  if (Prisma.Decimal.isDecimal(value)) return true;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'd' in value &&
+    'e' in value &&
+    's' in value &&
+    typeof (value as { toNumber?: unknown }).toNumber === 'function'
+  );
+}
+
+/**
+ * Recursively converts Prisma.Decimal instances to JS numbers before JSON serialization
+ * so monetary values are serialized as numbers instead of strings.
+ */
+export function normalizeDecimals<T>(value: T): T {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (value instanceof Date) {
+    return value;
+  }
+  if (isDecimalLike(value)) {
+    return value.toNumber() as unknown as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizeDecimals(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value)) {
+    out[k] = normalizeDecimals(v);
+  }
+  return out as T;
+}
 
 export interface ApiPagination {
   page: number;
@@ -33,7 +70,7 @@ export function successResponse<T>(
   return NextResponse.json(
     {
       success: true,
-      data,
+      data: normalizeDecimals(data),
       ...(pagination ? { pagination } : {}),
       timestamp: new Date().toISOString(),
     },
