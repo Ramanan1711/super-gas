@@ -650,14 +650,13 @@ export default function AdminDeliveryPartnersPage({
               Agency: Operational
             </div>
 
-            <button
-              type="button"
+            <Link
+              href="/admin/settlements"
               className="relative p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full transition cursor-pointer"
-              title="Notifications"
+              title="Pending Settlements & Alerts"
             >
               <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#E81B24] rounded-full ring-2 ring-white"></span>
-            </button>
+            </Link>
 
             {/* Profile Avatar & Branch Switcher */}
             <AdminProfileBranchMenu

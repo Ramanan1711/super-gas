@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminBranch } from '@/hooks/useAdminBranch';
@@ -547,14 +548,13 @@ export default function AdminReportsPage() {
               Agency: Operational
             </span>
 
-            <button
-              type="button"
-              onClick={() => triggerToast('No new alert notifications')}
+            <Link
+              href="/admin/settlements"
               className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition relative cursor-pointer"
+              title="Pending Settlements & Alerts"
             >
               <Bell className="w-4 h-4" />
-              <span className="absolute top-1 right-1 w-2 h-2 bg-red-600 rounded-full" />
-            </button>
+            </Link>
 
             <AdminProfileBranchMenu
               onBranchChange={(_, label) => triggerToast(`Switched branch to ${label}`)}

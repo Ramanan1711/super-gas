@@ -913,15 +913,13 @@ export default function AdminInvoicesPage({
             </div>
 
             {/* Notification Bell */}
-            <button
-              type="button"
-              onClick={() => triggerToast('No unread notifications')}
+            <Link
+              href="/admin/settlements"
               className="relative p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-full transition cursor-pointer"
-              title="Notifications"
+              title="Pending Settlements & Alerts"
             >
               <Bell className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#E81B24] rounded-full ring-2 ring-white"></span>
-            </button>
+            </Link>
 
             {/* Profile Avatar & Branch Switcher */}
             <AdminProfileBranchMenu
@@ -1198,12 +1196,12 @@ export default function AdminInvoicesPage({
                   <div className="lg:col-span-3">
                     <button
                       type="button"
-                      onClick={() => triggerToast('Date range: Oct 01, 2026 - Oct 24, 2026')}
+                      onClick={() => reloadInvoicesData().then(() => triggerToast('Refreshed current period records'))}
                       className="w-full bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 shadow-2xs cursor-pointer"
                     >
                       <div className="flex items-center gap-2">
                         <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Oct 01, 2026 - Oct 24, 2026</span>
+                        <span>Current Period</span>
                       </div>
                       <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                     </button>
@@ -1662,7 +1660,21 @@ export default function AdminInvoicesPage({
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={() => triggerToast(`Downloading receipt for ${inspectedPayment.paymentRef}...`)}
+                        onClick={() =>
+                          printVoucherHtml({
+                            title: `Payment Receipt · ${inspectedPayment.paymentRef}`,
+                            subtitle: `${inspectedPayment.customerName} (${inspectedPayment.customerCode})`,
+                            badge: inspectedPayment.verification,
+                            rows: [
+                              { label: 'Payment Ref', value: inspectedPayment.paymentRef },
+                              { label: 'Date & Time', value: inspectedPayment.time },
+                              { label: 'Method', value: inspectedPayment.method },
+                              { label: 'Received Amount', value: `₹${inspectedPayment.receivedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+                              { label: 'Allocated Amount', value: `₹${inspectedPayment.allocatedAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+                              { label: 'Delivery Partner', value: inspectedPayment.deliveryPartner },
+                            ],
+                          })
+                        }
                         className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-xs py-2.5 rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5 text-slate-600" />
@@ -1741,7 +1753,7 @@ export default function AdminInvoicesPage({
                   <div className="relative">
                     <button
                       type="button"
-                      onClick={() => triggerToast('Date range: Oct 01, 2026 - Oct 24, 2026')}
+                      onClick={() => reloadInvoicesData().then(() => triggerToast('Refreshed current period records'))}
                       className="w-full sm:w-auto bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 shadow-2xs cursor-pointer"
                     >
                       <Calendar className="w-3.5 h-3.5 text-slate-500" />
@@ -2512,7 +2524,7 @@ export default function AdminInvoicesPage({
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => triggerToast('Date filter: Today (Oct 24, 2026)')}
+                      onClick={() => reloadInvoicesData().then(() => triggerToast('Refreshed today\'s invoices'))}
                       className="bg-[#F1F4FA] hover:bg-slate-200 text-slate-800 font-bold text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-2 cursor-pointer"
                     >
                       <Calendar className="w-3.5 h-3.5 text-slate-500" />
@@ -2624,7 +2636,21 @@ export default function AdminInvoicesPage({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => triggerToast(`Printing ${inv.invoiceNo}...`)}
+                                onClick={() =>
+                                  printVoucherHtml({
+                                    title: `Invoice · ${inv.invoiceNo}`,
+                                    subtitle: `${inv.customerName} (${inv.customerCode}) • ${inv.date}`,
+                                    badge: inv.status,
+                                    rows: [
+                                      { label: 'Invoice No', value: inv.invoiceNo },
+                                      { label: 'Customer', value: `${inv.customerName} (${inv.customerCode})` },
+                                      { label: 'Cylinders', value: inv.cylinders.join(', ') || 'Standard Refill' },
+                                      { label: 'Total Amount', value: `₹${inv.invoiceAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+                                      { label: 'Paid Amount', value: `₹${inv.paidAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+                                      { label: 'Balance Due', value: `₹${inv.balanceDue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}` },
+                                    ],
+                                  })
+                                }
                                 className="p-1 hover:text-slate-900 hover:bg-slate-100 rounded transition cursor-pointer"
                                 title="Print / Download Receipt"
                               >
@@ -2839,12 +2865,12 @@ export default function AdminInvoicesPage({
                   <div className="relative">
                     <button
                       type="button"
-                      onClick={() => triggerToast('Date range: Oct 01, 2026 - Oct 24, 2026')}
+                      onClick={() => reloadInvoicesData().then(() => triggerToast('Refreshed current period records'))}
                       className="w-full sm:w-auto bg-white border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 flex items-center justify-between gap-2 shadow-2xs cursor-pointer"
                     >
                       <div className="flex items-center gap-2">
                         <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Oct 01, 2026 - Oct 24, 2026</span>
+                        <span>Current Period</span>
                       </div>
                     </button>
                   </div>
@@ -2857,10 +2883,11 @@ export default function AdminInvoicesPage({
                       className="w-full sm:w-auto bg-white border border-slate-200 hover:bg-slate-50 pl-3.5 pr-8 py-2 rounded-xl text-xs font-semibold text-slate-700 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer shadow-2xs"
                     >
                       <option value="All Delivery Partners">All Delivery Partners</option>
-                      <option value="Rajesh">Rajesh Kumar (DP-001)</option>
-                      <option value="Mohamed">Mohamed Irfan (DP-002)</option>
-                      <option value="Suresh">Suresh Babu (DP-003)</option>
-                      <option value="Ravi">Ravi Shanker (DP-004)</option>
+                      {partnerOptions.map((p) => (
+                        <option key={p.code} value={p.name}>
+                          {p.name} ({p.code})
+                        </option>
+                      ))}
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -3423,7 +3450,20 @@ export default function AdminInvoicesPage({
                     <div className="flex items-center gap-2.5 pt-2">
                       <button
                         type="button"
-                        onClick={() => triggerToast(`Generating Handover PDF for ${inspectedCashRecord.reconciliationId}...`)}
+                        onClick={() =>
+                          printVoucherHtml({
+                            title: `Cash Handover · ${inspectedCashRecord.reconciliationId}`,
+                            subtitle: `${inspectedCashRecord.partnerName} (${inspectedCashRecord.partnerCode}) • ${inspectedCashRecord.collectionDate}`,
+                            badge: inspectedCashRecord.status,
+                            rows: [
+                              { label: 'Reconciliation ID', value: inspectedCashRecord.reconciliationId },
+                              { label: 'Settlement Ref', value: inspectedCashRecord.settlementRef },
+                              { label: 'Expected Cash', value: `₹${inspectedCashRecord.cashReported.toLocaleString('en-IN')}` },
+                              { label: 'Counted / Received', value: `₹${(inspectedCashRecord.cashReceived ?? 0).toLocaleString('en-IN')}` },
+                              { label: 'Shortfall', value: `₹${inspectedCashRecord.shortfall.toLocaleString('en-IN')}` },
+                            ],
+                          })
+                        }
                         className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-extrabold text-xs px-3.5 py-2.5 rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                       >
                         <FileDown className="w-4 h-4 text-slate-600 shrink-0" />
@@ -3552,22 +3592,38 @@ export default function AdminInvoicesPage({
                     <div className="relative">
                       <button
                         type="button"
-                        onClick={() => triggerToast(`Exporting Statement for ${currentLedgerCustomer?.name}...`)}
+                        onClick={() => {
+                          if (!currentLedgerCustomer) return;
+                          downloadCsv(
+                            `statement_${currentLedgerCustomer.customerCode}.csv`,
+                            ['Customer', 'Code', 'Total Invoiced', 'Payments Received', 'Outstanding Balance', 'Advance'],
+                            [
+                              [
+                                currentLedgerCustomer.name,
+                                currentLedgerCustomer.customerCode,
+                                currentLedgerCustomer.totalInvoiced,
+                                currentLedgerCustomer.paymentsReceived,
+                                currentLedgerCustomer.outstandingBalance,
+                                currentLedgerCustomer.availableAdvance,
+                              ],
+                            ]
+                          );
+                          triggerToast(`Exported statement for ${currentLedgerCustomer.name}`);
+                        }}
                         className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
                       >
                         <span>Export Statement</span>
-                        <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                        <Download className="w-3.5 h-3.5 text-slate-400" />
                       </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => triggerToast(`Viewing Customer Profile for ${currentLedgerCustomer?.name}...`)}
+                    <Link
+                      href="/admin/customers"
                       className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <span>View Customer Profile</span>
                       <ExternalLink className="w-3.5 h-3.5 stroke-[2.5]" />
-                    </button>
+                    </Link>
                   </div>
                 </div>
 
@@ -3662,11 +3718,11 @@ export default function AdminInvoicesPage({
                       <div className="relative">
                         <button
                           type="button"
-                          onClick={() => triggerToast('Statement Period: Oct 01, 2026 - Oct 24, 2026')}
+                          onClick={() => reloadInvoicesData().then(() => triggerToast('Statement refreshed'))}
                           className="w-full sm:w-auto bg-[#F8FAFC] border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 flex items-center justify-between gap-2.5 shadow-2xs cursor-pointer"
                         >
                           <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Oct 01, 2026 - Oct 24, 2026</span>
+                          <span>Current Period</span>
                           <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                         </button>
                       </div>
@@ -3942,9 +3998,11 @@ export default function AdminInvoicesPage({
                       className="w-full sm:w-auto bg-white border border-slate-200 hover:bg-slate-50 pl-3.5 pr-8 py-2 rounded-xl text-xs font-semibold text-slate-700 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer shadow-2xs"
                     >
                       <option value="All Partners">All Partners</option>
-                      <option value="Rajesh Kumar">Rajesh Kumar (DP-001)</option>
-                      <option value="Suresh Babu">Suresh Babu (DP-003)</option>
-                      <option value="Mohamed Irfan">Mohamed Irfan (DP-002)</option>
+                      {partnerOptions.map((p) => (
+                        <option key={p.code} value={p.name}>
+                          {p.name} ({p.code})
+                        </option>
+                      ))}
                       <option value="Unassigned">Unassigned</option>
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -4374,7 +4432,19 @@ export default function AdminInvoicesPage({
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => triggerToast(`Downloading PDF statement for ${selectedLedgerCustomer.name}...`)}
+                    onClick={() =>
+                      printVoucherHtml({
+                        title: `Customer Statement · ${selectedLedgerCustomer.name}`,
+                        subtitle: `${selectedLedgerCustomer.customerCode} • ${selectedLedgerCustomer.phone}`,
+                        badge: selectedLedgerCustomer.outstandingBalance > 0 ? 'Outstanding Due' : 'Settled',
+                        rows: [
+                          { label: 'Total Invoiced', value: `₹${selectedLedgerCustomer.totalInvoiced.toLocaleString('en-IN')}` },
+                          { label: 'Payments Received', value: `₹${selectedLedgerCustomer.paymentsReceived.toLocaleString('en-IN')}` },
+                          { label: 'Outstanding Balance', value: `₹${selectedLedgerCustomer.outstandingBalance.toLocaleString('en-IN')}` },
+                          { label: 'Available Advance', value: `₹${selectedLedgerCustomer.availableAdvance.toLocaleString('en-IN')}` },
+                        ],
+                      })
+                    }
                     className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-bold text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
                   >
                     <FileDown className="w-4 h-4 text-slate-600" />

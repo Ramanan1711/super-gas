@@ -606,14 +606,13 @@ export default function AdminCustomersPage() {
             </span>
 
             {/* Notification Bell */}
-            <button
-              type="button"
+            <Link
+              href="/admin/settlements"
               className="relative p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer"
-              title="Notifications"
+              title="Pending Settlements & Alerts"
             >
               <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#E81B24]"></span>
-            </button>
+            </Link>
 
             {/* Admin User Profile & Branch Switcher */}
             <AdminProfileBranchMenu
@@ -763,9 +762,11 @@ export default function AdminCustomersPage() {
                 className="appearance-none bg-slate-50 border border-slate-200/90 rounded-xl px-3.5 py-2.5 pr-8 text-xs font-bold text-slate-700 hover:bg-slate-100 transition cursor-pointer focus:outline-none"
               >
                 <option value="All">Partner: All</option>
-                <option value="Rajesh">Partner: Rajesh</option>
-                <option value="Mohamed Irfan">Partner: Mohamed Irfan</option>
-                <option value="Suresh">Partner: Suresh</option>
+                {authorizedDeliveryPartners.map((p) => (
+                  <option key={p.code} value={p.name}>
+                    Partner: {p.name}
+                  </option>
+                ))}
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
