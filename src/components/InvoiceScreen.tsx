@@ -60,7 +60,7 @@ export default function InvoiceScreen({
   const customerCode = selectedDelivery.customer.customerCode || `CUS-${String(customerIndex >= 0 ? customerIndex + 124 : 124).padStart(5, '0')}`;
 
   // Live real-time clock: continuously updates every second so the date & time stays live
-  const [currentTime, setCurrentTime] = useState<Date>(() => new Date('2026-11-18T10:00:00Z'));
+  const [currentTime, setCurrentTime] = useState<Date>(() => new Date());
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -69,20 +69,26 @@ export default function InvoiceScreen({
     return () => clearInterval(timer);
   }, []);
 
-  // Dynamic unique invoice number
+  // Use persisted invoice number for completed deliveries, otherwise generate dynamic preview number
   const invoiceNo = useMemo(() => {
-    const now = currentTime || new Date('2026-11-18T10:00:00Z');
+    if (selectedDelivery.status === 'DELIVERED' && selectedDelivery.invoiceNumber) {
+      return selectedDelivery.invoiceNumber;
+    }
+    const now = currentTime;
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     const dateCode = `${year}${month}${day}`;
     const seq = String(customerIndex >= 0 ? customerIndex + 1 : 1).padStart(3, '0');
     return `INV-${dateCode}-${seq}`;
-  }, [customerIndex, currentTime]);
+  }, [customerIndex, currentTime, selectedDelivery.status, selectedDelivery.invoiceNumber]);
 
-  // Format live Date & Time: "DD MMM YYYY • hh:mm A" (e.g. "13 Nov 2026 • 12:52 PM")
+  // Format live Date & Time: "DD MMM YYYY • hh:mm A"
   const formattedDateTime = useMemo(() => {
-    const target = currentTime || new Date('2026-11-18T10:00:00Z');
+    const target =
+      selectedDelivery.status === 'DELIVERED' && selectedDelivery.deliveredAt
+        ? new Date(selectedDelivery.deliveredAt)
+        : currentTime;
     const formattedDate = new Intl.DateTimeFormat('en-GB', {
       day: '2-digit',
       month: 'short',
@@ -96,7 +102,7 @@ export default function InvoiceScreen({
     }).format(target);
 
     return `${formattedDate} • ${formattedTime}`;
-  }, [currentTime]);
+  }, [currentTime, selectedDelivery.status, selectedDelivery.deliveredAt]);
 
   // Dynamic Outgoing (Handed Over) Text from previous page
   const outgoingCategories = selectedCategories.length > 0
@@ -207,10 +213,22 @@ export default function InvoiceScreen({
               />
               <span className="text-slate-400">DOCUMENT META</span>
             </div>
-            <div className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#D97706] text-[11px] font-bold">
-              <span className="w-2 h-2 rounded-full bg-[#D97706]"></span>
-              <span>PENDING PAYMENT</span>
-            </div>
+            {selectedDelivery.status === 'DELIVERED' && selectedDelivery.paymentStatus === 'PAID' ? (
+              <div className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
+                <span>PAID</span>
+              </div>
+            ) : selectedDelivery.status === 'DELIVERED' && selectedDelivery.paymentStatus === 'PARTIALLY_PAID' ? (
+              <div className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#D97706] text-[11px] font-bold">
+                <span className="w-2 h-2 rounded-full bg-[#D97706]"></span>
+                <span>PARTIALLY PAID</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#FFFBEB] border border-[#FDE68A] text-[#D97706] text-[11px] font-bold">
+                <span className="w-2 h-2 rounded-full bg-[#D97706]"></span>
+                <span>PENDING PAYMENT</span>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">

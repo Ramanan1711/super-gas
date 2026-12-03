@@ -148,18 +148,22 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
     if (hazRenewed && !documents.some((d) => d.type === 'HAZARDOUS_LPG' && d.status === 'VERIFIED')) {
       count += 1;
     }
-    return count > 0 ? count : (pucUpdated ? 5 : 4);
+    return count;
   }, [documents, pucUpdated, hazRenewed]);
 
   const pendingCount = useMemo(() => {
-    return documents.filter((d) => d.status === 'PENDING_VERIFICATION' || d.status === 'EXPIRING_SOON').length || 1;
+    return documents.filter((d) => d.status === 'PENDING_VERIFICATION' || d.status === 'EXPIRING_SOON').length;
   }, [documents]);
 
   const issuesCount = useMemo(() => {
-    if (pucUpdated && hazRenewed) return 0;
-    if (pucUpdated || hazRenewed) return 1;
-    return 2;
-  }, [pucUpdated, hazRenewed]);
+    const dbIssues = documents.filter(
+      (d) =>
+        (d.status === 'EXPIRED' && !(d.type === 'PUC_CERTIFICATE' && pucUpdated)) ||
+        (d.status === 'EXPIRING_SOON' && !(d.type === 'HAZARDOUS_LPG' && hazRenewed)) ||
+        d.status === 'REJECTED'
+    ).length;
+    return dbIssues;
+  }, [documents, pucUpdated, hazRenewed]);
 
   // Helper date formatters
   const formatDateStr = (dateStr?: string | null, fallback = 'N/A') => {
@@ -545,7 +549,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
               </div>
             ) : (
               <div className="bg-emerald-50 rounded-xl p-3 text-[11px] text-emerald-800 font-medium">
-                PESO Refresher Training scheduled with Depot Admin on 24 Nov 2026.
+                PESO Refresher Training renewal submitted to Depot Admin.
               </div>
             )}
 

@@ -46,6 +46,9 @@ export interface Delivery {
   updatedAt: string;
   sequence?: number;
   taskStatus?: string;
+  paidAmount?: number;
+  invoiceNumber?: string;
+  invoiceTaxAmount?: number;
 }
 
 export interface DeliveryStats {
@@ -263,7 +266,7 @@ export default function DeliveryScreen({
     setDeliveredQuantity(delivery.quantity || 1);
     setEmptyCount(initialEmpty);
     setPaymentMode(delivery.paymentMethod === 'UPI' ? 'UPI' : 'CASH');
-    setGstRequired(false);
+    setGstRequired((delivery.invoiceTaxAmount ?? 0) > 0);
     setStep(delivery.status === 'DELIVERED' ? 'INVOICE' : 'CATEGORY');
   };
 

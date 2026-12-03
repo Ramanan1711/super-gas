@@ -146,6 +146,14 @@ export async function GET(req: NextRequest) {
           quantity: totalDelivered,
           emptyCollected: totalEmpty,
           amount,
+          paidAmount:
+            inv?.paidAmount !== undefined
+              ? Number(inv.paidAmount)
+              : deliveryStatus === 'DELIVERED'
+                ? amount
+                : 0,
+          invoiceNumber: inv?.invoiceNumber || undefined,
+          invoiceTaxAmount: inv?.taxAmount !== undefined ? Number(inv.taxAmount) : undefined,
           paymentMethod: payment?.paymentMethod === 'UPI_QR' ? 'UPI' : (payment?.paymentMethod || 'CASH'),
           paymentStatus: inv?.paymentStatus || (deliveryStatus === 'DELIVERED' ? 'PAID' : 'PENDING'),
           notes: t.notes,
@@ -166,15 +174,15 @@ export async function GET(req: NextRequest) {
 
       const totalCollected = mappedDeliveries
         .filter((d) => d.status === 'DELIVERED')
-        .reduce((sum, d) => sum + d.amount, 0);
+        .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
 
       const cashInHand = mappedDeliveries
         .filter((d) => d.status === 'DELIVERED' && d.paymentMethod === 'CASH')
-        .reduce((sum, d) => sum + d.amount, 0);
+        .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
 
       const onlineCollected = mappedDeliveries
         .filter((d) => d.status === 'DELIVERED' && (d.paymentMethod === 'UPI' || d.paymentMethod === 'ONLINE'))
-        .reduce((sum, d) => sum + d.amount, 0);
+        .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
 
       const settings = await getAgencySettings();
       return NextResponse.json({

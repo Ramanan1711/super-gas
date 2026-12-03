@@ -567,7 +567,7 @@ export default function DeliveryExpensesScreen() {
         {/* Section Header */}
         <div className="flex items-center justify-between pt-1">
           <span className="text-[11px] font-bold text-slate-400 tracking-wider uppercase">
-            EXPENSE CLAIMS (OCT 2026)
+            EXPENSE CLAIMS ({new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date()).toUpperCase()})
           </span>
           <button
             type="button"
@@ -753,7 +753,7 @@ export default function DeliveryExpensesScreen() {
             You&apos;re All Caught Up
           </h3>
           <p className="text-xs text-slate-400 text-center max-w-[280px] mx-auto leading-relaxed mt-1">
-            All physical receipts submitted for October delivery shifts are synchronized with Chennai Hub dispatch.
+            All physical receipts submitted for {new Intl.DateTimeFormat('en-US', { month: 'long' }).format(new Date())} delivery shifts are synchronized with Agency Hub dispatch.
           </p>
         </div>
       </div>
