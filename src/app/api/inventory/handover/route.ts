@@ -64,6 +64,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   // Resolve depot
   let depotId = body.depotId;
+  if (!depotId && body.depotCode) {
+    const requestedDepot = await prisma.depot.findUnique({
+      where: { code: String(body.depotCode).trim() },
+      select: { id: true },
+    });
+    if (requestedDepot) depotId = requestedDepot.id;
+  }
   if (!depotId) {
     if (resolvedVehicle.depotId) {
       depotId = resolvedVehicle.depotId;

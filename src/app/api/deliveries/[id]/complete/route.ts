@@ -472,13 +472,12 @@ export const POST = withApiHandler(async (
     });
 
     if (!activeTrip) {
-      const fallbackVehicle = partner.assignedVehicleId
-        ? { id: partner.assignedVehicleId }
-        : await prisma.vehicle.findFirst({ where: { depotId: partner.depotId } });
-
-      if (!fallbackVehicle) {
-        return badRequestResponse('No vehicle assigned to this delivery partner for today’s trip.');
+      if (!partner.assignedVehicleId) {
+        return badRequestResponse(
+          'No vehicle assigned to this delivery partner for today’s trip. Contact Depot Admin.'
+        );
       }
+      const fallbackVehicle = { id: partner.assignedVehicleId };
 
       const tripNumber = generateDailyCode('TRIP');
       activeTrip = await prisma.deliveryTrip.create({

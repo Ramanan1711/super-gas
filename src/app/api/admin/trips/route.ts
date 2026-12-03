@@ -127,6 +127,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   if (!vehicle) {
     return notFoundResponse('Selected vehicle');
   }
+  if (partner.depotId && vehicle.depotId && partner.depotId !== vehicle.depotId) {
+    return badRequestResponse('Selected delivery partner and vehicle belong to different branch depots.');
+  }
 
   const productIds = Array.from(
     new Set(body.stops.flatMap((s) => s.items.map((i) => i.productId)))
@@ -146,8 +149,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const defaultDepot = body.loadStockToVehicle
     ? vehicle.depotId
       ? await prisma.depot.findUnique({ where: { id: vehicle.depotId } })
-      : await prisma.depot.findFirst()
+      : partner.depotId
+        ? await prisma.depot.findUnique({ where: { id: partner.depotId } })
+        : await prisma.depot.findFirst()
     : null;
+  if (body.loadStockToVehicle && !defaultDepot) {
+    return badRequestResponse('No depot found to load vehicle stock from.');
+  }
 
   try {
     const result = await prisma.$transaction(

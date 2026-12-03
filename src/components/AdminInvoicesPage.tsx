@@ -1033,10 +1033,14 @@ export default function AdminInvoicesPage({
                       type="button"
                       onClick={() => {
                         if (activeTab === 'Payments') {
+                          const targetPayments =
+                            selectedPaymentIds.length > 0
+                              ? filteredPayments.filter((p) => selectedPaymentIds.includes(p.id))
+                              : filteredPayments;
                           downloadCsv(
                             'supergas_payments.csv',
                             ['Payment Ref', 'Date', 'Customer', 'Code', 'Method', 'Amount', 'Verification'],
-                            filteredPayments.map((p) => [
+                            targetPayments.map((p) => [
                               p.paymentRef,
                               p.date,
                               p.customerName,
@@ -1046,12 +1050,20 @@ export default function AdminInvoicesPage({
                               p.verification,
                             ])
                           );
-                          triggerToast('Exported payments registry CSV!');
+                          triggerToast(
+                            selectedPaymentIds.length > 0
+                              ? `Exported ${targetPayments.length} selected payment(s)!`
+                              : 'Exported payments registry CSV!'
+                          );
                         } else {
+                          const targetInvoices =
+                            selectedInvoiceIds.length > 0
+                              ? filteredInvoices.filter((inv) => selectedInvoiceIds.includes(inv.id))
+                              : filteredInvoices;
                           downloadCsv(
                             'supergas_invoices.csv',
                             ['Invoice No', 'Date', 'Customer', 'Code', 'Partner', 'Total', 'Paid', 'Balance', 'Status'],
-                            filteredInvoices.map((inv) => [
+                            targetInvoices.map((inv) => [
                               inv.invoiceNo,
                               inv.date,
                               inv.customerName,
@@ -1063,13 +1075,25 @@ export default function AdminInvoicesPage({
                               inv.status,
                             ])
                           );
-                          triggerToast('Exported invoices register CSV!');
+                          triggerToast(
+                            selectedInvoiceIds.length > 0
+                              ? `Exported ${targetInvoices.length} selected invoice(s)!`
+                              : 'Exported invoices register CSV!'
+                          );
                         }
                       }}
                       className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
                     >
                       <Download className="w-4 h-4 stroke-[2.2] text-slate-600" />
-                      <span>{activeTab === 'Payments' ? 'Export Payments' : 'Export'}</span>
+                      <span>
+                        {activeTab === 'Payments'
+                          ? selectedPaymentIds.length > 0
+                            ? `Export Selected (${selectedPaymentIds.length})`
+                            : 'Export Payments'
+                          : selectedInvoiceIds.length > 0
+                            ? `Export Selected (${selectedInvoiceIds.length})`
+                            : 'Export'}
+                      </span>
                     </button>
 
                     {can('invoices.payments') && (activeTab === 'Invoices' ? (
@@ -1835,7 +1859,7 @@ export default function AdminInvoicesPage({
                           <th className="py-3 px-3 w-8">
                             <input
                               type="checkbox"
-                              checked={selectedInvoiceIds.length === invoicesList.length}
+                              checked={invoicesList.length > 0 && selectedInvoiceIds.length === invoicesList.length}
                               onChange={toggleSelectAllInvoices}
                               className="rounded border-slate-300 text-red-600 focus:ring-red-500 cursor-pointer"
                             />

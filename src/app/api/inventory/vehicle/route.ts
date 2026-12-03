@@ -22,17 +22,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       req.nextUrl.searchParams.get('vehicleId');
   }
 
-  if (!queryParam) {
-    queryParam = 'TN 58 AX 4821';
-  }
-
   const vehicle = await prisma.vehicle.findFirst({
-    where: {
-      OR: [
-        { regNumber: queryParam },
-        { id: queryParam },
-      ],
-    },
+    where: queryParam
+      ? {
+          OR: [{ regNumber: queryParam }, { id: queryParam }],
+        }
+      : { isActive: true },
+    orderBy: queryParam ? undefined : { regNumber: 'asc' },
     include: {
       depot: true,
       inventory: {

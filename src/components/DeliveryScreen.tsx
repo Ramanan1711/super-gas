@@ -309,7 +309,10 @@ export default function DeliveryScreen({
       const totalDelivered = selectedCategories.length > 0
         ? selectedCategories.reduce((sum, c) => sum + (categoryQuantities[c] ?? 1), 0)
         : deliveredQuantity;
-      const totalEmptyCollected = Object.values(emptyCollectedCounts).reduce((a, b) => a + b, 0);
+      const totalEmptyCollected =
+        selectedCategories.length > 0
+          ? selectedCategories.reduce((sum, c) => sum + (emptyCollectedCounts[c] ?? 0), 0)
+          : 0;
       // Use exact empty count entered by the driver. 0 is a valid handover amount.
       const finalEmptyCount = selectedCategories.length > 0 ? totalEmptyCollected : emptyCount;
 

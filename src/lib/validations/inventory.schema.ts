@@ -10,6 +10,7 @@ export const stockTransferItemInputSchema = z.object({
 
 export const stockTransferSchema = z.object({
   depotId: z.string().optional(),
+  depotCode: z.string().optional(),
   vehicleId: z.string().optional(),
   vehicleReg: z.string().optional(),
   partnerId: z.string().optional(),

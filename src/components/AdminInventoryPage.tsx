@@ -263,6 +263,7 @@ export default function AdminInventoryPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            depotCode: activeDepotCode,
             partnerId: selectedPartner.id,
             partnerCode: selectedPartner.code,
             transferType,
@@ -795,6 +796,7 @@ export default function AdminInventoryPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          depotCode: activeDepotCode,
           partnerId: selectedPartner.id,
           partnerCode: selectedPartner.code,
           transferType: 'LOAD_VEHICLE',
@@ -981,6 +983,7 @@ export default function AdminInventoryPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          depotCode: activeDepotCode,
           partnerId: selectedPartner.id,
           partnerCode: selectedPartner.code,
           transferType: 'UNLOAD_VEHICLE',
