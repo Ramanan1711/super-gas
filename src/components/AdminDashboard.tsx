@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AdminSidebar from './AdminSidebar';
 import AdminProfileBranchMenu from './AdminProfileBranchMenu';
@@ -131,7 +132,7 @@ export default function AdminDashboard() {
   >([]);
   const [dispatchPartner, setDispatchPartner] = useState('');
   const [dispatchRows, setDispatchRows] = useState([
-    { id: '1', type: '14.2 kg Domestic', qty: 1 },
+    { id: '1', type: '15 kg Domestic', qty: 1 },
   ]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -1207,13 +1208,13 @@ export default function AdminDashboard() {
                   Inbound all-vehicle inventory & handover status in real-time
                 </p>
               </div>
-              <button
-                type="button"
-                className="bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs"
+              <Link
+                href="/admin/delivery-partners"
+                className="bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 transition cursor-pointer shadow-2xs inline-flex items-center"
               >
                 <span>View All Delivery Partners</span>
                 <span className="ml-1">&gt;</span>
-              </button>
+              </Link>
             </div>
 
             {/* Table */}
@@ -1335,13 +1336,13 @@ export default function AdminDashboard() {
                     Chronological ledger & customer balance tracking
                   </p>
                 </div>
-                <button
-                  type="button"
+                <Link
+                  href="/admin/invoices"
                   className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 cursor-pointer"
                 >
                   <span>View All Invoices</span>
                   <span>&rarr;</span>
-                </button>
+                </Link>
               </div>
 
               {/* Strip KPIs */}
@@ -1443,13 +1444,13 @@ export default function AdminDashboard() {
                     Delivery partner operational claims & fuel vouchers
                   </p>
                 </div>
-                <button
-                  type="button"
+                <Link
+                  href="/admin/expenses"
                   className="text-xs font-bold text-[#E81B24] hover:text-red-700 flex items-center gap-1 cursor-pointer"
                 >
                   <span>Review Expenses</span>
                   <span>&rarr;</span>
-                </button>
+                </Link>
               </div>
 
               {/* 4 Stat Boxes (2x2) */}
@@ -1521,15 +1522,27 @@ export default function AdminDashboard() {
                           type="button"
                           onClick={async () => {
                             const claimId = expenseSummary.latestPendingClaim?.id;
+                            const claimNumber = expenseSummary.latestPendingClaim?.claimNumber;
                             if (!claimId) return;
-                            const res = await fetch(`/api/expenses/${claimId}/review`, {
-                              method: 'PATCH',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ status: 'APPROVED' }),
-                            });
-                            if (res.ok) {
-                              setFuelClaimStatus('APPROVED');
+                            try {
+                              const res = await fetch(`/api/expenses/${claimId}/review`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ status: 'APPROVED' }),
+                              });
+                              const json = await res.json().catch(() => ({}));
+                              if (!res.ok || !json.success) {
+                                setToastMessage(json?.error?.message || 'Failed to approve expense claim.');
+                                setTimeout(() => setToastMessage(null), 3500);
+                                return;
+                              }
+                              setToastMessage(`Approved claim ${claimNumber || claimId}`);
+                              setTimeout(() => setToastMessage(null), 3000);
                               await fetchMetrics();
+                              setFuelClaimStatus('PENDING');
+                            } catch (err) {
+                              setToastMessage(err instanceof Error ? err.message : 'Network error approving claim.');
+                              setTimeout(() => setToastMessage(null), 3500);
                             }
                           }}
                           className="bg-[#16A34A] hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
@@ -1540,15 +1553,27 @@ export default function AdminDashboard() {
                           type="button"
                           onClick={async () => {
                             const claimId = expenseSummary.latestPendingClaim?.id;
+                            const claimNumber = expenseSummary.latestPendingClaim?.claimNumber;
                             if (!claimId) return;
-                            const res = await fetch(`/api/expenses/${claimId}/review`, {
-                              method: 'PATCH',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ status: 'REJECTED', adminRemark: 'Rejected from dashboard' }),
-                            });
-                            if (res.ok) {
-                              setFuelClaimStatus('REJECTED');
+                            try {
+                              const res = await fetch(`/api/expenses/${claimId}/review`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ status: 'REJECTED', adminRemark: 'Rejected from dashboard' }),
+                              });
+                              const json = await res.json().catch(() => ({}));
+                              if (!res.ok || !json.success) {
+                                setToastMessage(json?.error?.message || 'Failed to reject expense claim.');
+                                setTimeout(() => setToastMessage(null), 3500);
+                                return;
+                              }
+                              setToastMessage(`Rejected claim ${claimNumber || claimId}`);
+                              setTimeout(() => setToastMessage(null), 3000);
                               await fetchMetrics();
+                              setFuelClaimStatus('PENDING');
+                            } catch (err) {
+                              setToastMessage(err instanceof Error ? err.message : 'Network error rejecting claim.');
+                              setTimeout(() => setToastMessage(null), 3500);
                             }
                           }}
                           className="bg-white hover:bg-slate-100 border border-slate-200/90 text-slate-700 font-bold text-xs px-3 py-1.5 rounded-lg transition cursor-pointer"
