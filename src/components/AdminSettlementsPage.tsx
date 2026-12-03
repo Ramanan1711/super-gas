@@ -489,7 +489,7 @@ export default function AdminSettlementsPage() {
 
         if (!res.ok) {
           const err = await res.json().catch(() => null);
-          console.warn('Backend expense verification notice:', err);
+          throw new Error(err?.error?.message || err?.message || 'Failed to verify expense claim');
         }
       } else {
         const res = await fetch('/api/settlements/verify', {
@@ -504,7 +504,7 @@ export default function AdminSettlementsPage() {
 
         if (!res.ok) {
           const err = await res.json().catch(() => null);
-          console.warn('Backend verification notice:', err);
+          throw new Error(err?.error?.message || err?.message || 'Failed to verify settlement record');
         }
       }
 
@@ -1437,31 +1437,56 @@ export default function AdminSettlementsPage() {
                   type="button"
                   onClick={async () => {
                     const targetRecord = reviewModalRecord;
-                    if (targetRecord.recordId?.startsWith('EXP-')) {
-                      await fetch(`/api/expenses/${targetRecord.id}/review`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          status: 'REJECTED',
-                          adminRemark: 'Flagged for supervisor discrepancy inquiry',
-                        }),
-                      }).catch(() => null);
+                    try {
+                      if (targetRecord.recordId?.startsWith('EXP-')) {
+                        const res = await fetch(`/api/expenses/${targetRecord.id}/review`, {
+                          method: 'PATCH',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            status: 'REJECTED',
+                            adminRemark: 'Flagged for supervisor discrepancy inquiry',
+                          }),
+                        });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => null);
+                          throw new Error(err?.error?.message || err?.message || 'Failed to flag expense claim');
+                        }
+                      } else {
+                        const res = await fetch('/api/settlements/verify', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            settlementId: targetRecord.id.startsWith('rec') ? undefined : targetRecord.id,
+                            handoverCode: targetRecord.recordId?.startsWith('#HND')
+                              ? targetRecord.recordId
+                              : undefined,
+                            action: 'FLAG_DISCREPANCY',
+                            auditRemarks: 'Flagged for supervisor discrepancy inquiry',
+                          }),
+                        });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => null);
+                          throw new Error(err?.error?.message || err?.message || 'Failed to flag settlement discrepancy');
+                        }
+                      }
+                      setLedgerRecords((prev) =>
+                        prev.map((rec) =>
+                          rec.id === targetRecord.id
+                            ? {
+                                ...rec,
+                                auditStatus: 'Rejected',
+                                hasActionReview: false,
+                                amountNote: 'Discrepancy Flagged',
+                                amountNoteType: 'danger',
+                              }
+                            : rec
+                        )
+                      );
+                      setReviewModalRecord(null);
+                      triggerToast(`Flagged ${targetRecord.recordId} for supervisor discrepancy inquiry`);
+                    } catch (err) {
+                      triggerToast(err instanceof Error ? err.message : 'Error flagging discrepancy');
                     }
-                    setLedgerRecords((prev) =>
-                      prev.map((rec) =>
-                        rec.id === targetRecord.id
-                          ? {
-                              ...rec,
-                              auditStatus: 'Rejected',
-                              hasActionReview: false,
-                              amountNote: 'Discrepancy Flagged',
-                              amountNoteType: 'danger',
-                            }
-                          : rec
-                      )
-                    );
-                    setReviewModalRecord(null);
-                    triggerToast(`Flagged ${targetRecord.recordId} for supervisor discrepancy inquiry`);
                   }}
                   className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs py-2.5 rounded-xl transition cursor-pointer text-center"
                 >

@@ -336,7 +336,7 @@ export default function AdminCustomersPage() {
 
     // Sync to database
     try {
-      await fetch(`/api/customers/${editingCustomer.id}`, {
+      const res = await fetch(`/api/customers/${editingCustomer.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -347,8 +347,16 @@ export default function AdminCustomersPage() {
           route: !isUnassigned ? editPartner : 'Unassigned',
         }),
       });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        setActionToast(json?.error?.message || 'Failed to update customer details.');
+        setTimeout(() => setActionToast(null), 3500);
+        return;
+      }
     } catch (err) {
-      console.warn('Could not sync customer update to backend:', err);
+      setActionToast(err instanceof Error ? err.message : 'Network error updating customer details.');
+      setTimeout(() => setActionToast(null), 3500);
+      return;
     }
 
     setCustomerList((prev) =>
@@ -1274,16 +1282,30 @@ export default function AdminCustomersPage() {
                   authorizedDeliveryPartners.find((p) => p.id === selectedPartnerId) ||
                   authorizedDeliveryPartners[0];
 
+                if (!partner) {
+                  setActionToast('No active delivery partners available for this branch.');
+                  setTimeout(() => setActionToast(null), 3500);
+                  return;
+                }
+
                 try {
-                  await fetch(`/api/customers/${assigningCustomer.id}`, {
+                  const res = await fetch(`/api/customers/${assigningCustomer.id}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                       route: `${partner.name} · ${partner.id}`,
                     }),
                   });
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok || !json.success) {
+                    setActionToast(json?.error?.message || 'Failed to assign delivery partner.');
+                    setTimeout(() => setActionToast(null), 3500);
+                    return;
+                  }
                 } catch (err) {
-                  console.warn('Could not sync partner assignment to database:', err);
+                  setActionToast(err instanceof Error ? err.message : 'Network error assigning partner.');
+                  setTimeout(() => setActionToast(null), 3500);
+                  return;
                 }
 
                 setCustomerList((prev) =>

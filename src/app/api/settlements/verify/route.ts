@@ -9,7 +9,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   if (!auth.authorized) return auth.response;
 
   const body = await req.json().catch(() => ({}));
-  const { settlementId, handoverCode, handoverId, auditRemarks } = body;
+  const { settlementId, handoverCode, handoverId, auditRemarks, action } = body;
+  const isFlagging = action === 'FLAG_DISCREPANCY';
 
   if (!settlementId && !handoverCode && !handoverId) {
     return badRequestResponse('Provide settlementId, handoverId, or handoverCode to verify.');
@@ -34,7 +35,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       const updatedEvent = await tx.cashHandoverEvent.update({
         where: { id: event.id },
         data: {
-          status: 'Verified',
+          status: isFlagging ? 'Discrepancy Found' : 'Verified',
         },
       });
 
@@ -45,20 +46,30 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
       let updatedSettlement = settlement;
       if (settlement) {
-        const pendingHandovers = await tx.cashHandoverEvent.count({
-          where: {
-            settlementId: settlement.id,
-            status: { not: 'Verified' },
-          },
-        });
-        if (pendingHandovers === 0 && Number(settlement.remainingBalance) <= 0) {
+        if (isFlagging) {
           updatedSettlement = await tx.dailySettlement.update({
             where: { id: settlement.id },
             data: {
-              status: 'VERIFIED',
-              auditRemarks: auditRemarks || 'Verified by Admin',
+              status: 'DIFFERENCE_FOUND',
+              auditRemarks: auditRemarks || 'Discrepancy flagged by Admin',
             },
           });
+        } else {
+          const pendingHandovers = await tx.cashHandoverEvent.count({
+            where: {
+              settlementId: settlement.id,
+              status: { not: 'Verified' },
+            },
+          });
+          if (pendingHandovers === 0 && Number(settlement.remainingBalance) <= 0) {
+            updatedSettlement = await tx.dailySettlement.update({
+              where: { id: settlement.id },
+              data: {
+                status: 'VERIFIED',
+                auditRemarks: auditRemarks || 'Verified by Admin',
+              },
+            });
+          }
         }
       }
 
@@ -90,14 +101,18 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       const updated = await tx.dailySettlement.update({
         where: { id: settlement.id },
         data: {
-          status: 'VERIFIED',
-          auditRemarks: auditRemarks || 'Reconciled & Verified by Admin',
+          status: isFlagging ? 'DIFFERENCE_FOUND' : 'VERIFIED',
+          auditRemarks:
+            auditRemarks ||
+            (isFlagging
+              ? 'Discrepancy flagged by Admin'
+              : 'Reconciled & Verified by Admin'),
         },
       });
 
       await tx.cashHandoverEvent.updateMany({
         where: { settlementId: settlement.id },
-        data: { status: 'Verified' },
+        data: { status: isFlagging ? 'Discrepancy Found' : 'Verified' },
       });
 
       return updated;
