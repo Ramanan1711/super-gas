@@ -62,6 +62,8 @@ export default function DeliveryExpensesScreen() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSubmittingClaim, setIsSubmittingClaim] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [currentPeriodLabel, setCurrentPeriodLabel] = useState('');
+  const [currentMonthName, setCurrentMonthName] = useState('current');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Fetch live expense claims from database
@@ -126,7 +128,14 @@ export default function DeliveryExpensesScreen() {
           setAssignedVehicle(reg);
         }
         if (!ignore) {
-          setNewExpenseDate((prev) => prev || new Date().toISOString().split('T')[0]);
+          const now = new Date();
+          setNewExpenseDate((prev) => prev || now.toISOString().split('T')[0]);
+          setCurrentPeriodLabel(
+            new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(now).toUpperCase()
+          );
+          setCurrentMonthName(
+            new Intl.DateTimeFormat('en-US', { month: 'long' }).format(now)
+          );
         }
       } catch {
         // Ignore auth profile fetch errors
@@ -567,7 +576,7 @@ export default function DeliveryExpensesScreen() {
         {/* Section Header */}
         <div className="flex items-center justify-between pt-1">
           <span className="text-[11px] font-bold text-slate-400 tracking-wider uppercase">
-            EXPENSE CLAIMS ({new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' }).format(new Date()).toUpperCase()})
+            {currentPeriodLabel ? `EXPENSE CLAIMS (${currentPeriodLabel})` : 'EXPENSE CLAIMS'}
           </span>
           <button
             type="button"
@@ -753,7 +762,7 @@ export default function DeliveryExpensesScreen() {
             You&apos;re All Caught Up
           </h3>
           <p className="text-xs text-slate-400 text-center max-w-[280px] mx-auto leading-relaxed mt-1">
-            All physical receipts submitted for {new Intl.DateTimeFormat('en-US', { month: 'long' }).format(new Date())} delivery shifts are synchronized with Agency Hub dispatch.
+            All physical receipts submitted for {currentMonthName} delivery shifts are synchronized with Agency Hub dispatch.
           </p>
         </div>
       </div>
