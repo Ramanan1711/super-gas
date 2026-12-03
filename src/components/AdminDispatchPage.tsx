@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import AdminProfileBranchMenu from './AdminProfileBranchMenu';
+import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Truck,
@@ -83,6 +85,7 @@ interface StopDraft {
 
 export default function AdminDispatchPage() {
   const { can } = useAdminPermissions();
+  const { selectedBranch } = useAdminBranch();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [partners, setPartners] = useState<PartnerOption[]>([]);
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
@@ -106,7 +109,9 @@ export default function AdminDispatchPage() {
   const loadDispatchData = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/trips');
+      const branchQuery =
+        selectedBranch !== 'ALL' ? `?branch=${encodeURIComponent(selectedBranch)}` : '';
+      const res = await fetch(`/api/admin/trips${branchQuery}`);
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error?.message || 'Failed to load dispatch data');
@@ -154,7 +159,9 @@ export default function AdminDispatchPage() {
     let ignore = false;
     async function init() {
       try {
-        const res = await fetch('/api/admin/trips');
+        const branchQuery =
+          selectedBranch !== 'ALL' ? `?branch=${encodeURIComponent(selectedBranch)}` : '';
+        const res = await fetch(`/api/admin/trips${branchQuery}`);
         const json = await res.json();
         if (ignore) return;
         if (!res.ok || !json.success) {
@@ -203,7 +210,7 @@ export default function AdminDispatchPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [selectedBranch]);
 
   const handlePartnerChange = (newPartnerId: string) => {
     setPartnerId(newPartnerId);
@@ -362,10 +369,13 @@ export default function AdminDispatchPage() {
             <span className="text-slate-400">/</span>
             <span className="text-slate-900 font-extrabold">Dispatch &amp; Trips</span>
           </div>
-          <span className="inline-flex items-center gap-1.5 bg-[#DCFCE7] text-[#16A34A] text-xs font-bold px-3 py-1 rounded-full shadow-2xs">
-            <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse"></span>
-            <span>Agency: Operational</span>
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 bg-[#DCFCE7] text-[#16A34A] text-xs font-bold px-3 py-1 rounded-full shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse"></span>
+              <span>Agency: Operational</span>
+            </span>
+            <AdminProfileBranchMenu />
+          </div>
         </header>
 
         <main className="p-6 sm:p-8 space-y-6 max-w-[1600px] w-full mx-auto">

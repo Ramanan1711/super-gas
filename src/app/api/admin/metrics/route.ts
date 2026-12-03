@@ -96,9 +96,16 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     prisma.vehicleInventory.findMany({
       where: selectedDepot ? { vehicle: { depotId: selectedDepot.id } } : undefined,
     }),
-    prisma.dailySettlement.findFirst({
-      where: partnerWhere ? { partner: partnerWhere } : undefined,
-      orderBy: { businessDate: 'desc' },
+    prisma.dailySettlement.aggregate({
+      where: {
+        businessDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+        ...(partnerWhere ? { partner: partnerWhere } : {}),
+      },
+      _sum: {
+        cashExpected: true,
+        cashHandedOver: true,
+        remainingBalance: true,
+      },
     }),
     prisma.invoice.aggregate({
       where: invoiceWhere,
@@ -199,7 +206,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   });
 
   const completedDeliveriesList = await prisma.delivery.findMany({
-    where: { status: 'DELIVERED' },
+    where: {
+      status: 'DELIVERED',
+      ...(customerWhere ? { customer: customerWhere } : {}),
+    },
   });
   let customerHolding = 0;
   for (const d of completedDeliveriesList) {
@@ -211,7 +221,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const cylindersInCirculation = totalDepotCylinders + totalVehicleCylinders + customerHolding;
 
   const totalRevenue = invoiceAgg._sum.paidAmount ?? invoiceAgg._sum.totalAmount ?? 0;
-  const todayCollection = todaySettlement?.cashHandedOver ?? 0;
+  const todayCollection = Number(todaySettlement._sum.cashHandedOver ?? 0);
   const activeVehicles = totalVehicles;
 
   // Build live chart series for Today (6 x 4h slots), 7 Days, and 30 Days (5 x 6-day buckets)
@@ -293,8 +303,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const todayCollectionSeries = [
     {
       label: 'Today',
-      expected: todaySettlement?.cashExpected || 0,
-      actual: todaySettlement?.cashHandedOver || 0,
+      expected: Number(todaySettlement._sum.cashExpected || 0),
+      actual: Number(todaySettlement._sum.cashHandedOver || 0),
     },
   ];
 
@@ -431,10 +441,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       completionRate,
     },
     cashReconciliation: {
-      cashExpected: todaySettlement?.cashExpected || 0,
-      cashReceived: todaySettlement?.cashHandedOver || 0,
-      pendingHandover: todaySettlement?.remainingBalance || 0,
-      settlementStatus: todaySettlement?.status || 'VERIFIED',
+      cashExpected: Number(todaySettlement._sum.cashExpected || 0),
+      cashReceived: Number(todaySettlement._sum.cashHandedOver || 0),
+      pendingHandover: Number(todaySettlement._sum.remainingBalance || 0),
+      settlementStatus:
+        Number(todaySettlement._sum.remainingBalance || 0) > 0
+          ? 'PENDING_VERIFICATION'
+          : 'VERIFIED',
     },
     settlementSummary: {
       awaitingReviewCount: awaitingSettlements.length,

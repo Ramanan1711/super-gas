@@ -5,13 +5,20 @@ import { withApiHandler, requireAdmin, validateBody } from '@/lib/api-middleware
 import { successResponse, badRequestResponse, notFoundResponse } from '@/lib/api-response';
 import { createTripSchema, updateTripSchema } from '@/lib/validations/trip.schema';
 import { generateDailyCode } from '@/lib/code-generator';
+import { resolveBranchDepot, buildBranchCustomerWhere } from '@/lib/branch';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
   if (!auth.authorized) return auth.response;
 
+  const branchParam = req.nextUrl.searchParams.get('branch');
+  const selectedDepot = await resolveBranchDepot(branchParam);
+  const customerBranchWhere = selectedDepot ? buildBranchCustomerWhere(selectedDepot) : undefined;
+  const depotFilter = selectedDepot ? { depotId: selectedDepot.id } : undefined;
+
   const [trips, partners, vehicles, customers, products, defaultDepot] = await Promise.all([
     prisma.deliveryTrip.findMany({
+      where: depotFilter ? { partner: depotFilter } : undefined,
       take: 30,
       orderBy: { createdAt: 'desc' },
       include: {
@@ -37,6 +44,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
     }),
     prisma.deliveryPartner.findMany({
+      where: depotFilter,
       orderBy: { partnerCode: 'asc' },
       include: {
         assignedVehicle: { select: { id: true, regNumber: true, model: true, capacity: true } },
@@ -44,7 +52,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
     }),
     prisma.vehicle.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ...(depotFilter || {}) },
       orderBy: { regNumber: 'asc' },
       include: {
         depot: { select: { id: true, code: true, name: true } },
@@ -56,6 +64,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
     }),
     prisma.customer.findMany({
+      where: customerBranchWhere,
       orderBy: { name: 'asc' },
       take: 200,
       select: {
@@ -75,6 +84,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       select: { id: true, code: true, label: true, weightKg: true, unitPrice: true },
     }),
     prisma.depot.findFirst({
+      where: selectedDepot ? { id: selectedDepot.id } : undefined,
       include: {
         inventory: {
           include: {

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
 import AdminProfileBranchMenu from './AdminProfileBranchMenu';
+import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Bell,
@@ -70,6 +71,8 @@ interface AuditRecord {
 
 export default function AdminInventoryPage() {
   const { can } = useAdminPermissions();
+  const { selectedBranch } = useAdminBranch();
+  const activeDepotCode = selectedBranch !== 'ALL' ? selectedBranch : 'MDU-HQ';
   const [showAlertBanner, setShowAlertBanner] = useState(true);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [depotProducts, setDepotProducts] = useState<
@@ -317,7 +320,7 @@ export default function AdminInventoryPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          depotCode: 'MDU-HQ',
+          depotCode: activeDepotCode,
           movementType,
           referenceNumber: refNum || undefined,
           notes: `${movementCategory}${refNum ? ` (${refNum})` : ''}`,
@@ -457,7 +460,7 @@ export default function AdminInventoryPage() {
   ) => {
     try {
       const params = new URLSearchParams({
-        depotCode: 'MDU-HQ',
+        depotCode: activeDepotCode,
         type: filter,
         page: String(page),
         limit: '10',
@@ -488,7 +491,7 @@ export default function AdminInventoryPage() {
     ledgerParamsRef.current = { auditFilter, ledgerPage, ledgerPartnerId };
   }, [auditFilter, ledgerPage, ledgerPartnerId]);
 
-  const refreshInventoryData = useCallback(async (isCancelled?: () => boolean) => {
+  const refreshInventoryData = async (isCancelled?: () => boolean) => {
     try {
       const meRes = await fetch('/api/auth/me');
       if (meRes.ok) {
@@ -516,7 +519,7 @@ export default function AdminInventoryPage() {
         }
       }
 
-      const depotRes = await fetch('/api/inventory/depot?depotCode=MDU-HQ');
+      const depotRes = await fetch(`/api/inventory/depot?depotCode=${encodeURIComponent(activeDepotCode)}`);
       if (depotRes.ok) {
         const json = await depotRes.json();
         if (!isCancelled?.() && json.success && json.data?.depot) {
@@ -620,7 +623,9 @@ export default function AdminInventoryPage() {
         }
       }
 
-      const driversRes = await fetch('/api/drivers');
+      const branchQuery =
+        selectedBranch !== 'ALL' ? `?branch=${encodeURIComponent(selectedBranch)}` : '';
+      const driversRes = await fetch(`/api/drivers${branchQuery}`);
       if (driversRes.ok) {
         const dJson = await driversRes.json();
         if (!isCancelled?.() && dJson.success && Array.isArray(dJson.data?.partners)) {
@@ -668,7 +673,7 @@ export default function AdminInventoryPage() {
     } catch (err) {
       console.warn('Could not load inventory data from database:', err);
     }
-  }, []);
+  };
 
   // Re-fetch audit ledger when filter, partner, or page changes
   useEffect(() => {
@@ -681,9 +686,10 @@ export default function AdminInventoryPage() {
     return () => {
       ignore = true;
     };
-  }, [auditFilter, ledgerPage, ledgerPartnerId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auditFilter, ledgerPage, ledgerPartnerId, activeDepotCode]);
 
-  // Fetch live depot inventory & partner movements from database on mount
+  // Fetch live depot inventory & partner movements from database on mount and branch change
   useEffect(() => {
     let ignore = false;
     void Promise.resolve().then(() => {
@@ -694,7 +700,8 @@ export default function AdminInventoryPage() {
     return () => {
       ignore = true;
     };
-  }, [refreshInventoryData]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDepotCode, selectedBranch]);
 
   /**
    * Shared helper to persist filled cylinder issuance (Quick Issue & Record Cylinder Issue modal)
@@ -2441,7 +2448,7 @@ export default function AdminInventoryPage() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                      depotCode: 'MDU-HQ',
+                      depotCode: activeDepotCode,
                       movementType: 'DEPOT_REFILL',
                       notes: `Primary Refill from ${refillPlantSource}`,
                       items: [

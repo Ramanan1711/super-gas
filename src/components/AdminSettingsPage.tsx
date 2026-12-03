@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AdminSidebar from './AdminSidebar';
+import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { ADMIN_PAGES, ALL_ADMIN_PERMISSION_KEYS, hasPageAccess } from '@/lib/admin-permissions';
 import {
   Shield,
@@ -620,6 +621,7 @@ export default function AdminSettingsPage() {
               <Save className="w-3.5 h-3.5" />
               <span>{isSavingSettings ? 'Saving...' : 'Save All Changes'}</span>
             </button>
+            <AdminProfileBranchMenu />
           </div>
         </header>
 

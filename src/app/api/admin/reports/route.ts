@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAdmin } from '@/lib/api-middleware';
 import { successResponse } from '@/lib/api-response';
+import { resolveBranchDepot, buildBranchCustomerWhere } from '@/lib/branch';
 import { OperationalActivityService } from '@/services/operational-activity.service';
 
 function resolveDateFilter(period: string | null, from: string | null, to: string | null) {
@@ -105,14 +106,28 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   const periodParam = req.nextUrl.searchParams.get('period');
   const tabParam = req.nextUrl.searchParams.get('tab') || 'all';
+  const branchParam = req.nextUrl.searchParams.get('branch');
   const fromParam = req.nextUrl.searchParams.get('from') || req.nextUrl.searchParams.get('startDate');
   const toParam = req.nextUrl.searchParams.get('to') || req.nextUrl.searchParams.get('endDate');
 
+  const selectedDepot = await resolveBranchDepot(branchParam);
+  const customerBranchWhere = selectedDepot ? buildBranchCustomerWhere(selectedDepot) : undefined;
+  const partnerBranchWhere = selectedDepot ? { depotId: selectedDepot.id } : undefined;
+
   const { dateFilter, periodLabel, from, to } = resolveDateFilter(periodParam, fromParam, toParam);
 
-  const deliveryWhere = dateFilter ? { createdAt: dateFilter } : {};
-  const invoiceWhere = dateFilter ? { createdAt: dateFilter } : {};
-  const expenseWhere = dateFilter ? { claimDate: dateFilter } : {};
+  const deliveryWhere = {
+    ...(dateFilter ? { createdAt: dateFilter } : {}),
+    ...(customerBranchWhere ? { customer: customerBranchWhere } : {}),
+  };
+  const invoiceWhere = {
+    ...(dateFilter ? { createdAt: dateFilter } : {}),
+    ...(customerBranchWhere ? { customer: customerBranchWhere } : {}),
+  };
+  const expenseWhere = {
+    ...(dateFilter ? { claimDate: dateFilter } : {}),
+    ...(partnerBranchWhere ? { partner: partnerBranchWhere } : {}),
+  };
 
   // 1. Prisma Core GroupBy Aggregations
   // A. Aggregated cylinder deliveries by product/size
@@ -178,6 +193,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     expenseClaims,
   ] = await Promise.all([
     prisma.customer.findMany({
+      where: customerBranchWhere,
       include: {
         deliveries: { where: deliveryWhere, select: { id: true, quantity: true, emptyCollected: true, amount: true, status: true } },
         invoices: { where: invoiceWhere, select: { id: true, totalAmount: true, paidAmount: true, balanceDue: true, paymentStatus: true } },
@@ -200,9 +216,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       orderBy: { createdAt: 'desc' },
     }).catch(() => []),
     prisma.depotInventory.findMany({
+      where: selectedDepot ? { depotId: selectedDepot.id } : undefined,
       include: { product: true, depot: true },
     }).catch(() => []),
     prisma.deliveryPartner.findMany({
+      where: partnerBranchWhere,
       include: {
         assignedVehicle: true,
         depot: true,
@@ -215,7 +233,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       orderBy: { partnerCode: 'asc' },
     }).catch(() => []),
     prisma.dailySettlement.findMany({
-      where: dateFilter ? { businessDate: dateFilter } : {},
+      where: {
+        ...(dateFilter ? { businessDate: dateFilter } : {}),
+        ...(partnerBranchWhere ? { partner: partnerBranchWhere } : {}),
+      },
       include: { partner: true, handovers: true },
       orderBy: { businessDate: 'desc' },
     }).catch(() => []),

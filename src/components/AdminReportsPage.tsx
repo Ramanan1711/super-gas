@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import AdminSidebar from './AdminSidebar';
 import AdminProfileBranchMenu from './AdminProfileBranchMenu';
+import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import {
   Calendar,
@@ -221,6 +222,7 @@ export default function AdminReportsPage() {
   ];
 
   const [activeTab, setActiveTab] = useState('Overall Branch Report');
+  const { selectedBranch, activeBranchLabel } = useAdminBranch();
   const [selectedPeriod, setSelectedPeriod] = useState('This Month');
   const [showPeriodDropdown, setShowPeriodDropdown] = useState(false);
   const [showExportDropdown, setShowExportDropdown] = useState(false);
@@ -272,6 +274,7 @@ export default function AdminReportsPage() {
       endDate,
       from: startDate,
       to: endDate,
+      ...(selectedBranch !== 'ALL' ? { branch: selectedBranch } : {}),
     });
     fetch(`/api/admin/reports?${params.toString()}`)
       .then((res) => res.json())
@@ -305,7 +308,7 @@ export default function AdminReportsPage() {
     return () => {
       isMounted = false;
     };
-  }, [selectedPeriod, activeTab, refreshIndex]);
+  }, [selectedPeriod, activeTab, refreshIndex, selectedBranch]);
 
   // Database-level paginated query for operational activities
   useEffect(() => {
@@ -450,7 +453,7 @@ export default function AdminReportsPage() {
     const bundleData = {
       meta: {
         organization: 'Super Gas Agency Private Limited',
-        branch: 'Madurai Central HQ (TN-58)',
+        branch: activeBranchLabel,
         generatedAt: new Date().toISOString(),
         reportingPeriod: selectedPeriod,
         exportedBy: 'Agency Admin',
@@ -576,7 +579,7 @@ export default function AdminReportsPage() {
                 <p><span className="text-slate-500 font-normal">Section:</span> <strong className="text-slate-900 font-extrabold">{activeTab}</strong></p>
                 <p><span className="text-slate-500 font-normal">Period:</span> {selectedPeriod}</p>
                 <p><span className="text-slate-500 font-normal">Generated:</span> {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-                <p><span className="text-slate-500 font-normal">Branch:</span> Madurai Central HQ (TN-58)</p>
+                <p><span className="text-slate-500 font-normal">Branch:</span> {activeBranchLabel}</p>
               </div>
             </div>
           </div>
