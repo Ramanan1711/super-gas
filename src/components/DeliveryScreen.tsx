@@ -360,7 +360,19 @@ export default function DeliveryScreen({
           status: 'DELIVERED' as const,
           emptyCollected: finalEmptyCount,
           cylinderType: categoryStr,
-          amount: finalAmount,
+          amount:
+            createdInvoice?.totalAmount !== undefined
+              ? Number(createdInvoice.totalAmount)
+              : currentInvoiceTotal,
+          paidAmount:
+            createdInvoice?.paidAmount !== undefined
+              ? Number(createdInvoice.paidAmount)
+              : finalAmount,
+          invoiceNumber: createdInvoice?.invoiceNumber || undefined,
+          invoiceTaxAmount:
+            createdInvoice?.taxAmount !== undefined
+              ? Number(createdInvoice.taxAmount)
+              : undefined,
           paymentMethod: chosenMethod,
           paymentStatus: resolvedPaymentStatus,
           deliveredAt: new Date().toISOString(),

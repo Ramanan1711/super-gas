@@ -153,11 +153,11 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   if (process.env.NODE_ENV === 'production') {
     console.warn(
-      '[Upload] S3 object storage is not configured; falling back to local disk storage under public/uploads.'
+      '[Upload] S3 object storage is not configured; falling back to local disk storage under storage/uploads.'
     );
   }
 
-  const uploadDir = path.join(process.cwd(), 'public', 'uploads', targetSubfolder);
+  const uploadDir = path.join(process.cwd(), 'storage', 'uploads', targetSubfolder);
   await fs.mkdir(uploadDir, { recursive: true });
   const filePath = path.join(uploadDir, uniqueFilename);
   await fs.writeFile(filePath, buffer);

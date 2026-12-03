@@ -66,22 +66,27 @@ export async function GET(
   const ext = path.extname(filename).toLowerCase();
   const contentType = MIME_MAP[ext] || 'application/octet-stream';
 
-  // 2. Fallback to local filesystem in development (with path traversal guard)
-  try {
-    const uploadsRoot = path.resolve(process.cwd(), 'public', 'uploads');
-    const localFilePath = path.resolve(uploadsRoot, ...segments);
-    if (localFilePath.startsWith(uploadsRoot + path.sep)) {
-      const fileBuffer = await fs.readFile(localFilePath);
-      return new NextResponse(fileBuffer, {
-        status: 200,
-        headers: {
-          'Content-Type': contentType,
-          'Cache-Control': 'private, max-age=3600',
-        },
-      });
+  // 2. Fallback to local filesystem (storage/uploads first, then legacy public/uploads) with path traversal guard
+  const localRoots = [
+    path.resolve(process.cwd(), 'storage', 'uploads'),
+    path.resolve(process.cwd(), 'public', 'uploads'),
+  ];
+  for (const uploadsRoot of localRoots) {
+    try {
+      const localFilePath = path.resolve(uploadsRoot, ...segments);
+      if (localFilePath.startsWith(uploadsRoot + path.sep)) {
+        const fileBuffer = await fs.readFile(localFilePath);
+        return new NextResponse(fileBuffer, {
+          status: 200,
+          headers: {
+            'Content-Type': contentType,
+            'Cache-Control': 'private, max-age=3600',
+          },
+        });
+      }
+    } catch {
+      // Try next local root
     }
-  } catch {
-    // File not on local filesystem
   }
 
   // 2. Try looking up in database by claim receiptUrl containing this filename

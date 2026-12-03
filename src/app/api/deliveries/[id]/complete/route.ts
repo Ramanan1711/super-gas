@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse, notFoundResponse, forbiddenResponse } from '@/lib/api-response';
 import { completeDeliverySchema } from '@/lib/validations/delivery.schema';
-import { DeliveryTransactionService } from '@/services/delivery-transaction.service';
+import { DeliveryTransactionService, InsufficientStockError } from '@/services/delivery-transaction.service';
 import { getProductCodeAliases } from '@/lib/product-codes';
 import { generateDailyCode } from '@/lib/code-generator';
 
@@ -124,15 +124,23 @@ export const POST = withApiHandler(async (
     );
     if (!resolvedItems) return notFoundResponse('Cylinder Product');
 
-    const result = await DeliveryTransactionService.completeDelivery({
-      taskId: id,
-      items: resolvedItems,
-      paymentMethod: validatedInput.paymentMethod,
-      amountCollected: amount,
-      paymentReference: validatedInput.paymentReference,
-      gstRequired: validatedInput.gstRequired,
-      notes: validatedInput.notes,
-    });
+    let result;
+    try {
+      result = await DeliveryTransactionService.completeDelivery({
+        taskId: id,
+        items: resolvedItems,
+        paymentMethod: validatedInput.paymentMethod,
+        amountCollected: amount,
+        paymentReference: validatedInput.paymentReference,
+        gstRequired: validatedInput.gstRequired,
+        notes: validatedInput.notes,
+      });
+    } catch (err) {
+      if (err instanceof InsufficientStockError) {
+        return badRequestResponse(err.message);
+      }
+      throw err;
+    }
 
     return successResponse({
       message: 'Delivery completed successfully and balances reconciled.',

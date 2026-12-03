@@ -196,6 +196,37 @@ export class DeliveryTransactionService {
         });
       }
 
+      // 7b. If driver collected excess cash toward prior unpaid invoices, settle oldest unpaid invoices FIFO
+      let remainingExcess = Math.max(0, input.amountCollected - totalAmount);
+      if (remainingExcess > 0 && typeof tx.invoice.findMany === 'function') {
+        const priorUnpaidInvoices = await tx.invoice.findMany({
+          where: {
+            customerId: task.customerId,
+            id: { not: invoice.id },
+            paymentStatus: { in: ['UNPAID', 'PARTIALLY_PAID'] },
+            balanceDue: { gt: 0 },
+          },
+          orderBy: { createdAt: 'asc' },
+        });
+        for (const oldInv of priorUnpaidInvoices) {
+          if (remainingExcess <= 0) break;
+          const oldDue = Number(oldInv.balanceDue || 0);
+          if (oldDue <= 0) continue;
+          const applyAmt = Math.min(remainingExcess, oldDue);
+          const nextPaid = Number(oldInv.paidAmount || 0) + applyAmt;
+          const nextDue = Math.max(0, oldDue - applyAmt);
+          await tx.invoice.update({
+            where: { id: oldInv.id },
+            data: {
+              paidAmount: nextPaid,
+              balanceDue: nextDue,
+              paymentStatus: nextDue === 0 ? 'PAID' : 'PARTIALLY_PAID',
+            },
+          });
+          remainingExcess -= applyAmt;
+        }
+      }
+
       // 8. Update Customer Ledger & Outstanding Balance
       const prevCustomerBalance = Number(task.customer.currentBalance);
       const newBalance = prevCustomerBalance + totalAmount - input.amountCollected;
