@@ -65,6 +65,29 @@ export const PATCH = withApiHandler(
       dataToUpdate.email = email && typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
     }
 
+    if (
+      id === auth.user.id &&
+      ((role && role !== UserRole.SUPER_ADMIN) || isActive === false)
+    ) {
+      return badRequestResponse('You cannot demote or deactivate your own Super Admin account.');
+    }
+
+    if (
+      user.role === UserRole.SUPER_ADMIN &&
+      ((role && role !== UserRole.SUPER_ADMIN) || isActive === false)
+    ) {
+      const otherSuperAdmins = await prisma.user.count({
+        where: {
+          role: UserRole.SUPER_ADMIN,
+          isActive: true,
+          id: { not: id },
+        },
+      });
+      if (otherSuperAdmins === 0) {
+        return badRequestResponse('Cannot demote or deactivate the last active Super Admin.');
+      }
+    }
+
     if (role && [UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.DELIVERY_PARTNER].includes(role)) {
       dataToUpdate.role = role as UserRole;
     }
@@ -94,13 +117,21 @@ export const PATCH = withApiHandler(
       },
     });
 
-    // Update partner profile if linked and depot/vehicle passed
-    if (updatedUser.partnerProfile && (depotId !== undefined || assignedVehicleId !== undefined)) {
+    // Update partner profile if linked and depot/vehicle/phone/name passed
+    if (
+      updatedUser.partnerProfile &&
+      (depotId !== undefined ||
+        assignedVehicleId !== undefined ||
+        dataToUpdate.phone !== undefined ||
+        dataToUpdate.name !== undefined)
+    ) {
       await prisma.deliveryPartner.update({
         where: { id: updatedUser.partnerProfile.id },
         data: {
-          depotId: depotId || undefined,
-          assignedVehicleId: assignedVehicleId || undefined,
+          ...(depotId !== undefined ? { depotId: depotId || null } : {}),
+          ...(assignedVehicleId !== undefined ? { assignedVehicleId: assignedVehicleId || null } : {}),
+          ...(dataToUpdate.phone !== undefined ? { phone: String(dataToUpdate.phone) } : {}),
+          ...(dataToUpdate.name !== undefined ? { name: String(dataToUpdate.name) } : {}),
         },
       });
     }
@@ -138,6 +169,10 @@ export const DELETE = withApiHandler(
     const auth = await requireSuperAdmin(req);
     if (!auth.authorized) return auth.response;
 
+    if (id === auth.user.id) {
+      return badRequestResponse('You cannot delete your own Super Admin account.');
+    }
+
     const user = await prisma.user.findUnique({
       where: { id },
       include: { partnerProfile: true },
@@ -145,6 +180,19 @@ export const DELETE = withApiHandler(
 
     if (!user) {
       return notFoundResponse('User');
+    }
+
+    if (user.role === UserRole.SUPER_ADMIN) {
+      const otherSuperAdmins = await prisma.user.count({
+        where: {
+          role: UserRole.SUPER_ADMIN,
+          isActive: true,
+          id: { not: id },
+        },
+      });
+      if (otherSuperAdmins === 0) {
+        return badRequestResponse('Cannot delete the last active Super Admin account.');
+      }
     }
 
     // Unlink delivery partner and delete user atomically

@@ -79,14 +79,36 @@ interface ExpenseDetailsScreenProps {
 }
 
 export default function ExpenseDetailsScreen({
-  claim = defaultApprovedExpense,
+  claim,
   onBack,
 }: ExpenseDetailsScreenProps) {
-  // Merge defaults
-  const expense: ExpenseDetailsData = {
-    ...defaultApprovedExpense,
-    ...claim,
-  };
+  const expense: ExpenseDetailsData = claim
+    ? {
+        id: claim.id || 'exp',
+        code: claim.code || '—',
+        category: claim.category || 'EXPENSE',
+        categoryType: claim.categoryType || 'other',
+        amount: claim.amount ?? 0,
+        dateStr: claim.dateStr || '—',
+        route: claim.route || 'Assigned Route',
+        status: claim.status || 'PENDING',
+        settlementStatus: claim.settlementStatus || 'Pending Settlement',
+        vehicle: claim.vehicle || 'Assigned Vehicle',
+        submissionTime: claim.submissionTime || claim.dateStr || '—',
+        description: claim.description || 'No description provided.',
+        reviewedBy: claim.reviewedBy,
+        reviewTimestamp: claim.reviewTimestamp,
+        adminRemarks: claim.adminRemarks,
+        disbursedAmount: claim.disbursedAmount,
+        paymentTimestamp: claim.paymentTimestamp,
+        disbursementMode: claim.disbursementMode,
+        referenceUtr: claim.referenceUtr,
+        receiptUrl: claim.receiptUrl,
+        fileName: claim.fileName || (claim.receiptUrl ? 'Attached Receipt' : undefined),
+        fileMeta: claim.fileMeta || (claim.receiptUrl ? 'Uploaded Receipt' : undefined),
+        fileTime: claim.fileTime,
+      }
+    : defaultApprovedExpense;
 
   const [showImageModal, setShowImageModal] = useState(false);
 

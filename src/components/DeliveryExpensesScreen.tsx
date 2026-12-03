@@ -55,7 +55,7 @@ export default function DeliveryExpensesScreen() {
   // New expense form state matching Figma design
   const [newCategory, setNewCategory] = useState<'Fuel / Petrol' | 'Vehicle Maintenance' | 'Food / Allowance' | 'Parking Charges' | 'Mobile / Data' | 'Other'>('Fuel / Petrol');
   const [newExpenseDate, setNewExpenseDate] = useState('');
-  const [assignedVehicle, setAssignedVehicle] = useState('TN 58 AX 4821');
+  const [assignedVehicle, setAssignedVehicle] = useState('Assigned Vehicle');
   const [newAmount, setNewAmount] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);

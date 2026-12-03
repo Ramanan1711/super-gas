@@ -13,6 +13,7 @@ function escapeHtml(value: string): string {
  */
 export function printVoucherHtml(params: {
   title: string;
+  agencyName?: string;
   subtitle?: string;
   badge?: string;
   rows: Array<{ label: string; value: string }>;
@@ -40,7 +41,7 @@ export function printVoucherHtml(params: {
   <body style="font-family:system-ui,-apple-system,sans-serif;padding:32px;color:#0f172a;max-width:680px;margin:0 auto;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #bc0118;padding-bottom:16px;margin-bottom:20px;">
       <div>
-        <div style="font-size:12px;font-weight:800;color:#bc0118;letter-spacing:1px;text-transform:uppercase;">Super Gas Logistics</div>
+        <div style="font-size:12px;font-weight:800;color:#bc0118;letter-spacing:1px;text-transform:uppercase;">${escapeHtml(params.agencyName || 'Super Gas Logistics')}</div>
         <h1 style="margin:4px 0 0;font-size:22px;font-weight:900;">${escapeHtml(params.title)}</h1>
         ${params.subtitle ? `<p style="margin:4px 0 0;font-size:13px;color:#64748b;">${escapeHtml(params.subtitle)}</p>` : ''}
       </div>

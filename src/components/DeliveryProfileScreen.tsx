@@ -55,6 +55,11 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
   const [assignedVan, setAssignedVan] = useState('Assigned Van');
   const [vehicleReg, setVehicleReg] = useState('—');
   const [bloodGroup, setBloodGroup] = useState('—');
+  const [dateOfBirth, setDateOfBirth] = useState('—');
+  const [vehicleModel, setVehicleModel] = useState('Commercial Van');
+  const [vehicleCapacity, setVehicleCapacity] = useState<number>(30);
+  const [dlNumber, setDlNumber] = useState('On File');
+  const [aadhaarNumber, setAadhaarNumber] = useState('On File');
 
   // Editable contact state
   const [primaryPhone, setPrimaryPhone] = useState('');
@@ -84,10 +89,26 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           if (p.phone) setPrimaryPhone(p.phone);
           if (p.altPhone) setAltPhone(p.altPhone);
           if (p.bloodGroup) setBloodGroup(p.bloodGroup);
+          if (p.dateOfBirth) {
+            const dob = new Date(p.dateOfBirth);
+            if (!isNaN(dob.getTime())) {
+              setDateOfBirth(
+                dob.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+              );
+            }
+          }
           if (p.depot?.name) setHubName(p.depot.name);
           if (p.assignedVehicle?.regNumber) {
             setVehicleReg(p.assignedVehicle.regNumber);
+            if (p.assignedVehicle.model) setVehicleModel(p.assignedVehicle.model);
+            if (p.assignedVehicle.capacity) setVehicleCapacity(p.assignedVehicle.capacity);
             setAssignedVan(`${p.assignedVehicle.model || 'Fleet Van'} (${p.assignedVehicle.regNumber})`);
+          }
+          if (Array.isArray(p.documents)) {
+            const dl = p.documents.find((d: { docType?: string; docNumber?: string }) => d.docType === 'DRIVING_LICENSE');
+            const aadhaar = p.documents.find((d: { docType?: string; docNumber?: string }) => d.docType === 'AADHAAR');
+            if (dl?.docNumber) setDlNumber(dl.docNumber);
+            if (aadhaar?.docNumber) setAadhaarNumber(aadhaar.docNumber);
           }
           if (p.address) {
             const parts = p.address.split(',');
@@ -329,7 +350,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 DATE OF BIRTH
               </span>
               <span className="text-xs font-bold text-slate-900 block mt-0.5">
-                14 Aug 1991 (35y)
+                {dateOfBirth}
               </span>
             </div>
 
@@ -485,14 +506,14 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             </div>
 
             <div>
-              <p className="font-black text-slate-900 text-sm">Tata Ace Gold Diesel</p>
-              <p className="text-[11px] text-slate-500 font-normal mt-0.5">Commercial Van • 30 Cylinder Payload</p>
+              <p className="font-black text-slate-900 text-sm">{vehicleModel}</p>
+              <p className="text-[11px] text-slate-500 font-normal mt-0.5">Commercial Van • {vehicleCapacity} Cylinder Payload</p>
             </div>
 
             <div className="pt-2 border-t border-slate-200/60 space-y-1.5">
               <div className="flex justify-between items-center">
                 <span className="text-slate-500 font-medium">Driving Licence:</span>
-                <span className="font-bold text-slate-900">TN-58-2015-0046019</span>
+                <span className="font-bold text-slate-900">{dlNumber}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-slate-500 font-medium">Licence Validity:</span>
@@ -540,7 +561,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-900 leading-tight">Identity Proof (Aadhaar)</p>
-                  <p className="text-[10px] text-slate-400">•••• •••• 2714</p>
+                  <p className="text-[10px] text-slate-400">{aadhaarNumber}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">

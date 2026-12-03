@@ -39,7 +39,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   const settings = await getAgencySettings();
 
-  const [invoices, payments, customersWithLedger] = await Promise.all([
+  const [invoices, payments, customersWithLedger, verifiedSettlements] = await Promise.all([
     prisma.invoice.findMany({
       where: whereClause,
       orderBy: { createdAt: 'desc' },
@@ -101,7 +101,18 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
       orderBy: { name: 'asc' },
     }),
+    prisma.dailySettlement.findMany({
+      where: { status: 'VERIFIED' },
+      select: { partnerId: true, businessDate: true },
+    }).catch(() => []),
   ]);
+
+  const verifiedSettlementKeys = new Set<string>(
+    (verifiedSettlements || []).map(
+      (s: { partnerId: string; businessDate: Date }) =>
+        `${s.partnerId}:${new Date(s.businessDate).toISOString().slice(0, 10)}`
+    )
+  );
 
   let totalInvoiced = 0;
   let totalPaid = 0;
@@ -276,6 +287,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       }
     }
 
+    const isCashVerified =
+      p.paymentMethod !== 'CASH' ||
+      !p.partnerId ||
+      verifiedSettlementKeys.has(
+        `${p.partnerId}:${new Date(p.createdAt).toISOString().slice(0, 10)}`
+      );
+
     return {
       id: p.id,
       paymentRef: p.referenceNumber || `PAY-${p.id.slice(-6).toUpperCase()}`,
@@ -289,10 +307,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       method: displayMethod,
       allocatedAmount,
       advanceAmount,
-      verification: p.paymentMethod !== 'CASH' || !p.partnerId ? 'Verified' : 'Pending Verif.',
+      verification: isCashVerified ? 'Verified' : 'Pending Verif.',
       phone: p.customer.phone,
       route: p.customer.address || 'Madurai Route Beat',
-      cashDepotVerified: p.paymentMethod !== 'CASH' || !p.partnerId,
+      cashDepotVerified: isCashVerified,
       fifoSteps,
       auditTrail: [
         p.partner
@@ -520,7 +538,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     const result = await prisma.$transaction(async (tx) => {
       const customer = await resolveCustomer(customerInput, tx);
       if (!customer) {
-        throw new Error('Customer not found for payment recording');
+        return null;
       }
 
       // Fetch unpaid or partially paid invoices in FIFO order (oldest first)
@@ -549,8 +567,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         if (due <= 0) continue;
 
         const payForThis = Math.min(due, remainingPayment);
-        const newPaid = invPaidAmount + payForThis;
-        const newBalance = Math.max(0, invTotalAmount - newPaid);
+        const newPaid = Math.round((invPaidAmount + payForThis) * 100) / 100;
+        const newBalance = Math.max(0, Math.round((invTotalAmount - newPaid) * 100) / 100);
         const newStatus = newBalance === 0 ? PaymentStatus.PAID : PaymentStatus.PARTIALLY_PAID;
 
         await tx.invoice.update({
@@ -600,7 +618,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
       // Update customer ledger
       const prevBalance = Number(customer.currentBalance || 0);
-      const newCustomerBalance = prevBalance - amount;
+      const newCustomerBalance = Math.round((prevBalance - amount) * 100) / 100;
 
       await tx.customerLedgerEntry.create({
         data: {
@@ -627,6 +645,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         remainingPayment,
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (!result) {
+      return errorResponse('Customer not found for payment recording', 'NOT_FOUND', 404);
+    }
 
     return successResponse(
       {
@@ -671,7 +693,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const result = await prisma.$transaction(async (tx) => {
     const customer = await resolveCustomer(customerInput, tx);
     if (!customer) {
-      throw new Error('Customer not found for invoice creation');
+      return null;
     }
 
     const gstPercent = getGstPercentForCustomerType(customer.customerType, settings.commercialPricing);
@@ -731,6 +753,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       invoice,
     };
   });
+
+  if (!result) {
+    return errorResponse('Customer not found for invoice creation', 'NOT_FOUND', 404);
+  }
 
   return successResponse(
     {

@@ -26,6 +26,7 @@ interface PartnerOption {
   partnerCode: string;
   name: string;
   status: string;
+  depotId?: string | null;
   assignedVehicle?: { id: string; regNumber: string; model: string; capacity: number } | null;
 }
 
@@ -34,6 +35,7 @@ interface VehicleOption {
   regNumber: string;
   model: string;
   capacity: number;
+  depotId?: string | null;
 }
 
 interface CustomerOption {
@@ -479,11 +481,20 @@ export default function AdminDispatchPage() {
                   onChange={(e) => setVehicleId(e.target.value)}
                   className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-900 outline-none focus:border-red-500"
                 >
-                  {vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.regNumber} ({v.model})
-                    </option>
-                  ))}
+                  {(() => {
+                    const selectedPartner = partners.find((p) => p.id === partnerId);
+                    const eligibleVehicles =
+                      selectedPartner?.depotId
+                        ? vehicles.filter(
+                            (v) => !v.depotId || v.depotId === selectedPartner.depotId
+                          )
+                        : vehicles;
+                    return eligibleVehicles.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.regNumber} ({v.model})
+                      </option>
+                    ));
+                  })()}
                 </select>
               </div>
             </div>
@@ -777,7 +788,7 @@ export default function AdminDispatchPage() {
                       ))}
                     </div>
 
-                    {trip.status === 'IN_PROGRESS' && (
+                    {trip.status === 'IN_PROGRESS' && can('dispatch.create') && (
                       <div className="flex justify-end gap-2 pt-1">
                         <button
                           type="button"

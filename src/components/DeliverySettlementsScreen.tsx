@@ -146,19 +146,24 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
         : Array.isArray(result.data)
         ? result.data
         : [];
-      if (result.success && rawList.length > 0) {
+      if (result.success) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const mappedHistory: SettlementDay[] = rawList.map((s: any) => ({
-          id: s.id,
-          date: s.date,
-          status: s.status as SettlementDay['status'],
-          expectedAmount: s.expectedAmount,
-          handedOverAmount: s.handedOverAmount,
-          remainingAmount: s.remainingAmount,
-          shortfall: s.shortfallAmount > 0 ? s.shortfallAmount : undefined,
-          footerStatusText: s.status === 'Verified' ? 'Fully Cleared' : (s.auditRemarks || 'Reconciliation active'),
-          isShortfallNotice: s.shortfallAmount > 0,
-        }));
+        const mappedHistory: SettlementDay[] = rawList.map((s: any) => {
+          const shortfallVal = Number(s.shortfall ?? s.shortfallAmount ?? 0);
+          return {
+            id: s.id,
+            date: s.date,
+            status: s.status as SettlementDay['status'],
+            expectedAmount: s.expectedAmount,
+            handedOverAmount: s.handedOverAmount,
+            remainingAmount: s.remainingAmount,
+            shortfall: shortfallVal > 0 ? shortfallVal : undefined,
+            footerStatusText:
+              s.footerStatusText ||
+              (s.status === 'Verified' ? 'Fully Cleared' : s.auditRemarks || 'Reconciliation active'),
+            isShortfallNotice: Boolean(s.isShortfallNotice) || shortfallVal > 0,
+          };
+        });
         setSettlementHistory(mappedHistory);
       }
     } catch (err) {
@@ -208,17 +213,22 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
           : [];
         if (!ignore && result.success) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const mappedHistory: SettlementDay[] = rawList.map((s: any) => ({
-            id: s.id,
-            date: s.date,
-            status: s.status as SettlementDay['status'],
-            expectedAmount: s.expectedAmount,
-            handedOverAmount: s.handedOverAmount,
-            remainingAmount: s.remainingAmount,
-            shortfall: s.shortfallAmount > 0 ? s.shortfallAmount : undefined,
-            footerStatusText: s.status === 'Verified' ? 'Fully Cleared' : (s.auditRemarks || 'Reconciliation active'),
-            isShortfallNotice: s.shortfallAmount > 0,
-          }));
+          const mappedHistory: SettlementDay[] = rawList.map((s: any) => {
+            const shortfallVal = Number(s.shortfall ?? s.shortfallAmount ?? 0);
+            return {
+              id: s.id,
+              date: s.date,
+              status: s.status as SettlementDay['status'],
+              expectedAmount: s.expectedAmount,
+              handedOverAmount: s.handedOverAmount,
+              remainingAmount: s.remainingAmount,
+              shortfall: shortfallVal > 0 ? shortfallVal : undefined,
+              footerStatusText:
+                s.footerStatusText ||
+                (s.status === 'Verified' ? 'Fully Cleared' : s.auditRemarks || 'Reconciliation active'),
+              isShortfallNotice: Boolean(s.isShortfallNotice) || shortfallVal > 0,
+            };
+          });
           setSettlementHistory(mappedHistory);
         }
       } catch (err) {

@@ -54,8 +54,20 @@ export function checkRateLimit(
   };
 }
 
-export function clearRateLimit(key: string): void {
+export async function clearRateLimit(key: string): Promise<void> {
   buckets.delete(key);
+  const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (redisUrl && redisToken) {
+    try {
+      await fetch(`${redisUrl.replace(/\/$/, '')}/del/${encodeURIComponent(`rl:${key}`)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${redisToken}` },
+      });
+    } catch {
+      // ignore Redis cleanup failure
+    }
+  }
 }
 
 /**

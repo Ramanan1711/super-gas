@@ -14,21 +14,30 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     'unknown';
 
   const body = await validateBody(req, loginSchema);
-  const rateKey = `login:${clientIp}:${body.phoneOrEmail.trim().toLowerCase()}`;
-  const rate = await checkRateLimitDistributed(rateKey, 10, 15 * 60 * 1000);
-  if (!rate.allowed) {
+  const cleanIdentifier = body.phoneOrEmail.trim();
+  const digitsOnly = cleanIdentifier.replace(/\D/g, '');
+  const normalizedRateIdentifier =
+    !cleanIdentifier.includes('@') && digitsOnly.length >= 10
+      ? digitsOnly.slice(-10)
+      : cleanIdentifier.toLowerCase();
+  const rateKey = `login:${clientIp}:${normalizedRateIdentifier}`;
+  const ipRateKey = `login-ip:${clientIp}`;
+  const [rate, ipRate] = await Promise.all([
+    checkRateLimitDistributed(rateKey, 10, 15 * 60 * 1000),
+    checkRateLimitDistributed(ipRateKey, 40, 15 * 60 * 1000),
+  ]);
+  const blockedRate = !rate.allowed ? rate : !ipRate.allowed ? ipRate : null;
+  if (blockedRate) {
     return errorResponse(
-      `Too many login attempts. Please try again in ${rate.retryAfterSeconds} seconds.`,
+      `Too many login attempts. Please try again in ${blockedRate.retryAfterSeconds} seconds.`,
       'TOO_MANY_REQUESTS',
       429,
       undefined,
-      { 'Retry-After': String(rate.retryAfterSeconds) }
+      { 'Retry-After': String(blockedRate.retryAfterSeconds) }
     );
   }
 
   // Normalize phone / email / partnerCode lookup
-  const cleanIdentifier = body.phoneOrEmail.trim();
-  const digitsOnly = cleanIdentifier.replace(/\D/g, '');
 
   const searchPhones = [
     cleanIdentifier,
@@ -70,7 +79,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return unauthorizedResponse('Invalid credentials.');
   }
 
-  clearRateLimit(rateKey);
+  await clearRateLimit(rateKey);
 
   // Upgrade legacy sha256$ hashes to scrypt$ on successful login
   let currentHash = user.passwordHash;

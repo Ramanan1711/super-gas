@@ -238,7 +238,6 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         dailySettlements: {
           where: dateFilter ? { businessDate: dateFilter } : {},
           orderBy: { businessDate: 'desc' },
-          take: 1,
         },
       },
       orderBy: { partnerCode: 'asc' },
@@ -560,17 +559,25 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   // TAB 6: DELIVERY PARTNER REPORTS
   // ==========================================
   const partnerPerformance = deliveryPartners.map((dp: PartnerRow) => {
-    const latestSettlement = dp.dailySettlements?.[0];
-
-    const latestHandedOver = Number(latestSettlement?.cashHandedOver || 0);
+    const settlements = dp.dailySettlements || [];
+    const cashExpected = settlements.reduce(
+      (sum, s) => sum + Number(s.cashExpected || 0),
+      0
+    );
+    const cashHandedOver = settlements.reduce(
+      (sum, s) => sum + Number(s.cashHandedOver || 0),
+      0
+    );
+    const shortage = settlements.reduce(
+      (sum, s) => sum + Number(s.shortfallAmount || 0),
+      0
+    );
     const partnerCompletedDeliveries = (dp.trips || []).reduce(
       (sum, trip) => sum + (trip.tasks?.length || 0),
       0
     );
 
-    const cashExpected = Number(latestSettlement?.cashExpected || 0);
-    const cashHandedOver = latestHandedOver;
-    const shortage = Number(latestSettlement?.shortfallAmount || 0);
+    const latestSettlement = settlements[0];
     const status = latestSettlement?.status || (shortage > 0 ? 'DIFFERENCE_FOUND' : 'VERIFIED');
 
     return {
@@ -880,7 +887,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         totalEmptyCollected,
       },
       cylinderSpecDeliveryMap,
-      recentDeliveries: deliveries.slice(0, 15).map((d: DeliveryRow) => ({
+      recentDeliveries: deliveries.slice(0, 500).map((d: DeliveryRow) => ({
         id: d.id,
         date: new Date(d.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
         customerName: d.customer?.name || 'Customer',
@@ -909,7 +916,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         total: cashCollected + upiCollected + bankCollected,
       },
       agingSummary,
-      invoicesList: invoices.slice(0, 15).map((inv: InvoiceRow) => ({
+      invoicesList: invoices.slice(0, 500).map((inv: InvoiceRow) => ({
         id: inv.id,
         invoiceNumber: inv.invoiceNumber,
         date: new Date(inv.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
@@ -955,7 +962,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         totalClaims: expenseClaims.length,
       },
       categories: expenseCategories,
-      claims: expenseClaims.slice(0, 15).map((exp: ExpenseRow) => ({
+      claims: expenseClaims.slice(0, 500).map((exp: ExpenseRow) => ({
         id: exp.id,
         claimNumber: exp.claimNumber,
         date: new Date(exp.claimDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),

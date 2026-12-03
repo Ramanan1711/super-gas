@@ -1973,8 +1973,7 @@ export default function AdminDashboard() {
                             }}
                             className="w-full bg-[#F1F4FA] rounded-2xl px-4 py-3 pr-8 text-xs sm:text-sm font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer truncate"
                           >
-                            <option value="15 kg Domestic">15 kg Domestic</option>
-                            <option value="33 kg Domestic">33 kg Domestic</option>
+                            <option value="14.2 kg Domestic">14.2 kg Domestic</option>
                             <option value="19.5 kg Commercial">19.5 kg Commercial</option>
                             <option value="47.5 kg Industrial">47.5 kg Industrial</option>
                             <option value="5 kg Domestic">5 kg Domestic</option>

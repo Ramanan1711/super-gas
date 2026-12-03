@@ -44,6 +44,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     where.status = 'PARTIALLY_HANDED_OVER';
   } else if (filter === 'Pending Verification' || filter === 'Pending') {
     where.status = 'PENDING_VERIFICATION';
+  } else if (
+    filter === 'Difference Found' ||
+    filter === 'Discrepancy Found' ||
+    filter === 'Rejected'
+  ) {
+    where.status = 'DIFFERENCE_FOUND';
   }
 
   const settlements = await prisma.dailySettlement.findMany({

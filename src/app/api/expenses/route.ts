@@ -181,6 +181,14 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const isAutoApproved = autoApprovalLimit > 0 && body.amount <= autoApprovalLimit;
 
   const isAdminPaid = auth.user.role !== 'DELIVERY_PARTNER' && body.paymentStatus === 'Paid';
+  const adminMethod =
+    auth.user.role !== 'DELIVERY_PARTNER' && typeof body.paymentMethod === 'string'
+      ? body.paymentMethod.trim()
+      : '';
+  const adminLedgerTag =
+    auth.user.role !== 'DELIVERY_PARTNER' && typeof body.ledgerTag === 'string'
+      ? body.ledgerTag.trim()
+      : '';
   const claim = await prisma.expenseClaim.create({
     data: {
       claimNumber,
@@ -192,11 +200,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       description: body.description,
       receiptUrl: body.receiptUrl || null,
       status: isAdminPaid || isAutoApproved ? 'APPROVED' : 'PENDING',
-      adminRemark: isAdminPaid
-        ? 'Recorded & paid by Admin'
-        : isAutoApproved
-          ? `Auto-approved within fleet expense limit (≤ ₹${autoApprovalLimit})`
-          : null,
+      adminRemark:
+        auth.user.role !== 'DELIVERY_PARTNER'
+          ? `Recorded${isAdminPaid ? ' & paid' : ''} by Admin${adminLedgerTag ? ` (${adminLedgerTag})` : ''}`
+          : isAutoApproved
+            ? `Auto-approved within fleet expense limit (≤ ₹${autoApprovalLimit})`
+            : null,
+      referenceNumber: adminMethod || null,
       reviewedById: isAdminPaid ? auth.user.id : null,
       reviewedAt: isAdminPaid || isAutoApproved ? now : null,
       paymentStatus: isAdminPaid ? 'Paid in Full' : 'Unpaid',

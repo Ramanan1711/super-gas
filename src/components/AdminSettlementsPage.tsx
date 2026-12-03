@@ -366,6 +366,7 @@ export default function AdminSettlementsPage() {
         ? `?branch=${encodeURIComponent(selectedBranch)}`
         : '';
     async function loadSettlements() {
+      setCurrentPage(1);
       try {
         const [settlementsRes, expensesRes] = await Promise.all([
           fetch(`/api/settlements/history?partnerCode=ALL${branchParam}`),
@@ -1135,9 +1136,11 @@ export default function AdminSettlementsPage() {
                     <option value="All Categories">All Categories</option>
                     <option value="Cylinder Deposits">Cylinder Deposits</option>
                     <option value="Fuel & Transport">Fuel &amp; Transport</option>
-                    <option value="Vehicle Purchases">Vehicle Purchases</option>
                     <option value="Repairs & Maint.">Repairs &amp; Maint.</option>
                     <option value="Depot Utilities">Depot Utilities</option>
+                    <option value="Salaries & Wages">Salaries &amp; Wages</option>
+                    <option value="Office & Admin">Office &amp; Admin</option>
+                    <option value="Vehicle Purchases">Vehicle Purchases</option>
                     <option value="Agency Infra">Agency Infra</option>
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

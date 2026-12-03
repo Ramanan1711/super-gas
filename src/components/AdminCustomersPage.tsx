@@ -401,6 +401,18 @@ export default function AdminCustomersPage() {
       ? newCustomerPartner.split(' · ')
       : ['', ''];
 
+    const branchCityMap: Record<string, string> = {
+      'MDU-HQ': 'Madurai',
+      'TVL-01': 'Tirunelveli',
+      'TKS-01': 'Tenkasi',
+    };
+    const branchCity = selectedBranch !== 'ALL' ? branchCityMap[selectedBranch] : undefined;
+    const rawAddress = newCustomerAddress.trim();
+    const scopedAddress =
+      branchCity && !rawAddress.toLowerCase().includes(branchCity.toLowerCase())
+        ? `${rawAddress}, ${branchCity}`
+        : rawAddress;
+
     try {
       const res = await fetch('/api/customers', {
         method: 'POST',
@@ -408,11 +420,11 @@ export default function AdminCustomersPage() {
         body: JSON.stringify({
           name: newCustomerName.trim(),
           phone: newCustomerPhone.trim(),
-          address: newCustomerAddress.trim(),
+          address: scopedAddress,
           customerType: newCustomerCategory,
           deliveryPartnerName: !isUnassigned ? partnerName : undefined,
           deliveryPartnerCode: !isUnassigned ? partnerCode : undefined,
-          route: !isUnassigned ? newCustomerPartner : 'Unassigned',
+          route: !isUnassigned ? newCustomerPartner : branchCity || 'Unassigned',
         }),
       });
 

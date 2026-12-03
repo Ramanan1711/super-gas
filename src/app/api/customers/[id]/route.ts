@@ -88,3 +88,50 @@ export const PATCH = withApiHandler(async (
 
   return successResponse(updated);
 });
+
+export const DELETE = withApiHandler(async (
+  req: NextRequest,
+  context?: { params?: Promise<Record<string, string | string[]>> }
+) => {
+  const auth = await requireAdmin(req);
+  if (!auth.authorized) return auth.response;
+
+  const params = await context?.params;
+  const id = Array.isArray(params?.id) ? params?.id[0] : params?.id;
+  if (!id) {
+    return notFoundResponse('Customer');
+  }
+
+  const existing = await prisma.customer.findFirst({
+    where: { OR: [{ id }, { customerCode: id }] },
+    include: {
+      _count: {
+        select: { invoices: true, deliveryTasks: true, deliveries: true },
+      },
+    },
+  });
+
+  if (!existing) {
+    return notFoundResponse('Customer');
+  }
+
+  const hasHistory =
+    existing._count.invoices > 0 ||
+    existing._count.deliveryTasks > 0 ||
+    existing._count.deliveries > 0;
+
+  if (hasHistory) {
+    const deactivated = await prisma.customer.update({
+      where: { id: existing.id },
+      data: {
+        notes: existing.notes?.includes('[INACTIVE]')
+          ? existing.notes
+          : `[INACTIVE] ${existing.notes || ''}`.trim(),
+      },
+    });
+    return successResponse({ deleted: false, deactivated: true, customer: deactivated });
+  }
+
+  await prisma.customer.delete({ where: { id: existing.id } });
+  return successResponse({ deleted: true, id: existing.id });
+});

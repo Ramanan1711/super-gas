@@ -1264,6 +1264,26 @@ export default function AdminSettingsPage() {
                       className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2 text-slate-900 font-medium focus:bg-white focus:outline-none focus:border-red-500 transition"
                     />
                   </div>
+
+                  <div>
+                    <label className="text-slate-500 font-bold block mb-1">Primary Contact Phone</label>
+                    <input
+                      type="text"
+                      value={agencyForm.contactPhone}
+                      onChange={(e) => setAgencyForm({ ...agencyForm, contactPhone: e.target.value })}
+                      className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2 text-slate-900 font-bold focus:bg-white focus:outline-none focus:border-red-500 transition"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-slate-500 font-bold block mb-1">Support Email Address</label>
+                    <input
+                      type="email"
+                      value={agencyForm.supportEmail}
+                      onChange={(e) => setAgencyForm({ ...agencyForm, supportEmail: e.target.value })}
+                      className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3.5 py-2 text-slate-900 font-medium focus:bg-white focus:outline-none focus:border-red-500 transition"
+                    />
+                  </div>
                 </div>
 
                 <div className="pt-4 flex justify-end">
@@ -1566,10 +1586,10 @@ export default function AdminSettingsPage() {
                 <div className="bg-[#F8FAFC] border border-slate-200/80 rounded-xl p-4 space-y-3">
                   <div className="flex items-center gap-2 text-slate-900 font-extrabold text-sm">
                     <DollarSign className="w-4 h-4 text-emerald-600" />
-                    <span>Expense Auto-Review Limit</span>
+                    <span>Expense Auto-Approval Limit</span>
                   </div>
                   <p className="text-[11px] text-slate-500 font-medium">
-                    Routine fuel/toll expense claims up to this amount are highlighted for rapid single-click audit.
+                    Routine fuel/toll expense claims up to this amount are auto-approved immediately upon submission (set 0 to require manual admin approval for all claims).
                   </p>
                   <div className="relative">
                     <input

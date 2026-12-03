@@ -283,9 +283,6 @@ export default function AdminReportsPage() {
         if (!isMounted) return;
         if (json.success && json.data) {
           setReportsData(json.data);
-          if (json.data.overall?.activities) {
-            setActivitiesState(json.data.overall.activities);
-          }
           const o = json.data.overall?.metrics;
           if (o) {
             setReportMetrics({

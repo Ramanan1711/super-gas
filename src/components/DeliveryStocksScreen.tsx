@@ -155,6 +155,13 @@ export default function DeliveryStocksScreen() {
   // Handle reload / shift return handover submit
   const handleHandoverSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedFilled = parseInt(filledQty || '0', 10) || 0;
+    const parsedEmpty = parseInt(emptyQty || '0', 10) || 0;
+    if (parsedFilled <= 0 && parsedEmpty <= 0) {
+      setToastMsg('Enter at least 1 filled or empty cylinder to submit a request.');
+      setTimeout(() => setToastMsg(null), 3500);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/drivers/requests', {
@@ -164,8 +171,8 @@ export default function DeliveryStocksScreen() {
           type: 'STOCK_TRANSFER',
           transferType,
           productCode: selectedProductCode,
-          filledQuantity: parseInt(filledQty || '0', 10),
-          emptyQuantity: parseInt(emptyQty || '0', 10),
+          filledQuantity: parsedFilled,
+          emptyQuantity: parsedEmpty,
           notes: transferNotes || (transferType === 'LOAD_VEHICLE' ? 'Depot truck reload request' : 'End of shift empty return request'),
         }),
       });
@@ -583,8 +590,8 @@ export default function DeliveryStocksScreen() {
                   className="w-full bg-[#F1F4FA] border-0 rounded-xl px-3.5 py-2.5 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
                 >
                   <option value="19KG_COMM">19.5 KG Commercial LPG (Red)</option>
-                  <option value="47.5KG_COMM">47.5 KG Bulk Jumbo Cylinder</option>
-                  <option value="25KG_IND">25.0 KG Industrial LPG</option>
+                  <option value="47.5KG_IND">47.5 KG Bulk Jumbo Cylinder</option>
+                  <option value="25KG_COMM">25.0 KG Commercial / Industrial LPG</option>
                   <option value="14.2KG_DOM">14.2 KG Domestic LPG</option>
                 </select>
               </div>

@@ -353,92 +353,112 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
           </div>
 
           {/* Card 1: Aadhaar */}
-          <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs space-y-3">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F0F3FF] text-blue-600 flex items-center justify-center shrink-0">
-                  <CreditCard className="w-5 h-5 stroke-[2.2]" />
+          {(() => {
+            const aadhaarDoc = documents.find((d) => d.type === 'AADHAAR');
+            const aadhaarNumber = aadhaarDoc?.docNumber || 'Not on file';
+            const aadhaarVerified = !aadhaarDoc || aadhaarDoc.status === 'VERIFIED';
+            return (
+              <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs space-y-3">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#F0F3FF] text-blue-600 flex items-center justify-center shrink-0">
+                      <CreditCard className="w-5 h-5 stroke-[2.2]" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-900 leading-tight">
+                        Aadhaar / National ID
+                      </h3>
+                      <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                        {aadhaarNumber}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>{aadhaarVerified ? 'Verified' : aadhaarDoc?.status}</span>
+                  </span>
                 </div>
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                    Aadhaar / National ID
-                  </h3>
-                  <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                    •••• •••• 2714
-                  </p>
+
+                <div className="flex items-center justify-between text-[11px] pt-0.5">
+                  <span className="text-slate-500 font-medium">UIDAI Demographic Auth</span>
+                  <span className="text-emerald-700 font-bold">
+                    {aadhaarDoc ? 'Synced Record' : 'On File'}
+                  </span>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedDocPreview({
+                      title: 'Aadhaar / National ID',
+                      refNumber: aadhaarNumber,
+                      issuedBy: aadhaarDoc?.issuedBy || 'Unique Identification Authority of India (UIDAI)',
+                      validity: aadhaarDoc?.validUntil
+                        ? `Valid until ${new Date(aadhaarDoc.validUntil).toLocaleDateString('en-IN')}`
+                        : 'Permanent Demographic Record',
+                      fileUrl: aadhaarDoc?.fileUrl || undefined,
+                    })
+                  }
+                  className="w-full bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 stroke-[2.2]" />
+                  <span>View Record</span>
+                </button>
               </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Verified</span>
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between text-[11px] pt-0.5">
-              <span className="text-slate-500 font-medium">UIDAI Demographic Auth</span>
-              <span className="text-emerald-700 font-bold">Live Active</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                setSelectedDocPreview({
-                  title: 'Aadhaar / National ID',
-                  refNumber: '•••• •••• 2714',
-                  issuedBy: 'Unique Identification Authority of India (UIDAI)',
-                  validity: 'Permanent Demographic Record (Verified)',
-                })
-              }
-              className="w-full bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              <Eye className="w-3.5 h-3.5 stroke-[2.2]" />
-              <span>View Record</span>
-            </button>
-          </div>
+            );
+          })()}
 
           {/* Card 2: PAN */}
-          <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs space-y-3">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#F0F3FF] text-blue-600 flex items-center justify-center shrink-0">
-                  <CreditCard className="w-5 h-5 stroke-[2.2]" />
+          {(() => {
+            const panDoc = documents.find((d) => d.type === 'PAN');
+            const panNumber = panDoc?.docNumber || 'Not on file';
+            const panVerified = !panDoc || panDoc.status === 'VERIFIED';
+            return (
+              <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs space-y-3">
+                <div className="flex items-start justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#F0F3FF] text-blue-600 flex items-center justify-center shrink-0">
+                      <CreditCard className="w-5 h-5 stroke-[2.2]" />
+                    </div>
+                    <div>
+                      <h3 className="text-xs font-bold text-slate-900 leading-tight">
+                        Permanent Account Number (PAN)
+                      </h3>
+                      <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                        {panNumber}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>{panVerified ? 'Verified' : panDoc?.status}</span>
+                  </span>
                 </div>
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                    Permanent Account Number (PAN)
-                  </h3>
-                  <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                    •••• 9241E
-                  </p>
+
+                <div className="flex items-center justify-between text-[11px] pt-0.5">
+                  <span className="text-slate-500 font-medium">NSDL Tax Registry Linked</span>
+                  <span className="text-slate-600 font-semibold">TDS Tier 1 Valid</span>
                 </div>
-              </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Verified</span>
-              </span>
-            </div>
 
-            <div className="flex items-center justify-between text-[11px] pt-0.5">
-              <span className="text-slate-500 font-medium">NSDL Tax Registry Linked</span>
-              <span className="text-slate-600 font-semibold">TDS Tier 1 Valid</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                setSelectedDocPreview({
-                  title: 'Permanent Account Number (PAN)',
-                  refNumber: '•••• 9241E',
-                  issuedBy: 'Income Tax Department (NSDL)',
-                  validity: 'Active Tax Assessment Record',
-                })
-              }
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedDocPreview({
+                      title: 'Permanent Account Number (PAN)',
+                      refNumber: panNumber,
+                      issuedBy: panDoc?.issuedBy || 'Income Tax Department (NSDL)',
+                      validity: 'Active Tax Assessment Record',
+                      fileUrl: panDoc?.fileUrl || undefined,
+                    })
+                  }
               className="w-full bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5 stroke-[2.2]" />
               <span>View Record</span>
             </button>
           </div>
+            );
+          })()}
         </div>
 
         {/* SECTION 2: Driving Certifications */}

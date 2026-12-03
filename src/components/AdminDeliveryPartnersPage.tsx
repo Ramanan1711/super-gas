@@ -593,7 +593,6 @@ export default function AdminDeliveryPartnersPage({
             return {
               ...p,
               filledCylinders: p.filledCylinders + qty,
-              todayDeliveries: p.todayDeliveries + qty,
               custodyLogs: [
                 {
                   id: `log-${Date.now()}`,

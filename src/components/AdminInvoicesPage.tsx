@@ -1249,12 +1249,17 @@ export default function AdminInvoicesPage({
                   <div className="lg:col-span-2 relative">
                     <select
                       value={paymentMethodFilter}
-                      onChange={(e) => setPaymentMethodFilter(e.target.value)}
+                      onChange={(e) => {
+                        setPaymentMethodFilter(e.target.value);
+                        setPaymentsPage(1);
+                      }}
                       className="w-full bg-white border border-slate-200 hover:bg-slate-50 pl-3.5 pr-8 py-2 rounded-xl text-xs font-semibold text-slate-700 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer shadow-2xs"
                     >
-                      <option value="All Methods">All Methods (Cash, UPI)</option>
+                      <option value="All Methods">All Methods (Cash, UPI, Bank)</option>
                       <option value="Cash">Cash Only</option>
                       <option value="UPI">UPI Only</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="Credit Terms">Credit Terms</option>
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
@@ -1833,11 +1838,15 @@ export default function AdminInvoicesPage({
                   <div className="relative">
                     <select
                       value={customerFilter}
-                      onChange={(e) => setCustomerFilter(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerFilter(e.target.value);
+                        setInvoicesPage(1);
+                      }}
                       className="w-full sm:w-auto bg-white border border-slate-200 hover:bg-slate-50 pl-3.5 pr-8 py-2 rounded-xl text-xs font-semibold text-slate-700 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer shadow-2xs"
                     >
                       <option value="All Customers">All Customers</option>
                       <option value="Commercial">Commercial Only</option>
+                      <option value="Industrial">Industrial Only</option>
                       <option value="Domestic">Domestic Only</option>
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

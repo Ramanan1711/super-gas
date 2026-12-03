@@ -408,6 +408,9 @@ export default function DeliveryScreen({
         };
 
         // Update both deliveries list and selectedDelivery to prevent re-submission
+        const wasExistingPending = deliveries.some(
+          (d) => d.id === selectedDelivery.id && d.status === 'PENDING'
+        );
         const createdTaskId = resultJson?.data?.task?.id || selectedDelivery.id;
         setDeliveries((prev) => {
           const exists = prev.some((d) => d.id === selectedDelivery.id);
@@ -423,8 +426,11 @@ export default function DeliveryScreen({
           const isCash = chosenMethod === 'CASH';
           return {
             ...prev,
+            totalDeliveries: wasExistingPending ? prev.totalDeliveries : prev.totalDeliveries + 1,
             completedDeliveries: prev.completedDeliveries + 1,
-            pendingDeliveries: Math.max(0, prev.pendingDeliveries - 1),
+            pendingDeliveries: wasExistingPending
+              ? Math.max(0, prev.pendingDeliveries - 1)
+              : prev.pendingDeliveries,
             emptyCylindersCollected: prev.emptyCylindersCollected + finalEmptyCount,
             totalCollected: prev.totalCollected + finalAmount,
             cashInHand: isCash ? prev.cashInHand + finalAmount : prev.cashInHand,

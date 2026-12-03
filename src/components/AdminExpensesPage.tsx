@@ -136,31 +136,41 @@ export default function AdminExpensesPage() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Real-time KPI summaries computed from database records
+  // Real-time KPI summaries computed from database records (scoped to today)
   const partnerExpensesApprovedToday = useMemo(() => {
     return expenseRecords
-      .filter((r) => r.type === 'delivery' && r.approvalStatus === 'Approved')
+      .filter(
+        (r) =>
+          r.type === 'delivery' &&
+          r.approvalStatus === 'Approved' &&
+          r.expenseDate === todayDateStr
+      )
       .reduce((sum, r) => sum + r.amount, 0);
-  }, [expenseRecords]);
+  }, [expenseRecords, todayDateStr]);
 
   const approvedDriversCount = useMemo(() => {
     const driverCodes = new Set(
       expenseRecords
-        .filter((r) => r.type === 'delivery' && r.approvalStatus === 'Approved')
+        .filter(
+          (r) =>
+            r.type === 'delivery' &&
+            r.approvalStatus === 'Approved' &&
+            r.expenseDate === todayDateStr
+        )
         .map((r) => r.partnerCode)
     );
     return driverCodes.size;
-  }, [expenseRecords]);
+  }, [expenseRecords, todayDateStr]);
 
   const agencyExpensesToday = useMemo(() => {
     return expenseRecords
-      .filter((r) => r.type === 'agency')
+      .filter((r) => r.type === 'agency' && r.expenseDate === todayDateStr)
       .reduce((sum, r) => sum + r.amount, 0);
-  }, [expenseRecords]);
+  }, [expenseRecords, todayDateStr]);
 
   const agencyExpensesCount = useMemo(() => {
-    return expenseRecords.filter((r) => r.type === 'agency').length;
-  }, [expenseRecords]);
+    return expenseRecords.filter((r) => r.type === 'agency' && r.expenseDate === todayDateStr).length;
+  }, [expenseRecords, todayDateStr]);
 
   const totalPendingAmount = useMemo(() => {
     return pendingClaims.reduce((acc, c) => acc + c.amount, 0);
@@ -338,11 +348,16 @@ export default function AdminExpensesPage() {
               amount: c.amount,
               isRedAmount: c.status === 'REJECTED',
               expenseDate: new Date(c.claimDate || c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-              source: 'App Submission',
+              source:
+                typeof c.adminRemark === 'string' && c.adminRemark.includes('Admin')
+                  ? 'Admin Recorded'
+                  : 'App Submission',
               approvalStatus,
               paymentStatus:
                 c.paymentStatus === 'Paid' || c.paymentStatus === 'Paid in Full'
-                  ? 'Paid (Cash)'
+                  ? typeof c.referenceNumber === 'string' && c.referenceNumber.trim()
+                    ? `Paid (${c.referenceNumber})`
+                    : 'Paid (Cash)'
                   : 'Unpaid',
               type: expenseType,
               receiptUrl: c.receiptUrl || null,
@@ -618,6 +633,8 @@ export default function AdminExpensesPage() {
           receiptUrl: uploadedReceiptUrl,
           claimDate: validClaimDateIso,
           paymentStatus: addExpensePaymentStatus,
+          paymentMethod: addExpensePaymentMethod,
+          ledgerTag: addExpenseLedgerTag,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -791,14 +808,16 @@ export default function AdminExpensesPage() {
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setShowAddExpenseModal(true)}
-                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-extrabold text-xs px-4.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
-                  <span>Add Expense</span>
-                </button>
+                {can('expenses.review') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddExpenseModal(true)}
+                    className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-extrabold text-xs px-4.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-4 h-4 stroke-[2.5]" />
+                    <span>Add Expense</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

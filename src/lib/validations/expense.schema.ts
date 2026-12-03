@@ -22,6 +22,8 @@ export const createExpenseSchema = z.object({
   claimDate: z.string().optional(),
   branch: z.string().optional(),
   paymentStatus: z.enum(['Paid', 'Unpaid']).optional(),
+  paymentMethod: z.string().max(60).optional(),
+  ledgerTag: z.string().max(60).optional(),
 });
 
 export const reviewExpenseSchema = z.object({
