@@ -501,9 +501,9 @@ export default function AdminCustomersPage() {
 
       // Partner filter
       if (partnerFilter !== 'All') {
-        if (partnerFilter === 'Rajesh' && !c.deliveryPartner.name.includes('Rajesh')) return false;
-        if (partnerFilter === 'Mohamed Irfan' && !c.deliveryPartner.name.includes('Mohamed Irfan')) return false;
-        if (partnerFilter === 'Suresh' && !c.deliveryPartner.name.includes('Suresh')) return false;
+        if (!c.deliveryPartner.name.toLowerCase().includes(partnerFilter.toLowerCase())) {
+          return false;
+        }
       }
 
       // Assignment filter

@@ -139,31 +139,23 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
     };
   }, []);
 
-  // Derived counts
+  // Derived counts directly from persisted document verification statuses
   const verifiedCount = useMemo(() => {
-    let count = documents.filter((d) => d.status === 'VERIFIED').length;
-    if (pucUpdated && !documents.some((d) => d.type === 'PUC_CERTIFICATE' && d.status === 'VERIFIED')) {
-      count += 1;
-    }
-    if (hazRenewed && !documents.some((d) => d.type === 'HAZARDOUS_LPG' && d.status === 'VERIFIED')) {
-      count += 1;
-    }
-    return count;
-  }, [documents, pucUpdated, hazRenewed]);
+    return documents.filter((d) => d.status === 'VERIFIED').length;
+  }, [documents]);
 
   const pendingCount = useMemo(() => {
     return documents.filter((d) => d.status === 'PENDING_VERIFICATION' || d.status === 'EXPIRING_SOON').length;
   }, [documents]);
 
   const issuesCount = useMemo(() => {
-    const dbIssues = documents.filter(
+    return documents.filter(
       (d) =>
         (d.status === 'EXPIRED' && !(d.type === 'PUC_CERTIFICATE' && pucUpdated)) ||
-        (d.status === 'EXPIRING_SOON' && !(d.type === 'HAZARDOUS_LPG' && hazRenewed)) ||
+        d.status === 'EXPIRING_SOON' ||
         d.status === 'REJECTED'
     ).length;
-    return dbIssues;
-  }, [documents, pucUpdated, hazRenewed]);
+  }, [documents, pucUpdated]);
 
   // Helper date formatters
   const formatDateStr = (dateStr?: string | null, fallback = 'N/A') => {
@@ -526,13 +518,29 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
               </div>
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                  hazRenewed
+                  hazDoc?.status === 'VERIFIED'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                    : 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
+                    : hazRenewed
+                      ? 'bg-amber-50 text-amber-700 border-amber-200/80'
+                      : 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${hazRenewed ? 'bg-emerald-500' : 'bg-indigo-500'}`} />
-                <span>{hazRenewed ? 'Renewed' : 'Expiring Soon'}</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    hazDoc?.status === 'VERIFIED'
+                      ? 'bg-emerald-500'
+                      : hazRenewed
+                        ? 'bg-amber-500'
+                        : 'bg-indigo-500'
+                  }`}
+                />
+                <span>
+                  {hazDoc?.status === 'VERIFIED'
+                    ? 'Verified'
+                    : hazRenewed
+                      ? 'Renewal Requested'
+                      : 'Expiring Soon'}
+                </span>
               </span>
             </div>
 
@@ -562,7 +570,14 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                     title: 'Hazardous LPG Endorsement',
                     refNumber: hazDoc?.docNumber || 'HAZ-LPG-TN-901',
                     issuedBy: hazDoc?.issuedBy || 'PESO (Petroleum & Explosives Safety Organisation)',
-                    validity: hazRenewed ? 'Valid until 10 Nov 2029' : (hazDoc?.validUntil ? `Valid until ${formatDateStr(hazDoc.validUntil)} (Expiring Soon)` : 'Valid until 10 Nov 2026 (Expiring Soon)'),
+                    validity:
+                      hazDoc?.status === 'VERIFIED' && hazDoc?.validUntil
+                        ? `Valid until ${formatDateStr(hazDoc.validUntil)}`
+                        : hazRenewed
+                          ? 'Renewal requested (Pending Admin Verification)'
+                          : hazDoc?.validUntil
+                            ? `Valid until ${formatDateStr(hazDoc.validUntil)} (Expiring Soon)`
+                            : 'Expiring Soon (Renewal Pending)',
                   })
                 }
                 className="flex-1 bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1 transition cursor-pointer"

@@ -149,8 +149,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       : await prisma.depot.findFirst()
     : null;
 
-  const result = await prisma.$transaction(
-    async (tx) => {
+  try {
+    const result = await prisma.$transaction(
+      async (tx) => {
       // Generate collision-proof trip number: TRIP-YYYYMMDD-XXXXXX
       const tripNumber = generateDailyCode('TRIP', shiftDate);
 
@@ -283,17 +284,23 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     });
 
     return { trip: fullTrip, stockTransfer };
-  },
-  { timeout: 20000, maxWait: 10000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-  );
-
-  return successResponse(
-    {
-      message: `Trip ${result.trip?.tripNumber} created with ${result.trip?.tasks.length || 0} sequenced stops.`,
-      ...result,
     },
-    201
-  );
+    { timeout: 20000, maxWait: 10000, isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+
+    return successResponse(
+      {
+        message: `Trip ${result.trip?.tripNumber} created with ${result.trip?.tasks.length || 0} sequenced stops.`,
+        ...result,
+      },
+      201
+    );
+  } catch (err) {
+    if (err instanceof InsufficientStockError) {
+      return badRequestResponse(err.message);
+    }
+    throw err;
+  }
 });
 
 export const PATCH = withApiHandler(async (req: NextRequest) => {
