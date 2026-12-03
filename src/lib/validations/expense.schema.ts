@@ -21,6 +21,7 @@ export const createExpenseSchema = z.object({
   receiptUrl: z.string().optional().nullable(),
   claimDate: z.string().optional(),
   branch: z.string().optional(),
+  paymentStatus: z.enum(['Paid', 'Unpaid']).optional(),
 });
 
 export const reviewExpenseSchema = z.object({

@@ -380,6 +380,10 @@ export default function AdminSettlementsPage() {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           rawSettlements.forEach((s: any) => {
             const isVerified = s.status === 'Verified' || s.rawStatus === 'VERIFIED';
+            const isDiscrepancy =
+              s.rawStatus === 'DIFFERENCE_FOUND' ||
+              s.status === 'Difference Found' ||
+              s.status === 'Discrepancy Found';
             liveRecords.push({
               id: s.id,
               recordId: `SET-${s.id.slice(-6).toUpperCase()}`,
@@ -390,17 +394,22 @@ export default function AdminSettlementsPage() {
               narrative: s.footerStatusText || `Reconciliation for ${s.partnerName}`,
               depotHub: s.depotName || s.depotCode || 'HQ Central',
               amount: s.expectedAmount,
-              amountNote: isVerified ? 'Reconciled & Verified' : `Pending ₹${s.remainingAmount?.toLocaleString('en-IN')}`,
+              amountNote: isVerified
+                ? 'Reconciled & Verified'
+                : isDiscrepancy
+                  ? 'Discrepancy Flagged'
+                  : `Pending ₹${s.remainingAmount?.toLocaleString('en-IN')}`,
               amountNoteType: isVerified ? 'success' : 'danger',
               paymentStatus: isVerified ? 'Paid (Bank)' : 'Unpaid',
-              auditStatus: isVerified ? 'Approved' : 'Pending Audit',
-              hasActionReview: !isVerified,
+              auditStatus: isVerified ? 'Approved' : isDiscrepancy ? 'Rejected' : 'Pending Audit',
+              hasActionReview: !isVerified && !isDiscrepancy,
             });
 
             if (Array.isArray(s.handovers)) {
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               s.handovers.forEach((h: any) => {
                 const eventVerified = h.status === 'Verified';
+                const eventDiscrepancy = h.status === 'Discrepancy Found';
                 liveRecords.push({
                   id: h.id,
                   recordId: h.handoverCode,
@@ -411,11 +420,15 @@ export default function AdminSettlementsPage() {
                   narrative: `Received by ${h.receivedByName || 'Depot Admin'}${h.stampNumber ? ` · Stamp: ${h.stampNumber}` : ''}`,
                   depotHub: s.depotName || s.depotCode || 'HQ Central',
                   amount: h.amount,
-                  amountNote: eventVerified ? 'Verified Vault Drop' : 'Pending Verification',
+                  amountNote: eventVerified
+                    ? 'Verified Vault Drop'
+                    : eventDiscrepancy
+                      ? 'Discrepancy Flagged'
+                      : 'Pending Verification',
                   amountNoteType: eventVerified ? 'success' : 'danger',
                   paymentStatus: eventVerified ? 'Paid (Bank)' : 'Unpaid',
-                  auditStatus: eventVerified ? 'Approved' : 'Pending Audit',
-                  hasActionReview: !eventVerified,
+                  auditStatus: eventVerified ? 'Approved' : eventDiscrepancy ? 'Rejected' : 'Pending Audit',
+                  hasActionReview: !eventVerified && !eventDiscrepancy,
                 });
               });
             }

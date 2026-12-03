@@ -49,7 +49,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const settlements = await prisma.dailySettlement.findMany({
     where,
     include: {
-      partner: true,
+      partner: {
+        include: {
+          depot: { select: { name: true, code: true } },
+        },
+      },
       handovers: {
         orderBy: { handoverTime: 'desc' },
       },
@@ -79,6 +83,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       rawStatus: s.status,
       partnerName: s.partner?.name || 'Delivery Partner',
       partnerCode: s.partner?.partnerCode || 'DP-000',
+      depotName: s.partner?.depot?.name || null,
+      depotCode: s.partner?.depot?.code || null,
       expectedAmount: Number(s.cashExpected),
       handedOverAmount: Number(s.cashHandedOver),
       remainingAmount: remaining,

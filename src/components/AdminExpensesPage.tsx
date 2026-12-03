@@ -584,6 +584,7 @@ export default function AdminExpensesPage() {
           description: descriptionText,
           receiptUrl: uploadedReceiptUrl,
           claimDate: validClaimDateIso,
+          paymentStatus: addExpensePaymentStatus,
         }),
       });
       const json = await res.json().catch(() => ({}));

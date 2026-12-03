@@ -745,6 +745,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     period: periodLabel,
     startDate: from || undefined,
     endDate: to || undefined,
+    branch: branchParam || undefined,
   });
 
   return successResponse({

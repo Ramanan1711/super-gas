@@ -56,7 +56,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const claims = await prisma.expenseClaim.findMany({
     where,
     include: {
-      partner: true,
+      partner: {
+        include: {
+          depot: { select: { name: true, code: true } },
+        },
+      },
       vehicle: true,
       reviewedBy: {
         select: { id: true, name: true, role: true },
@@ -176,6 +180,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const autoApprovalLimit = settings.fleetControls.expenseAutoApprovalLimit ?? 0;
   const isAutoApproved = autoApprovalLimit > 0 && body.amount <= autoApprovalLimit;
 
+  const isAdminPaid = auth.user.role !== 'DELIVERY_PARTNER' && body.paymentStatus === 'Paid';
   const claim = await prisma.expenseClaim.create({
     data: {
       claimNumber,
@@ -186,12 +191,16 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       amount: body.amount,
       description: body.description,
       receiptUrl: body.receiptUrl || null,
-      status: isAutoApproved ? 'APPROVED' : 'PENDING',
-      adminRemark: isAutoApproved
-        ? `Auto-approved within fleet expense limit (≤ ₹${autoApprovalLimit})`
-        : null,
-      reviewedAt: isAutoApproved ? now : null,
-      paymentStatus: 'Unpaid',
+      status: isAdminPaid || isAutoApproved ? 'APPROVED' : 'PENDING',
+      adminRemark: isAdminPaid
+        ? 'Recorded & paid by Admin'
+        : isAutoApproved
+          ? `Auto-approved within fleet expense limit (≤ ₹${autoApprovalLimit})`
+          : null,
+      reviewedById: isAdminPaid ? auth.user.id : null,
+      reviewedAt: isAdminPaid || isAutoApproved ? now : null,
+      paymentStatus: isAdminPaid ? 'Paid in Full' : 'Unpaid',
+      disbursedAmount: isAdminPaid ? body.amount : 0,
       claimDate: body.claimDate ? new Date(body.claimDate) : now,
     },
     include: {
