@@ -489,6 +489,18 @@ export const POST = withApiHandler(async (
       });
     }
 
+    const amount =
+      body.amountCollected !== undefined ? validatedInput.amountCollected : (validatedInput.amount ?? 0);
+
+    const resolvedItems = await resolveCompletionItems(
+      validatedInput.items,
+      [],
+      validatedInput.quantity,
+      validatedInput.emptyCollected,
+      amount
+    );
+    if (!resolvedItems) return notFoundResponse('Cylinder Product');
+
     const existingTaskCount = await prisma.deliveryTask.count({
       where: { tripId: activeTrip.id },
     });
@@ -503,27 +515,24 @@ export const POST = withApiHandler(async (
       },
     });
 
-    const amount =
-      body.amountCollected !== undefined ? validatedInput.amountCollected : (validatedInput.amount ?? 0);
-
-    const resolvedItems = await resolveCompletionItems(
-      validatedInput.items,
-      [],
-      validatedInput.quantity,
-      validatedInput.emptyCollected,
-      amount
-    );
-    if (!resolvedItems) return notFoundResponse('Cylinder Product');
-
-    const result = await DeliveryTransactionService.completeDelivery({
-      taskId: adhocTask.id,
-      items: resolvedItems,
-      paymentMethod: validatedInput.paymentMethod,
-      amountCollected: amount,
-      paymentReference: validatedInput.paymentReference,
-      gstRequired: validatedInput.gstRequired,
-      notes: validatedInput.notes,
-    });
+    let result;
+    try {
+      result = await DeliveryTransactionService.completeDelivery({
+        taskId: adhocTask.id,
+        items: resolvedItems,
+        paymentMethod: validatedInput.paymentMethod,
+        amountCollected: amount,
+        paymentReference: validatedInput.paymentReference,
+        gstRequired: validatedInput.gstRequired,
+        notes: validatedInput.notes,
+      });
+    } catch (err) {
+      await prisma.deliveryTask.delete({ where: { id: adhocTask.id } }).catch(() => null);
+      if (err instanceof InsufficientStockError) {
+        return badRequestResponse(err.message);
+      }
+      throw err;
+    }
 
     return successResponse({
       message: 'Ad-hoc customer delivery completed and reconciled with customer ledger & inventory.',

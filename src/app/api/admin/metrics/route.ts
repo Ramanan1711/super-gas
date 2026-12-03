@@ -226,7 +226,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const totalVehicleCylinders = totalVehicleFilled + totalVehicleEmpty;
   const cylindersInCirculation = totalDepotCylinders + totalVehicleCylinders + customerHolding;
 
-  const totalRevenue = invoiceAgg._sum.totalAmount ?? invoiceAgg._sum.paidAmount ?? 0;
+  const totalRevenue = Number(invoiceAgg._sum.totalAmount ?? invoiceAgg._sum.paidAmount ?? 0);
   const todayInvoicesCount = invoiceAgg._count.id ?? 0;
   const todayCollection = Number(todaySettlement._sum.cashHandedOver ?? 0);
   const activeVehicles = totalVehicles;
@@ -319,8 +319,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const completionRate = totalDeliv > 0 ? Math.round((completedDeliveries / totalDeliv) * 100) : 0;
 
   // Live financial & operational summaries
-  const upiCollected = digitalPaymentsAgg._sum.amount ?? 0;
-  const totalOutstanding = outstandingAgg._sum.currentBalance ?? 0;
+  const upiCollected = Number(digitalPaymentsAgg._sum.amount ?? 0);
+  const totalOutstanding = Number(outstandingAgg._sum.currentBalance ?? 0);
 
   let expensesToday = 0;
   let pendingTotal = 0;
