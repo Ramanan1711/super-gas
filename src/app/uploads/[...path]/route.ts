@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs/promises';
 import { prisma } from '@/lib/prisma';
-import { requireAuth } from '@/lib/api-middleware';
+import { requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { isObjectStorageConfigured, getSignedDownloadUrl } from '@/lib/object-storage';
 
 const MIME_MAP: Record<string, string> = {
@@ -27,6 +27,29 @@ export async function GET(
   }
 
   const objectKey = segments.join('/');
+
+  if (auth.user.role === 'DELIVERY_PARTNER') {
+    const partner = await getPartnerForUser(auth.user.id);
+    if (!partner) {
+      return new NextResponse('Forbidden', { status: 403 });
+    }
+    const isGeneralUpload = segments[0] === 'general';
+    if (!isGeneralUpload) {
+      const [ownedDoc, ownedExpense] = await Promise.all([
+        prisma.partnerDocument.findFirst({
+          where: { partnerId: partner.id, fileUrl: { endsWith: objectKey } },
+          select: { id: true },
+        }),
+        prisma.expenseClaim.findFirst({
+          where: { partnerId: partner.id, receiptUrl: { endsWith: objectKey } },
+          select: { id: true },
+        }),
+      ]);
+      if (!ownedDoc && !ownedExpense) {
+        return new NextResponse('Forbidden', { status: 403 });
+      }
+    }
+  }
 
   // 1. Serve via short-lived signed URL when S3-compatible object storage is configured
   if (isObjectStorageConfigured()) {

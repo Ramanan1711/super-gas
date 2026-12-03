@@ -60,11 +60,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const res = successResponse({
     message: 'Password updated successfully. All other sessions have been signed out.',
   });
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim();
+  const isHttps = req.nextUrl.protocol === 'https:' || forwardedProto === 'https';
   res.cookies.set('auth_token', newToken, {
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.NODE_ENV === 'production' && isHttps,
     maxAge: 60 * 60 * 24 * 7,
   });
 

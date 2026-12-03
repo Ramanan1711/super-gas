@@ -108,8 +108,11 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   const res = successResponse(sessionData, 200);
 
-  // Set session cookies (valid for 7 days)
-  const isProd = process.env.NODE_ENV === 'production';
+  // Set session cookies (valid for 7 days). Only set Secure when actually served over HTTPS
+  // so plain-HTTP local/LAN `next start` demos do not silently drop cookies.
+  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0].trim();
+  const isHttps = req.nextUrl.protocol === 'https:' || forwardedProto === 'https';
+  const isProd = process.env.NODE_ENV === 'production' && isHttps;
   const cookieOptions = {
     path: '/',
     httpOnly: false,
