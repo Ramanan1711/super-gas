@@ -15,6 +15,23 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const whereClause: any = { status: 'COMPLETED' };
   if (customerId) {
     whereClause.customerId = customerId;
+  } else if (filter && filter !== 'All') {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (filter === 'Today') {
+      whereClause.deliveredAt = { gte: startOfToday };
+    } else if (filter === 'Yesterday') {
+      const startOfYesterday = new Date(startOfToday);
+      startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+      whereClause.deliveredAt = { gte: startOfYesterday, lt: startOfToday };
+    } else if (filter === 'Last 7 Days') {
+      const sevenDaysAgo = new Date(startOfToday);
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      whereClause.deliveredAt = { gte: sevenDaysAgo };
+    } else if (filter === 'This Month') {
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      whereClause.deliveredAt = { gte: startOfMonth };
+    }
   }
   if (auth.user.role === 'DELIVERY_PARTNER') {
     const partner = await getPartnerForUser(auth.user.id);

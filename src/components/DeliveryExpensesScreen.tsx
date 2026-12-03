@@ -34,6 +34,11 @@ interface ExpenseClaim {
   description?: string;
   referenceOrNote?: string;
   hasReceipt?: boolean;
+  receiptUrl?: string;
+  reviewedBy?: string;
+  adminRemarks?: string;
+  disbursedAmount?: number;
+  referenceNumber?: string;
   vanInfo?: string;
 }
 
@@ -49,7 +54,7 @@ export default function DeliveryExpensesScreen() {
 
   // New expense form state matching Figma design
   const [newCategory, setNewCategory] = useState<'Fuel / Petrol' | 'Vehicle Maintenance' | 'Food / Allowance' | 'Parking Charges' | 'Mobile / Data' | 'Other'>('Fuel / Petrol');
-  const [newExpenseDate, setNewExpenseDate] = useState('24/ 10/ 2026');
+  const [newExpenseDate, setNewExpenseDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [assignedVehicle, setAssignedVehicle] = useState('TN 58 AX 4821');
   const [newAmount, setNewAmount] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -94,6 +99,11 @@ export default function DeliveryExpensesScreen() {
             paymentStatus: c.paymentStatus || 'Unpaid',
             description: c.description,
             hasReceipt: Boolean(c.receiptUrl),
+            receiptUrl: c.receiptUrl || undefined,
+            reviewedBy: c.reviewedBy?.name || undefined,
+            adminRemarks: c.adminRemark || undefined,
+            disbursedAmount: c.disbursedAmount !== undefined ? Number(c.disbursedAmount) : undefined,
+            referenceNumber: c.referenceNumber || undefined,
             vanInfo: c.vehicle?.regNumber ? `Van (${c.vehicle.regNumber})` : undefined,
           };
         });
@@ -153,6 +163,11 @@ export default function DeliveryExpensesScreen() {
               paymentStatus: c.paymentStatus || 'Unpaid',
               description: c.description,
               hasReceipt: Boolean(c.receiptUrl),
+              receiptUrl: c.receiptUrl || undefined,
+              reviewedBy: c.reviewedBy?.name || undefined,
+              adminRemarks: c.adminRemark || undefined,
+              disbursedAmount: c.disbursedAmount !== undefined ? Number(c.disbursedAmount) : undefined,
+              referenceNumber: c.referenceNumber || undefined,
               vanInfo: c.vehicle?.regNumber ? `Van (${c.vehicle.regNumber})` : undefined,
             };
           });
@@ -222,6 +237,10 @@ export default function DeliveryExpensesScreen() {
       }
 
       // 3. Post to /api/expenses
+      const parsedDate = newExpenseDate ? new Date(newExpenseDate) : null;
+      const validClaimDate =
+        parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : undefined;
+
       const res = await fetch('/api/expenses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -232,6 +251,7 @@ export default function DeliveryExpensesScreen() {
           amount: numericAmount,
           description: newDesc.trim() || `${newCategory} expense claim submitted by driver`,
           receiptUrl,
+          claimDate: validClaimDate,
         }),
       });
 
@@ -330,8 +350,15 @@ export default function DeliveryExpensesScreen() {
           dateStr: selectedClaimForDetail.dateStr,
           status: selectedClaimForDetail.status,
           settlementStatus: selectedClaimForDetail.paymentStatus === 'Paid - Depot UPI' ? 'Paid Full' : selectedClaimForDetail.paymentStatus,
-          vehicle: selectedClaimForDetail.vanInfo || 'Van 03 (TN 58 AX 4821)',
-          description: selectedClaimForDetail.description || 'Brake pad replacement & emergency tyre puncture repair during Madurai North commercial delivery run.',
+          vehicle: selectedClaimForDetail.vanInfo || assignedVehicle,
+          description: selectedClaimForDetail.description || `${selectedClaimForDetail.category} expense claim`,
+          reviewedBy: selectedClaimForDetail.reviewedBy,
+          adminRemarks: selectedClaimForDetail.adminRemarks,
+          disbursedAmount: selectedClaimForDetail.disbursedAmount,
+          referenceUtr: selectedClaimForDetail.referenceNumber,
+          fileName: selectedClaimForDetail.receiptUrl
+            ? selectedClaimForDetail.receiptUrl.split('/').pop()?.split('?')[0] || 'Receipt Attached'
+            : undefined,
         }}
         onBack={() => setSelectedClaimForDetail(null)}
       />
@@ -782,20 +809,19 @@ export default function DeliveryExpensesScreen() {
                   </label>
                   <div className="relative">
                     <input
-                      type="text"
+                      type="date"
                       value={newExpenseDate}
                       onChange={(e) => setNewExpenseDate(e.target.value)}
-                      placeholder="24/ 10/ 2026"
                       className="w-full bg-[#EEF2FF] text-slate-900 text-xs font-semibold rounded-xl px-4 py-3 pr-9 focus:outline-none focus:ring-2 focus:ring-red-500"
                     />
                     <Calendar className="w-4 h-4 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none stroke-[2]" />
                   </div>
                 </div>
 
-                {/* Assigned Vechcle */}
+                {/* Assigned Vehicle */}
                 <div>
                   <label className="text-xs font-bold text-slate-900 mb-1.5 block">
-                    Assigned Vechcle
+                    Assigned Vehicle
                   </label>
                   <input
                     type="text"

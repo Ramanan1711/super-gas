@@ -35,12 +35,19 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
   const [showSettlementsPage, setShowSettlementsPage] = useState(false);
   const [showExpensesPage, setShowExpensesPage] = useState(false);
   const [activeModal, setActiveModal] = useState<'LANGUAGE' | 'END_SHIFT' | null>(null);
-  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'ta'>('ta');
-  const [shiftSummary, setShiftSummary] = useState({
+  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'ta'>('en');
+  const [shiftSummary, setShiftSummary] = useState<{
+    completedDeliveries: number;
+    totalDeliveries: number;
+    emptyCylinders: number;
+    cashOnHand: number;
+    remainingBalance: number | null;
+  }>({
     completedDeliveries: 0,
     totalDeliveries: 0,
     emptyCylinders: 0,
     cashOnHand: 0,
+    remainingBalance: null,
   });
   const [driverProfile, setDriverProfile] = useState<{
     name: string;
@@ -76,12 +83,16 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
   const handleConfirmHandover = async () => {
     try {
       setIsSubmittingHandover(true);
+      const handoverAmount =
+        shiftSummary.remainingBalance !== null
+          ? shiftSummary.remainingBalance
+          : Number(shiftSummary.cashOnHand) || 0;
       const res = await fetch('/api/settlements/handover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           partnerCode: driverProfile.partnerCode,
-          amount: Number(shiftSummary.cashOnHand) || 0,
+          amount: handoverAmount,
           dropType: 'END_OF_SHIFT',
           receivedByName: 'Depot Vault Admin',
         }),
@@ -125,19 +136,28 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
   }, []);
 
   React.useEffect(() => {
-    fetch('/api/deliveries')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data?.stats) {
-          setShiftSummary({
-            completedDeliveries: data.stats.completedDeliveries ?? 0,
-            totalDeliveries: data.stats.totalDeliveries ?? 0,
-            emptyCylinders: data.stats.emptyCylindersCollected ?? 0,
-            cashOnHand: data.stats.cashInHand ?? 0,
-          });
+    Promise.all([
+      fetch('/api/deliveries').then((r) => r.json()).catch(() => null),
+      fetch('/api/settlements/today').then((r) => r.json()).catch(() => null),
+    ]).then(([delivData, settleData]) => {
+      try {
+        const savedLang = window.localStorage.getItem('sg_driver_lang');
+        if (savedLang === 'en' || savedLang === 'ta') {
+          setSelectedLanguage(savedLang);
         }
-      })
-      .catch(() => {});
+      } catch {
+        // ignore storage error
+      }
+      const stats = delivData?.stats;
+      const rem = settleData?.data?.settlement?.remainingBalance;
+      setShiftSummary((prev) => ({
+        completedDeliveries: stats?.completedDeliveries ?? prev.completedDeliveries,
+        totalDeliveries: stats?.totalDeliveries ?? prev.totalDeliveries,
+        emptyCylinders: stats?.emptyCylindersCollected ?? prev.emptyCylinders,
+        cashOnHand: stats?.cashInHand ?? prev.cashOnHand,
+        remainingBalance: rem !== undefined ? Number(rem) : prev.remainingBalance,
+      }));
+    });
   }, []);
 
   if (showProfilePage) {
@@ -420,7 +440,13 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
                 type="button"
                 onClick={() => {
                   setSelectedLanguage('en');
+                  try {
+                    window.localStorage.setItem('sg_driver_lang', 'en');
+                  } catch {
+                    // ignore
+                  }
                   setActiveModal(null);
+                  showToast('Preferred app language set to English (UK)');
                 }}
                 className={`w-full p-3 rounded-xl border flex items-center justify-between transition cursor-pointer ${
                   selectedLanguage === 'en'
@@ -436,7 +462,13 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
                 type="button"
                 onClick={() => {
                   setSelectedLanguage('ta');
+                  try {
+                    window.localStorage.setItem('sg_driver_lang', 'ta');
+                  } catch {
+                    // ignore
+                  }
                   setActiveModal(null);
+                  showToast('Preferred app language set to தமிழ் (Tamil)');
                 }}
                 className={`w-full p-3 rounded-xl border flex items-center justify-between transition cursor-pointer ${
                   selectedLanguage === 'ta'
@@ -483,7 +515,9 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Cash to be Handed Over:</span>
-                <span className="font-bold text-emerald-700">₹{shiftSummary.cashOnHand.toLocaleString('en-IN')}</span>
+                <span className="font-bold text-emerald-700">
+                  ₹{(shiftSummary.remainingBalance ?? shiftSummary.cashOnHand).toLocaleString('en-IN')}
+                </span>
               </div>
             </div>
 

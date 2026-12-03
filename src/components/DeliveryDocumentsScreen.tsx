@@ -493,7 +493,10 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
             <button
               type="button"
-              onClick={() => setStatusCheckDoc('Commercial DL (LMV / HMV)')}
+              onClick={async () => {
+                await fetchDocuments();
+                showToast('Commercial DL (LMV / HMV) status synced from agency registry');
+              }}
               className="w-full bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5 stroke-[2.2]" />
@@ -638,7 +641,10 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
             <button
               type="button"
-              onClick={() => setStatusCheckDoc('RC - Tata Ace Gold Diesel')}
+              onClick={async () => {
+                await fetchDocuments();
+                showToast('RC status synced from agency registry');
+              }}
               className="w-full bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5 stroke-[2.2]" />
@@ -677,7 +683,10 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
             <button
               type="button"
-              onClick={() => setStatusCheckDoc('Commercial Fleet Insurance')}
+              onClick={async () => {
+                await fetchDocuments();
+                showToast('Commercial Fleet Insurance status synced from agency registry');
+              }}
               className="w-full bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5 stroke-[2.2]" />
@@ -703,30 +712,50 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
               </div>
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                  pucUpdated
+                  pucDoc?.status === 'VERIFIED'
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                    : 'bg-rose-50 text-rose-700 border-rose-200/80'
+                    : pucUpdated || pucDoc?.status === 'PENDING_VERIFICATION'
+                      ? 'bg-amber-50 text-amber-700 border-amber-200/80'
+                      : 'bg-rose-50 text-rose-700 border-rose-200/80'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${pucUpdated ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                <span>{pucUpdated ? 'Verified' : 'Expired'}</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    pucDoc?.status === 'VERIFIED'
+                      ? 'bg-emerald-500'
+                      : pucUpdated || pucDoc?.status === 'PENDING_VERIFICATION'
+                        ? 'bg-amber-500'
+                        : 'bg-rose-500'
+                  }`}
+                />
+                <span>
+                  {pucDoc?.status === 'VERIFIED'
+                    ? 'Verified'
+                    : pucUpdated || pucDoc?.status === 'PENDING_VERIFICATION'
+                      ? 'Pending Verification'
+                      : 'Expired'}
+                </span>
               </span>
             </div>
 
             {/* Parivahan Alert Notice Box */}
-            {!pucUpdated ? (
+            {pucDoc?.status === 'VERIFIED' ? (
+              <div className="bg-emerald-50 rounded-xl p-3 text-[11px] text-emerald-800 font-medium">
+                Renewed PUC Certificate verified in registry. Valid until {formatDateStr(pucDoc?.validUntil, '18 Nov 2027')}.
+              </div>
+            ) : pucUpdated || pucDoc?.status === 'PENDING_VERIFICATION' ? (
+              <div className="bg-amber-50 rounded-xl p-3 border border-amber-100 text-[11px] text-amber-800 font-medium">
+                PUC Certificate ({pucNumber}) submitted and awaiting Depot Admin verification.
+              </div>
+            ) : (
               <div className="bg-[#FFF1F2] rounded-xl p-3 border border-rose-100 space-y-1">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-900">
                   <AlertCircle className="w-3.5 h-3.5 text-rose-600 stroke-[2.2]" />
                   <span>Parivahan Registry Notice</span>
                 </div>
                 <p className="text-[11px] text-rose-800 leading-relaxed font-normal">
-                  PUC emission record for {vehicleReg} expired on Parivahan central server on 22 Oct 2026. Complete automated center test and enter renewed test certificate ID.
+                  PUC emission record for {vehicleReg} is expired. Complete emission test and submit renewed certificate ID.
                 </p>
-              </div>
-            ) : (
-              <div className="bg-emerald-50 rounded-xl p-3 text-[11px] text-emerald-800 font-medium">
-                Renewed PUC Certificate validated on Parivahan database. Valid until {formatDateStr(pucDoc?.validUntil, '18 Nov 2027')}.
               </div>
             )}
 
