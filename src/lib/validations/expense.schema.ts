@@ -20,6 +20,7 @@ export const createExpenseSchema = z.object({
   description: z.string().min(3, 'Detailed description is required').max(500),
   receiptUrl: z.string().optional().nullable(),
   claimDate: z.string().optional(),
+  branch: z.string().optional(),
 });
 
 export const reviewExpenseSchema = z.object({

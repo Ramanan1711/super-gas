@@ -108,20 +108,39 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     partner = await getPartnerForUser(auth.user.id);
   } else {
     const partnerCode = body.partnerCode || (partnerId && partnerId.startsWith('DP-') ? partnerId : undefined);
-    if (!partnerCode && (!partnerId || partnerId.startsWith('DP-'))) {
-      return notFoundResponse('Delivery partner');
+    if (partnerCode || (partnerId && !partnerId.startsWith('DP-'))) {
+      partner = await prisma.deliveryPartner.findFirst({
+        where: {
+          OR: [
+            ...(partnerId && !partnerId.startsWith('DP-') ? [{ id: partnerId }] : []),
+            ...(partnerCode ? [{ partnerCode }] : []),
+          ],
+        },
+        include: {
+          assignedVehicle: true,
+        },
+      });
+    } else {
+      // Admin-recorded Agency / Other expenses without a specific driver:
+      // attach to the branch's primary active partner (or first active partner) for ledger custody.
+      const depot = await resolveBranchDepot(body.branch);
+      partner = await prisma.deliveryPartner.findFirst({
+        where: {
+          status: 'ACTIVE',
+          ...(depot ? { depotId: depot.id } : {}),
+        },
+        include: {
+          assignedVehicle: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      if (!partner) {
+        partner = await prisma.deliveryPartner.findFirst({
+          include: { assignedVehicle: true },
+          orderBy: { createdAt: 'asc' },
+        });
+      }
     }
-    partner = await prisma.deliveryPartner.findFirst({
-      where: {
-        OR: [
-          ...(partnerId && !partnerId.startsWith('DP-') ? [{ id: partnerId }] : []),
-          ...(partnerCode ? [{ partnerCode }] : []),
-        ],
-      },
-      include: {
-        assignedVehicle: true,
-      },
-    });
   }
 
   if (!partner) {

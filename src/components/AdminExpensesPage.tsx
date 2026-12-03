@@ -126,6 +126,8 @@ export default function AdminExpensesPage() {
   const [showPaymentMethodsDropdown, setShowPaymentMethodsDropdown] = useState(false);
   const [addExpensePurpose, setAddExpensePurpose] = useState('');
   const [uploadedReceiptFileName, setUploadedReceiptFileName] = useState<string | null>(null);
+  const [uploadedReceiptUrl, setUploadedReceiptUrl] = useState<string | null>(null);
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -289,17 +291,36 @@ export default function AdminExpensesPage() {
           // Full expense table records
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const records: ExpenseRecord[] = dbClaims.map((c: any) => {
-            const partnerName = c.partner?.name || 'Delivery Partner';
-            const partnerCode = c.partner?.partnerCode || '—';
+            const rawLabel = (c.categoryLabel || '').toLowerCase();
             const rawCat = (c.category || '').toLowerCase();
             let cat: ExpenseRecord['category'] = 'Fuel';
-            if (rawCat.includes('repair')) cat = 'Vehicle Repair';
-            else if (rawCat.includes('maint')) cat = 'Maintenance';
-            else if (rawCat.includes('park')) cat = 'Parking';
-            else if (rawCat.includes('util')) cat = 'Utilities';
-            else if (rawCat.includes('rent')) cat = 'Rent';
-            else if (rawCat.includes('supply') || rawCat.includes('supplies')) cat = 'Supplies';
-            else if (rawCat.includes('other')) cat = 'Other';
+            if (rawLabel.includes('repair') || rawCat.includes('repair')) cat = 'Vehicle Repair';
+            else if (rawLabel.includes('maint') || rawCat.includes('maint')) cat = 'Maintenance';
+            else if (rawLabel.includes('park') || rawCat.includes('park')) cat = 'Parking';
+            else if (rawLabel.includes('util') || rawCat.includes('util')) cat = 'Utilities';
+            else if (rawLabel.includes('rent') || rawCat.includes('rent')) cat = 'Rent';
+            else if (rawLabel.includes('supply') || rawLabel.includes('supplies') || rawCat.includes('supplies')) cat = 'Supplies';
+            else if (rawLabel.includes('other') || rawCat.includes('other')) cat = 'Other';
+
+            let expenseType: ExpenseRecord['type'] = 'delivery';
+            if (rawLabel.startsWith('agency') || ['Utilities', 'Rent', 'Supplies'].includes(cat)) {
+              expenseType = 'agency';
+            } else if (rawLabel.startsWith('other') || cat === 'Other') {
+              expenseType = 'other';
+            }
+
+            const partnerName =
+              expenseType === 'agency'
+                ? 'Agency Operations'
+                : expenseType === 'other'
+                  ? 'General / Other'
+                  : c.partner?.name || 'Delivery Partner';
+            const partnerCode =
+              expenseType === 'agency'
+                ? 'AGENCY'
+                : expenseType === 'other'
+                  ? 'OTHER'
+                  : c.partner?.partnerCode || '—';
 
             let approvalStatus: ExpenseRecord['approvalStatus'] = 'Pending Approval';
             if (c.status === 'APPROVED') approvalStatus = 'Approved';
@@ -318,7 +339,7 @@ export default function AdminExpensesPage() {
               source: 'App Submission',
               approvalStatus,
               paymentStatus: c.paymentStatus === 'Paid' ? 'Paid (Cash)' : 'Unpaid',
-              type: 'delivery',
+              type: expenseType,
               receiptUrl: c.receiptUrl || null,
             };
           });
@@ -441,54 +462,86 @@ export default function AdminExpensesPage() {
         : undefined;
 
     const descriptionText =
-      addExpensePurpose || (addExpenseType === 'Others' ? addCustomExpenseName : `${addExpenseVendor} payment`);
+      addExpensePurpose.trim() ||
+      (addExpenseType === 'Others'
+        ? addCustomExpenseName.trim() || 'Other operational expense'
+        : addExpenseVendor.trim()
+          ? `${addExpenseVendor.trim()} payment`
+          : `${addExpenseType} operational expense`);
+
+    if (addExpenseType === 'Delivery Partner' && !partnerCode) {
+      triggerToast('Please select or enter a delivery partner (e.g. Suresh Babu (DP-003)).');
+      return;
+    }
+
+    const mappedType: ExpenseRecord['type'] =
+      addExpenseType === 'Agency' ? 'agency' : addExpenseType === 'Others' ? 'other' : 'delivery';
+    const mappedCategoryLabel =
+      addExpenseType === 'Agency'
+        ? `Agency · ${addExpenseVendor.trim() || 'Utilities'}`
+        : addExpenseType === 'Others'
+          ? `Other · ${addCustomExpenseName.trim() || 'Miscellaneous'}`
+          : 'Fuel';
+    const parsedClaimDate = addExpenseDate ? new Date(addExpenseDate) : null;
+    const validClaimDateIso =
+      parsedClaimDate && !Number.isNaN(parsedClaimDate.getTime())
+        ? parsedClaimDate.toISOString()
+        : undefined;
 
     try {
-      if (partnerCode) {
-        const res = await fetch('/api/expenses', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            partnerCode,
-            category: addExpenseType === 'Agency' ? 'OTHER' : 'FUEL_PETROL',
-            categoryLabel: addExpenseType === 'Agency' ? 'Utilities' : 'Fuel',
-            amount: amt,
-            description: descriptionText,
-            claimDate: addExpenseDate ? new Date(addExpenseDate).toISOString() : undefined,
-          }),
-        });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok || !json.success) {
-          triggerToast(json.error?.message || 'Failed to save expense to database.');
-          return;
-        }
-        const saved = json.data?.claim;
-        const newRecord: ExpenseRecord = {
-          id: saved?.id || `exp-${Date.now()}`,
-          expenseId: saved?.claimNumber || `EXP-REC-${Date.now().toString().slice(-6)}`,
-          partnerName,
-          partnerCode,
-          category: saved?.categoryLabel || 'Fuel',
-          description: saved?.description || descriptionText,
-          amount: saved?.amount ?? amt,
-          expenseDate: addExpenseDate || todayDateStr,
-          source: 'Admin Recorded',
-          approvalStatus: saved?.status === 'APPROVED' ? 'Approved' : 'Pending Approval',
-          paymentStatus:
-            addExpensePaymentStatus === 'Paid'
-              ? addExpensePaymentMethod.includes('Bank')
-                ? 'Reimbursed (Bank)'
-                : 'Paid (Cash)'
-              : 'Unpaid',
-          type: 'delivery',
-        };
-        setExpenseRecords((prev) => [newRecord, ...prev]);
-        setShowAddExpenseModal(false);
-        triggerToast(`Saved expense ${newRecord.expenseId} (₹${amt.toLocaleString('en-IN')}) to database`);
+      const res = await fetch('/api/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(partnerCode ? { partnerCode } : {}),
+          ...(selectedBranch !== 'ALL' ? { branch: selectedBranch } : {}),
+          category: addExpenseType === 'Delivery Partner' ? 'FUEL_PETROL' : 'OTHER',
+          categoryLabel: mappedCategoryLabel,
+          amount: amt,
+          description: descriptionText,
+          receiptUrl: uploadedReceiptUrl,
+          claimDate: validClaimDateIso,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        triggerToast(json.error?.message || 'Failed to save expense to database.');
         return;
       }
-
-      triggerToast('Please select a delivery partner to record an expense claim in the database.');
+      const saved = json.data?.claim;
+      const newRecord: ExpenseRecord = {
+        id: saved?.id || `exp-${Date.now()}`,
+        expenseId: saved?.claimNumber || `EXP-REC-${Date.now().toString().slice(-6)}`,
+        partnerName,
+        partnerCode: partnerCode || (mappedType === 'agency' ? 'AGENCY' : 'OTHER'),
+        category:
+          mappedType === 'agency'
+            ? 'Utilities'
+            : mappedType === 'other'
+              ? 'Other'
+              : 'Fuel',
+        description: saved?.description || descriptionText,
+        amount: saved?.amount ?? amt,
+        expenseDate: addExpenseDate || todayDateStr,
+        source: 'Admin Recorded',
+        approvalStatus: saved?.status === 'APPROVED' ? 'Approved' : 'Pending Approval',
+        paymentStatus:
+          addExpensePaymentStatus === 'Paid'
+            ? addExpensePaymentMethod.includes('Bank')
+              ? 'Reimbursed (Bank)'
+              : 'Paid (Cash)'
+            : 'Unpaid',
+        type: mappedType,
+        receiptUrl: saved?.receiptUrl || uploadedReceiptUrl,
+      };
+      setExpenseRecords((prev) => [newRecord, ...prev]);
+      setUploadedReceiptFileName(null);
+      setUploadedReceiptUrl(null);
+      setAddExpenseAmount('');
+      setAddExpensePurpose('');
+      setAddCustomExpenseName('');
+      setShowAddExpenseModal(false);
+      triggerToast(`Saved expense ${newRecord.expenseId} (₹${amt.toLocaleString('en-IN')}) to database`);
     } catch (err) {
       triggerToast(err instanceof Error ? err.message : 'Network error saving expense.');
     }
@@ -1602,10 +1655,27 @@ export default function AdminExpensesPage() {
                     type="file"
                     className="hidden"
                     accept="image/png,image/jpeg,application/pdf"
-                    onChange={(e) => {
-                      if (e.target.files && e.target.files[0]) {
-                        setUploadedReceiptFileName(e.target.files[0].name);
-                        triggerToast(`Attached receipt: ${e.target.files[0].name}`);
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setUploadedReceiptFileName(file.name);
+                      setIsUploadingReceipt(true);
+                      try {
+                        const fd = new FormData();
+                        fd.append('file', file);
+                        fd.append('folder', 'receipts');
+                        const uploadRes = await fetch('/api/upload', { method: 'POST', body: fd });
+                        const uploadJson = await uploadRes.json().catch(() => ({}));
+                        if (!uploadRes.ok || !uploadJson.success) {
+                          throw new Error(uploadJson.error?.message || 'Receipt upload failed');
+                        }
+                        setUploadedReceiptUrl(uploadJson.data?.signedUrl || uploadJson.data?.fileUrl || null);
+                        triggerToast(`Uploaded receipt: ${file.name}`);
+                      } catch (err) {
+                        setUploadedReceiptUrl(null);
+                        triggerToast(err instanceof Error ? err.message : 'Failed to upload receipt');
+                      } finally {
+                        setIsUploadingReceipt(false);
                       }
                     }}
                   />
@@ -1615,7 +1685,11 @@ export default function AdminExpensesPage() {
                     <path d="m16 16-4-4-4 4" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                   <p className="text-sm font-black text-slate-900">
-                    {uploadedReceiptFileName ? uploadedReceiptFileName : 'Click to upload or drag receipt file'}
+                    {isUploadingReceipt
+                      ? 'Uploading receipt...'
+                      : uploadedReceiptFileName
+                        ? uploadedReceiptFileName
+                        : 'Click to upload or drag receipt file'}
                   </p>
                   <p className="text-[11px] text-slate-500 font-medium mt-0.5">
                     PNG, JPG, PDF upto 10 MB
@@ -1634,9 +1708,10 @@ export default function AdminExpensesPage() {
                 </button>
                 <button
                   type="submit"
-                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-extrabold text-xs px-6 py-3 rounded-xl shadow-xs transition cursor-pointer"
+                  disabled={isUploadingReceipt}
+                  className="bg-[#BC0118] hover:bg-red-800 active:scale-98 disabled:opacity-60 text-white font-extrabold text-xs px-6 py-3 rounded-xl shadow-xs transition cursor-pointer"
                 >
-                  Issue Cylinders &amp; Print Pass
+                  {isUploadingReceipt ? 'Uploading...' : 'Save Expense Record'}
                 </button>
               </div>
             </form>
