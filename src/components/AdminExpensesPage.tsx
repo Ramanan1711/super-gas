@@ -241,7 +241,7 @@ export default function AdminExpensesPage() {
         const res = await fetch(`/api/expenses${branchQuery}`);
         if (!res.ok) return;
         const result = await res.json();
-        if (!ignore && result.success && Array.isArray(result.data?.claims) && result.data.claims.length > 0) {
+        if (!ignore && result.success && Array.isArray(result.data?.claims)) {
           const dbClaims = result.data.claims;
 
           // Pending claims for the top audit review carousel

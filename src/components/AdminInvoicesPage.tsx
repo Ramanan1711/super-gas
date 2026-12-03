@@ -338,6 +338,9 @@ export default function AdminInvoicesPage({
             if (json.data.invoices.length > 0) {
               setInspectedInvoice(json.data.invoices[0]);
               setSelectedInvoiceIds([json.data.invoices[0].id]);
+            } else {
+              setInspectedInvoice(null);
+              setSelectedInvoiceIds([]);
             }
           }
           if (Array.isArray(json.data.payments)) {
@@ -345,6 +348,9 @@ export default function AdminInvoicesPage({
             if (json.data.payments.length > 0) {
               setInspectedPayment(json.data.payments[0]);
               setSelectedPaymentIds([json.data.payments[0].id]);
+            } else {
+              setInspectedPayment(null);
+              setSelectedPaymentIds([]);
             }
           }
           if (Array.isArray(json.data.customerLedgers)) {
@@ -391,7 +397,7 @@ export default function AdminInvoicesPage({
           : Array.isArray(json?.data)
           ? json.data
           : [];
-        if (json?.success && rawList.length > 0) {
+        if (json?.success) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const mapped: CashReconciliationRecord[] = rawList.map((s: any) => ({
             id: s.id,
@@ -427,9 +433,7 @@ export default function AdminInvoicesPage({
             statusBadgeText: (s.status === 'Verified' || s.rawStatus === 'VERIFIED') ? 'Audit Clearance Passed' : 'Pending Verification',
           }));
           setCashReconciliationsList(mapped);
-          if (mapped.length > 0) {
-            setInspectedCashRecord(mapped[0]);
-          }
+          setInspectedCashRecord(mapped.length > 0 ? mapped[0] : null);
         }
       })
       .catch((err) => {

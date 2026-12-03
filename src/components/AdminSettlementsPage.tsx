@@ -459,8 +459,9 @@ export default function AdminSettlementsPage() {
           }
         }
 
-        if (!ignore && liveRecords.length > 0) {
+        if (!ignore) {
           setLedgerRecords(liveRecords);
+          setReviewModalRecord(null);
         }
       } catch (err) {
         console.warn('Could not load live settlements from database:', err);
