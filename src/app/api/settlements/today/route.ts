@@ -32,10 +32,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     return notFoundResponse('Delivery partner');
   }
 
-  // Get most recent or today's settlement
-  const settlement = await prisma.dailySettlement.findFirst({
-    where: { partnerId: partner.id },
-    orderBy: { businessDate: 'desc' },
+  // Get today's settlement strictly by businessDate (UTC day)
+  const todayDate = new Date(new Date().toISOString().slice(0, 10));
+  const settlement = await prisma.dailySettlement.findUnique({
+    where: {
+      businessDate_partnerId: {
+        businessDate: todayDate,
+        partnerId: partner.id,
+      },
+    },
     include: {
       handovers: {
         orderBy: { handoverTime: 'desc' },

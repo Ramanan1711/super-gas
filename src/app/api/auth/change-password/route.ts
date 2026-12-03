@@ -9,13 +9,13 @@ import {
 } from '@/lib/api-response';
 import { hashPassword, verifyPassword } from '@/lib/password';
 import { createSignedSessionToken, computePasswordVersion } from '@/lib/session';
-import { checkRateLimit } from '@/lib/rate-limit';
+import { checkRateLimitDistributed } from '@/lib/rate-limit';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
   if (!auth.authorized) return auth.response;
 
-  const rate = checkRateLimit(`chg-pwd:${auth.user.id}`, 5, 15 * 60 * 1000);
+  const rate = await checkRateLimitDistributed(`chg-pwd:${auth.user.id}`, 5, 15 * 60 * 1000);
   if (!rate.allowed) {
     return errorResponse(
       `Too many password change attempts. Try again in ${rate.retryAfterSeconds} seconds.`,

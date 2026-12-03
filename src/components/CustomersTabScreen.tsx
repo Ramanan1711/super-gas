@@ -19,6 +19,8 @@ interface CustomerItem {
   phone: string;
   address: string;
   type: string;
+  customerType?: string;
+  currentBalance?: number;
   cylinderType: string;
   quantity: number;
   amount: number;
@@ -53,6 +55,8 @@ export default function CustomersTabScreen({
             phone: c.phone,
             address: c.address || 'Madurai, Tamil Nadu',
             type: c.type || c.customerType || 'Commercial',
+            customerType: c.customerType || undefined,
+            currentBalance: Number(c.currentBalance || 0),
             cylinderType: '19kg Commercial',
             quantity: 1,
             amount: 0,
@@ -140,6 +144,9 @@ export default function CustomersTabScreen({
           phone: cust.phone,
           address: cust.address,
           type: cust.type,
+          customerType: cust.customerType,
+          customerCode: cust.code,
+          currentBalance: cust.currentBalance ?? 0,
         },
         status: 'PENDING',
         cylinderType: cust.cylinderType,

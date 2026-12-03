@@ -326,6 +326,90 @@ export const PATCH = withApiHandler(async (req: NextRequest) => {
       }
     }
 
+    if (body.status === 'CANCELLED' && existing.status !== 'CANCELLED') {
+      await tx.deliveryTask.updateMany({
+        where: { tripId: existing.id, status: 'PENDING' },
+        data: { status: 'CANCELLED' },
+      });
+
+      const loadLogs = await tx.stockTransferLog.findMany({
+        where: {
+          partnerId: existing.partnerId,
+          vehicleId: existing.vehicleId,
+          transferType: 'LOAD_VEHICLE',
+          notes: { contains: existing.tripNumber },
+        },
+        include: { items: true },
+      });
+
+      const reversalItems: Array<{ productId: string; quantity: number }> = [];
+      const qtyByProduct = new Map<string, number>();
+      for (const log of loadLogs) {
+        for (const item of log.items) {
+          if (item.filledQuantity > 0) {
+            qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) || 0) + item.filledQuantity);
+          }
+        }
+      }
+
+      const depotId = loadLogs[0]?.depotId;
+      if (depotId && qtyByProduct.size > 0) {
+        for (const [productId, loadedQty] of qtyByProduct.entries()) {
+          const vehicleInv = await tx.vehicleInventory.findUnique({
+            where: { vehicleId_productId: { vehicleId: existing.vehicleId, productId } },
+          });
+          const returnQty = Math.min(loadedQty, vehicleInv?.filledCount ?? 0);
+          if (returnQty > 0) {
+            await tx.vehicleInventory.update({
+              where: { vehicleId_productId: { vehicleId: existing.vehicleId, productId } },
+              data: { filledCount: { decrement: returnQty } },
+            });
+            await tx.depotInventory.upsert({
+              where: { depotId_productId: { depotId, productId } },
+              update: { filledCount: { increment: returnQty } },
+              create: { depotId, productId, filledCount: returnQty, emptyCount: 0, damagedCount: 0 },
+            });
+            reversalItems.push({ productId, quantity: returnQty });
+          }
+        }
+
+        if (reversalItems.length > 0) {
+          await tx.stockTransferLog.create({
+            data: {
+              transferCode: generateDailyCode('TRN', new Date()),
+              depotId,
+              vehicleId: existing.vehicleId,
+              partnerId: existing.partnerId,
+              transferType: 'UNLOAD_VEHICLE',
+              notes: `Reversal for cancelled trip ${existing.tripNumber}`,
+              items: {
+                create: reversalItems.map((it) => ({
+                  productId: it.productId,
+                  filledQuantity: it.quantity,
+                  emptyQuantity: 0,
+                  damagedQuantity: 0,
+                })),
+              },
+            },
+          });
+        }
+      }
+
+      const otherActiveTrips = await tx.deliveryTrip.count({
+        where: {
+          partnerId: existing.partnerId,
+          id: { not: existing.id },
+          status: 'IN_PROGRESS',
+        },
+      });
+      if (otherActiveTrips === 0) {
+        await tx.deliveryPartner.update({
+          where: { id: existing.partnerId },
+          data: { status: 'ACTIVE' },
+        });
+      }
+    }
+
     return tx.deliveryTrip.update({
       where: { id: existing.id },
       data: {

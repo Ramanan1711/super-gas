@@ -11,7 +11,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const type = typeof body.type === 'string' ? body.type : '';
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
 
-  if (type !== 'VEHICLE_SWAP' && type !== 'REFRESHER_TRAINING') {
+  if (type !== 'VEHICLE_SWAP' && type !== 'REFRESHER_TRAINING' && type !== 'STOCK_TRANSFER') {
     return badRequestResponse('Unsupported request type.');
   }
 
@@ -21,7 +21,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const title =
     type === 'VEHICLE_SWAP'
       ? `Vehicle swap requested by ${actorLabel}${notes ? `: ${notes}` : ''}`
-      : `Hazardous LPG refresher training requested by ${actorLabel}`;
+      : type === 'STOCK_TRANSFER'
+        ? `Stock ${body.transferType === 'UNLOAD_VEHICLE' ? 'return' : 'reload'} requested by ${actorLabel} (${body.productCode || 'Cylinder'}: ${body.filledQuantity ?? 0} filled, ${body.emptyQuantity ?? 0} empty)${notes ? ` · ${notes}` : ''}`
+        : `Hazardous LPG refresher training requested by ${actorLabel}`;
 
   const alert = await prisma.liveDispatchAlert.create({
     data: {
@@ -35,7 +37,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       message:
         type === 'VEHICLE_SWAP'
           ? 'Vehicle swap request sent to Depot Yard Admin.'
-          : 'Refresher training registration submitted to Depot Admin.',
+          : type === 'STOCK_TRANSFER'
+            ? 'Stock transfer request sent to Depot Admin.'
+            : 'Refresher training registration submitted to Depot Admin.',
       request: alert,
     },
     201

@@ -469,6 +469,39 @@ export default function DeliveryScreen({
                 setStep('INVOICE');
               }
             }}
+            onReschedule={async (reason) => {
+              try {
+                const res = await fetch(`/api/deliveries/${selectedDelivery.id}/reschedule`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ reason }),
+                });
+                const json = await res.json().catch(() => null);
+                if (!res.ok || !json?.success) {
+                  setToastMessage(json?.error?.message || 'Could not reschedule delivery');
+                  setTimeout(() => setToastMessage(null), 3500);
+                  return;
+                }
+                setDeliveries((prev) =>
+                  prev.map((d) =>
+                    d.id === selectedDelivery.id
+                      ? { ...d, status: 'CANCELLED', taskStatus: 'RESCHEDULED', notes: reason }
+                      : d
+                  )
+                );
+                setStats((prev) => ({
+                  ...prev,
+                  pendingDeliveries: Math.max(0, prev.pendingDeliveries - 1),
+                  cancelledDeliveries: prev.cancelledDeliveries + 1,
+                }));
+                handleCloseModal();
+                setToastMessage(json.data?.message || 'Delivery rescheduled for next trip.');
+                setTimeout(() => setToastMessage(null), 3500);
+              } catch {
+                setToastMessage('Network error while rescheduling delivery');
+                setTimeout(() => setToastMessage(null), 3500);
+              }
+            }}
             getInitials={getInitials}
           />
         ) : selectedDelivery && step === 'INVOICE' ? (

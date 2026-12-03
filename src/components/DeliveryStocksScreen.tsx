@@ -13,6 +13,7 @@ import {
   Flame,
   TableProperties,
   X,
+  Plus,
   CheckCircle2,
 } from 'lucide-react';
 
@@ -156,37 +157,32 @@ export default function DeliveryStocksScreen() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      const res = await fetch('/api/inventory/handover', {
+      const res = await fetch('/api/drivers/requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          partnerCode: driverInfo.partnerCode,
-          vehicleReg: driverInfo.vehicleReg,
+          type: 'STOCK_TRANSFER',
           transferType,
-          notes: transferNotes || (transferType === 'LOAD_VEHICLE' ? 'Depot truck reload' : 'End of shift empty return'),
-          items: [
-            {
-              productCode: selectedProductCode,
-              filledQuantity: parseInt(filledQty || '0', 10),
-              emptyQuantity: parseInt(emptyQty || '0', 10),
-              damagedQuantity: 0,
-            },
-          ],
+          productCode: selectedProductCode,
+          filledQuantity: parseInt(filledQty || '0', 10),
+          emptyQuantity: parseInt(emptyQty || '0', 10),
+          notes: transferNotes || (transferType === 'LOAD_VEHICLE' ? 'Depot truck reload request' : 'End of shift empty return request'),
         }),
       });
 
       const result = await res.json();
       if (!res.ok) {
-        throw new Error(result.error?.message || 'Failed to submit stock handover');
+        throw new Error(result.error?.message || 'Failed to submit stock transfer request');
       }
 
       await fetchInventory();
       setShowHandoverModal(false);
       setTransferNotes('');
       setToastMsg(
-        transferType === 'LOAD_VEHICLE'
-          ? `Successfully loaded ${filledQty} filled cylinders from depot!`
-          : `Successfully returned ${emptyQty} empty cylinders to depot!`
+        result.data?.message ||
+          (transferType === 'LOAD_VEHICLE'
+            ? `Reload request (${filledQty} filled) sent to Depot Admin!`
+            : `Empty return request (${emptyQty} empty) sent to Depot Admin!`)
       );
       setTimeout(() => setToastMsg(null), 3500);
     } catch (err) {
@@ -219,9 +215,14 @@ export default function DeliveryStocksScreen() {
             View your filled and empty stock by category.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-600 font-bold text-[11px] px-3 py-1.5 rounded-xl border border-slate-200">
-          Depot Admin Managed
-        </span>
+        <button
+          type="button"
+          onClick={() => setShowHandoverModal(true)}
+          className="inline-flex items-center gap-1.5 bg-[#BC0118] hover:bg-red-800 text-white font-bold text-[11px] px-3 py-1.5 rounded-xl shadow-2xs transition cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Request / Return</span>
+        </button>
       </div>
 
       {toastMsg && (

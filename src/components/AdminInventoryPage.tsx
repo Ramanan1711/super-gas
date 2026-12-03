@@ -488,7 +488,14 @@ export default function AdminInventoryPage() {
         params.set('partnerId', partnerId);
       }
       const res = await fetch(`/api/inventory/ledger?${params.toString()}`);
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (!isCancelled?.()) {
+          setAuditRecords([]);
+          setLedgerTotalPages(1);
+          setLedgerTotalCount(0);
+        }
+        return;
+      }
       const json = await res.json();
       if (!isCancelled?.() && json.success && Array.isArray(json.data?.records)) {
         setAuditRecords(json.data.records);
@@ -539,7 +546,17 @@ export default function AdminInventoryPage() {
       }
 
       const depotRes = await fetch(`/api/inventory/depot?depotCode=${encodeURIComponent(activeDepotCode)}`);
-      if (depotRes.ok) {
+      if (!depotRes.ok) {
+        if (!isCancelled?.()) {
+          setStockItems([]);
+          setDepotProducts([]);
+          setDepotInfo({
+            name: activeDepotCode,
+            city: activeDepotCode,
+            code: activeDepotCode,
+          });
+        }
+      } else {
         const json = await depotRes.json();
         if (!isCancelled?.() && json.success && json.data?.depot) {
           setDepotInfo({

@@ -232,10 +232,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       method: displayMethod,
       allocatedAmount: p.amount,
       advanceAmount: 0,
-      verification: p.paymentMethod === 'CASH' ? 'Pending Verif.' : 'Verified',
+      verification: p.paymentMethod !== 'CASH' || !p.partnerId ? 'Verified' : 'Pending Verif.',
       phone: p.customer.phone,
       route: p.customer.address || 'Madurai Route Beat',
-      cashDepotVerified: p.paymentMethod !== 'CASH',
+      cashDepotVerified: p.paymentMethod !== 'CASH' || !p.partnerId,
       fifoSteps: [
         {
           title: 'Direct Invoice Allocation',
@@ -246,9 +246,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         },
       ],
       auditTrail: [
-        `Collection: Registered via Driver Terminal #SG-${p.partner?.partnerCode || 'M01'}.`,
+        p.partner
+          ? `Collection: Registered via Driver Terminal #SG-${p.partner.partnerCode}.`
+          : 'Collection: Recorded directly at Depot Admin Counter.',
         'Allocation: Cleared against outstanding balance in database.',
-        p.paymentMethod === 'CASH' ? 'Depot Audit: Handover verification pending.' : 'Electronic UPI Auto-Confirmed.',
+        p.paymentMethod !== 'CASH' || !p.partnerId
+          ? p.paymentMethod === 'CASH'
+            ? 'Depot Counter: Direct Cash Verified.'
+            : 'Electronic UPI Auto-Confirmed.'
+          : 'Depot Audit: Handover verification pending.',
       ],
     };
   });

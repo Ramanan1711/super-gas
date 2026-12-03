@@ -142,12 +142,40 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   if (
     process.env.NODE_ENV === 'production' &&
-    (process.env.VERCEL === '1' || process.env.REQUIRE_OBJECT_STORAGE === 'true')
+    process.env.REQUIRE_OBJECT_STORAGE === 'true'
   ) {
     return errorResponse(
       'Cloud object storage is not configured (set S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, and S3_ENDPOINT).',
       'STORAGE_NOT_CONFIGURED',
       503
+    );
+  }
+
+  // On Vercel (ephemeral read-only filesystem) without S3, store as a bounded inline data URI
+  // so receipts, profile photos, and KYC/PUC attachments persist in Postgres without 503 failures.
+  if (process.env.VERCEL === '1') {
+    const MAX_INLINE_BYTES = 4 * 1024 * 1024;
+    if (buffer.length > MAX_INLINE_BYTES) {
+      return errorResponse(
+        'File exceeds 4 MB inline upload limit when cloud S3 storage is not configured.',
+        'PAYLOAD_TOO_LARGE',
+        413
+      );
+    }
+    const dataUri = `data:${mimeType};base64,${buffer.toString('base64')}`;
+    return successResponse(
+      {
+        url: dataUri,
+        fileUrl: dataUri,
+        storage: 'inline-db',
+        filename: uniqueFilename,
+        originalName,
+        mimeType,
+        size: file.size,
+        folder: targetSubfolder,
+        uploadedAt: new Date().toISOString(),
+      },
+      201
     );
   }
 

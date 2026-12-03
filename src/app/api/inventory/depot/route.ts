@@ -11,17 +11,22 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   const depotCode = req.nextUrl.searchParams.get('depotCode') || 'MDU-HQ';
 
-  const depot = await prisma.depot.findUnique({
-    where: { code: depotCode },
-    include: {
-      inventory: {
-        include: {
-          product: true,
+  const [depot, allProducts] = await Promise.all([
+    prisma.depot.findUnique({
+      where: { code: depotCode },
+      include: {
+        inventory: {
+          include: {
+            product: true,
+          },
         },
+        vehicles: true,
       },
-      vehicles: true,
-    },
-  });
+    }),
+    prisma.cylinderProduct.findMany({
+      orderBy: { code: 'asc' },
+    }),
+  ]);
 
   if (!depot) {
     return notFoundResponse('Depot');
@@ -81,19 +86,26 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalEmpty = 0;
   let totalDamaged = 0;
 
-  const inventory = depot.inventory.map((inv) => {
-    totalFilled += inv.filledCount;
-    totalEmpty += inv.emptyCount;
-    totalDamaged += inv.damagedCount;
+  const invByProductId = new Map(depot.inventory.map((inv) => [inv.productId, inv]));
 
-    const daily = dailyByProduct.get(inv.product.id) ?? {
+  const inventory = allProducts.map((product) => {
+    const inv = invByProductId.get(product.id);
+    const filledCount = inv?.filledCount ?? 0;
+    const emptyCount = inv?.emptyCount ?? 0;
+    const damagedCount = inv?.damagedCount ?? 0;
+
+    totalFilled += filledCount;
+    totalEmpty += emptyCount;
+    totalDamaged += damagedCount;
+
+    const daily = dailyByProduct.get(product.id) ?? {
       filled: { received: 0, issued: 0, returned: 0, adjustments: 0 },
       empty: { received: 0, issued: 0, returned: 0, adjustments: 0 },
     };
 
     const filledOpening = Math.max(
       0,
-      inv.filledCount -
+      filledCount -
         daily.filled.received +
         daily.filled.issued -
         daily.filled.returned -
@@ -101,7 +113,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     );
     const emptyOpening = Math.max(
       0,
-      inv.emptyCount -
+      emptyCount -
         daily.empty.received +
         daily.empty.issued -
         daily.empty.returned -
@@ -109,13 +121,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     );
 
     return {
-      productId: inv.product.id,
-      code: inv.product.code,
-      label: inv.product.label,
-      unitPrice: inv.product.unitPrice,
-      filled: inv.filledCount,
-      empty: inv.emptyCount,
-      damaged: inv.damagedCount,
+      productId: product.id,
+      code: product.code,
+      label: product.label,
+      unitPrice: product.unitPrice,
+      filled: filledCount,
+      empty: emptyCount,
+      damaged: damagedCount,
       filledDaily: {
         openingBalance: filledOpening,
         stockReceived: daily.filled.received,

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import BrandLogo from '@/components/BrandLogo';
 import {
   Phone,
@@ -32,6 +32,7 @@ interface CustomerDeliveryScreenProps {
   pricing?: DeliveryPricingConfig;
   onBack: () => void;
   onContinue: () => void;
+  onReschedule?: (reason: string) => Promise<void> | void;
   getInitials: (name: string) => string;
 }
 
@@ -48,8 +49,12 @@ export default function CustomerDeliveryScreen({
   pricing = DEFAULT_DELIVERY_PRICING,
   onBack,
   onContinue,
+  onReschedule,
   getInitials,
 }: CustomerDeliveryScreenProps) {
+  const [showRescheduleBox, setShowRescheduleBox] = useState(false);
+  const [rescheduleReason, setRescheduleReason] = useState('Customer unavailable / Shop closed');
+  const [isRescheduling, setIsRescheduling] = useState(false);
   const customerIndex = deliveries.findIndex((d) => d.id === selectedDelivery.id);
   const customerCode = selectedDelivery.customer.customerCode || `CUS-${String(customerIndex >= 0 ? customerIndex + 124 : 124).padStart(5, '0')}`;
 
@@ -359,23 +364,74 @@ export default function CustomerDeliveryScreen({
       </div>
 
       {/* Bottom Action Area */}
-      <div className="shrink-0 p-4 pt-2 pb-6 bg-slate-50 border-t border-slate-200/60">
-        <button
-          type="button"
-          onClick={onContinue}
-          disabled={step === 'CATEGORY' && selectedCategories.length === 0}
-          className={`w-full py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-[0.99] shadow-md cursor-pointer ${
-            step === 'CATEGORY' && selectedCategories.length === 0
-              ? 'bg-[#D9D9D9] text-slate-600 hover:bg-[#D0D0D0]'
-              : 'bg-[#E81B24] hover:bg-red-700 text-white'
-          }`}
-        >
-          <span>Continue</span>
-          <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-        </button>
-        <p className="text-xs text-slate-400 font-normal text-center mt-2.5">
-          Invoice will be generated automatically in next step
-        </p>
+      <div className="shrink-0 p-4 pt-2 pb-6 bg-slate-50 border-t border-slate-200/60 space-y-2">
+        {showRescheduleBox && onReschedule ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-3 space-y-2.5 shadow-sm">
+            <label className="text-[11px] font-bold text-slate-700 block">
+              Reschedule Reason
+            </label>
+            <input
+              type="text"
+              value={rescheduleReason}
+              onChange={(e) => setRescheduleReason(e.target.value)}
+              placeholder="e.g. Shop closed, customer requested tomorrow"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20"
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRescheduleBox(false)}
+                className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isRescheduling || rescheduleReason.trim().length < 3}
+                onClick={async () => {
+                  setIsRescheduling(true);
+                  try {
+                    await onReschedule(rescheduleReason.trim());
+                    setShowRescheduleBox(false);
+                  } finally {
+                    setIsRescheduling(false);
+                  }
+                }}
+                className="flex-1 py-2 rounded-xl bg-[#BC0118] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {isRescheduling ? 'Rescheduling...' : 'Confirm Reschedule'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onContinue}
+              disabled={step === 'CATEGORY' && selectedCategories.length === 0}
+              className={`w-full py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-[0.99] shadow-md cursor-pointer ${
+                step === 'CATEGORY' && selectedCategories.length === 0
+                  ? 'bg-[#D9D9D9] text-slate-600 hover:bg-[#D0D0D0]'
+                  : 'bg-[#E81B24] hover:bg-red-700 text-white'
+              }`}
+            >
+              <span>Continue</span>
+              <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+            </button>
+            {onReschedule && selectedDelivery.status === 'PENDING' && (
+              <button
+                type="button"
+                onClick={() => setShowRescheduleBox(true)}
+                className="w-full py-2 text-xs font-bold text-slate-500 hover:text-rose-700 transition cursor-pointer"
+              >
+                Reschedule / Cannot Deliver
+              </button>
+            )}
+            <p className="text-xs text-slate-400 font-normal text-center">
+              Invoice will be generated automatically in next step
+            </p>
+          </>
+        )}
       </div>
     </div>
   );

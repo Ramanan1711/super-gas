@@ -402,7 +402,7 @@ export default function AdminSettlementsPage() {
               amountNoteType: isVerified ? 'success' : 'danger',
               paymentStatus: isVerified ? 'Paid (Bank)' : 'Unpaid',
               auditStatus: isVerified ? 'Approved' : isDiscrepancy ? 'Rejected' : 'Pending Audit',
-              hasActionReview: !isVerified && !isDiscrepancy,
+              hasActionReview: !isVerified,
             });
 
             if (Array.isArray(s.handovers)) {
@@ -428,7 +428,7 @@ export default function AdminSettlementsPage() {
                   amountNoteType: eventVerified ? 'success' : 'danger',
                   paymentStatus: eventVerified ? 'Paid (Bank)' : 'Unpaid',
                   auditStatus: eventVerified ? 'Approved' : eventDiscrepancy ? 'Rejected' : 'Pending Audit',
-                  hasActionReview: !eventVerified && !eventDiscrepancy,
+                  hasActionReview: !eventVerified,
                 });
               });
             }
@@ -638,6 +638,7 @@ export default function AdminSettlementsPage() {
                   <option value="Status: All">All Statuses</option>
                   <option value="Approved">Approved</option>
                   <option value="Pending Audit">Pending Audit</option>
+                  <option value="Rejected">Rejected</option>
                   <option value="Paid">Paid</option>
                   <option value="Unpaid">Unpaid</option>
                 </select>
@@ -1163,6 +1164,7 @@ export default function AdminSettlementsPage() {
                     <option value="Status: All">Status: All</option>
                     <option value="Approved">Approved</option>
                     <option value="Pending Audit">Pending Audit</option>
+                    <option value="Rejected">Rejected</option>
                     <option value="Paid">Paid</option>
                     <option value="Unpaid">Unpaid</option>
                   </select>

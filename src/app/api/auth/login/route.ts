@@ -5,7 +5,7 @@ import { successResponse, unauthorizedResponse, errorResponse } from '@/lib/api-
 import { loginSchema } from '@/lib/validations/auth.schema';
 import { createSignedSessionToken, computePasswordVersion } from '@/lib/session';
 import { hashPassword, verifyPassword } from '@/lib/password';
-import { checkRateLimit, clearRateLimit } from '@/lib/rate-limit';
+import { checkRateLimitDistributed, clearRateLimit } from '@/lib/rate-limit';
 
 export const POST = withApiHandler(async (req: NextRequest) => {
   const clientIp =
@@ -15,7 +15,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   const body = await validateBody(req, loginSchema);
   const rateKey = `login:${clientIp}:${body.phoneOrEmail.trim().toLowerCase()}`;
-  const rate = checkRateLimit(rateKey, 10, 15 * 60 * 1000);
+  const rate = await checkRateLimitDistributed(rateKey, 10, 15 * 60 * 1000);
   if (!rate.allowed) {
     return errorResponse(
       `Too many login attempts. Please try again in ${rate.retryAfterSeconds} seconds.`,
