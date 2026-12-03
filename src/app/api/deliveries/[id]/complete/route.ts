@@ -312,7 +312,12 @@ export const POST = withApiHandler(async (
             data: {
               cashExpected: newExpected,
               remainingBalance: newRemaining,
-              status: newRemaining === 0 ? 'VERIFIED' : 'PARTIALLY_HANDED_OVER',
+              status:
+                newRemaining === 0
+                  ? settlement.status === 'VERIFIED'
+                    ? 'VERIFIED'
+                    : 'PENDING_VERIFICATION'
+                  : 'PARTIALLY_HANDED_OVER',
             },
           });
         } else {
