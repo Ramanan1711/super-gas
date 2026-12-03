@@ -18,7 +18,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
-  const [partners, todayTransfers] = await Promise.all([
+  const [partners, todayTransfers, unresolvedSettlements] = await Promise.all([
     prisma.deliveryPartner.findMany({
       where:
         auth.user.role === 'DELIVERY_PARTNER'
@@ -66,7 +66,22 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         items: true,
       },
     }),
+    prisma.dailySettlement.findMany({
+      where: {
+        status: { in: ['PENDING_VERIFICATION', 'PARTIALLY_HANDED_OVER', 'DIFFERENCE_FOUND'] },
+      },
+      select: { partnerId: true, status: true },
+    }),
   ]);
+
+  const warningPartnerIds = new Set(unresolvedSettlements.map((s) => s.partnerId));
+  const transfersByPartner = new Map<string, typeof todayTransfers>();
+  for (const log of todayTransfers) {
+    if (!log.partnerId) continue;
+    const list = transfersByPartner.get(log.partnerId) ?? [];
+    list.push(log);
+    transfersByPartner.set(log.partnerId, list);
+  }
 
   const transferStatsByPartner = new Map<
     string,
@@ -157,6 +172,40 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       }
     }
 
+    const partnerTransfers = transfersByPartner.get(p.id) ?? [];
+    const photoDoc = p.documents?.find((d) => d.title === 'Partner Profile Photo');
+    const activeGatePass =
+      todayTrip || filledCylinders > 0 || (tStats?.filledIssuedToday ?? 0) > 0
+        ? {
+            code: todayTrip?.tripNumber || `#GP-${p.partnerCode.replace('DP-', '')}`,
+            issuedAt: lastDispatch !== 'No Dispatch' ? `Issued ${lastDispatch}` : 'Gate Pass Active',
+            loadedUnits: filledCylinders,
+            operator: p.depot?.name ? `Depot: ${p.depot.name}` : 'Depot Gate',
+            status: (todayTrip?.status === 'IN_PROGRESS' || filledCylinders > 0 ? 'Confirmed' : 'Pending') as
+              | 'Confirmed'
+              | 'Pending',
+          }
+        : null;
+
+    const custodyLogs = partnerTransfers.slice(0, 5).map((log) => {
+      const fSum = log.items.reduce((s: number, i: { filledQuantity: number }) => s + (i.filledQuantity || 0), 0);
+      const eSum = log.items.reduce((s: number, i: { emptyQuantity: number }) => s + (i.emptyQuantity || 0), 0);
+      const isLoad = log.transferType === 'LOAD_VEHICLE';
+      return {
+        id: log.id,
+        action: isLoad ? 'Depot Dispatch Load' : 'Depot Return Unload',
+        customer: log.transferCode || 'Depot Gate',
+        time: new Date(log.transferDate).toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }),
+        changeText: isLoad
+          ? `+${fSum} Filled`
+          : `${fSum > 0 ? `-${fSum} Filled` : ''}${fSum > 0 && eSum > 0 ? ', ' : ''}${eSum > 0 ? `-${eSum} Empty` : ''}` || '0 Units',
+      };
+    });
+
     return {
       id: p.id,
       code: p.partnerCode,
@@ -189,6 +238,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       customersCount: customerIdSet.size,
       documentsCount: p.documents?.length || 0,
       documents: p.documents || [],
+      photoUrl: photoDoc?.fileUrl || null,
+      hasWarning: warningPartnerIds.has(p.id),
+      activeGatePass,
+      custodyLogs,
     };
   });
 
@@ -401,9 +454,21 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       type: 'AADHAAR' | 'DRIVING_LICENSE' | 'INDEMNITY_BOND';
       title: string;
       docNumber: string;
-      status: 'PENDING_VERIFICATION';
+      status: 'PENDING_VERIFICATION' | 'VERIFIED';
+      fileUrl?: string | null;
       remarks: string | null;
     }> = [];
+    if (body.photoUrl && String(body.photoUrl).trim()) {
+      docCreates.push({
+        partnerId: newPartner.id,
+        type: 'AADHAAR',
+        title: 'Partner Profile Photo',
+        docNumber: partnerCode,
+        status: 'VERIFIED',
+        fileUrl: String(body.photoUrl).trim(),
+        remarks: 'Uploaded during partner onboarding',
+      });
+    }
     if (body.aadhaarNumber && String(body.aadhaarNumber).trim()) {
       docCreates.push({
         partnerId: newPartner.id,

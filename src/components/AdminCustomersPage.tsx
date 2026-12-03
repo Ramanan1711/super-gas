@@ -147,7 +147,11 @@ export default function AdminCustomersPage() {
 
   const fetchPartners = useCallback(async () => {
     try {
-      const res = await fetch('/api/drivers');
+      const branchQuery =
+        selectedBranch && selectedBranch !== 'ALL'
+          ? `?branch=${encodeURIComponent(selectedBranch)}`
+          : '';
+      const res = await fetch(`/api/drivers${branchQuery}`);
       if (!res.ok) return;
       const result = await res.json();
       if (result.success && Array.isArray(result.data?.partners)) {
@@ -167,7 +171,7 @@ export default function AdminCustomersPage() {
     } catch (err) {
       console.warn('Could not load partners for assignment:', err);
     }
-  }, []);
+  }, [selectedBranch]);
 
   // Fetch live customers & partners from database on mount and branch switch
   useEffect(() => {

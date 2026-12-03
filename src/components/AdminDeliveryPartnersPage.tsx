@@ -60,6 +60,7 @@ export interface PartnerRecord {
   emptyCylinders: number;
   cylinderTypeLabel?: string;
   status: 'Active' | 'Standby' | 'On Leave';
+  photoUrl?: string | null;
   hasWarning?: boolean;
   todayDeliveries: number;
   activeGatePass?: {
@@ -225,6 +226,10 @@ export default function AdminDeliveryPartnersPage({
       cylinderTypeLabel?: string;
       todayDeliveries?: number;
       customersCount?: number;
+      photoUrl?: string | null;
+      hasWarning?: boolean;
+      activeGatePass?: PartnerRecord['activeGatePass'] | null;
+      custodyLogs?: PartnerRecord['custodyLogs'];
     }
 
     const branchQuery =
@@ -271,16 +276,11 @@ export default function AdminDeliveryPartnersPage({
               emptyCylinders: p.emptyCylinders || 0,
               cylinderTypeLabel: p.cylinderTypeLabel || '14.2 kg Domestic',
               status: p.status === 'SUSPENDED' ? 'On Leave' : (p.status === 'OFF_DUTY' ? 'Standby' : 'Active'),
-              hasWarning: false,
+              photoUrl: p.photoUrl || null,
+              hasWarning: Boolean(p.hasWarning),
               todayDeliveries: p.todayDeliveries || 0,
-              activeGatePass: {
-                code: `#GP-${(p.code || 'DP-001').replace('DP-', '')}01`,
-                issuedAt: 'Gate Pass Active',
-                loadedUnits: p.filledCylinders || 0,
-                operator: 'Gate Operator: S. Raman',
-                status: 'Confirmed',
-              },
-              custodyLogs: [],
+              activeGatePass: p.activeGatePass || undefined,
+              custodyLogs: Array.isArray(p.custodyLogs) ? p.custodyLogs : [],
             };
           });
 
@@ -449,6 +449,7 @@ export default function AdminDeliveryPartnersPage({
           grantAppAccess: onboardGrantAppAccess,
           indemnityBond: onboardIndemnityBond,
           cashLimit: onboardCashLimit || undefined,
+          photoUrl: onboardPhotoUrl || undefined,
           ...(selectedBranch !== 'ALL' ? { branch: selectedBranch } : {}),
         }),
       });
@@ -734,17 +735,27 @@ export default function AdminDeliveryPartnersPage({
                         type="file"
                         accept="image/png,image/jpeg"
                         className="hidden"
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            if (typeof reader.result === 'string') {
-                              setOnboardPhotoUrl(reader.result);
-                              triggerToast(`Selected photo: ${file.name}`);
+                          try {
+                            const formData = new FormData();
+                            formData.append('file', file);
+                            formData.append('folder', 'partners');
+                            const res = await fetch('/api/upload', {
+                              method: 'POST',
+                              body: formData,
+                            });
+                            const json = await res.json().catch(() => null);
+                            if (res.ok && json?.success && (json.data?.fileUrl || json.data?.url)) {
+                              setOnboardPhotoUrl(json.data.fileUrl || json.data.url);
+                              triggerToast(`Uploaded photo: ${file.name}`);
+                              return;
                             }
-                          };
-                          reader.readAsDataURL(file);
+                            triggerToast(json?.error?.message || 'Photo upload failed');
+                          } catch {
+                            triggerToast('Photo upload failed');
+                          }
                         }}
                       />
                       <button
@@ -1879,11 +1890,20 @@ export default function AdminDeliveryPartnersPage({
                     {/* Partner Card Header */}
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-3.5">
-                        <div
-                          className={`w-12 h-12 rounded-2xl ${selectedPartner.avatarBg} ${selectedPartner.avatarText} font-black text-lg flex items-center justify-center shrink-0 shadow-2xs`}
-                        >
-                          {selectedPartner.initials}
-                        </div>
+                        {selectedPartner.photoUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={selectedPartner.photoUrl}
+                            alt={selectedPartner.name}
+                            className="w-12 h-12 rounded-2xl object-cover shrink-0 shadow-2xs border border-slate-200"
+                          />
+                        ) : (
+                          <div
+                            className={`w-12 h-12 rounded-2xl ${selectedPartner.avatarBg} ${selectedPartner.avatarText} font-black text-lg flex items-center justify-center shrink-0 shadow-2xs`}
+                          >
+                            {selectedPartner.initials}
+                          </div>
+                        )}
                         <div>
                           <div className="flex items-center gap-2">
                             <h3 className="text-lg font-black text-slate-900 tracking-tight">

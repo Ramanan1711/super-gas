@@ -314,16 +314,28 @@ export default function AdminDashboard() {
           const invJson = await invRes.json();
           if (!ignore && invJson.success && Array.isArray(invJson.data?.invoices)) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const mappedInvoices = invJson.data.invoices.slice(0, 5).map((inv: any) => ({
-              id: inv.id,
-              invoiceNumber: inv.invoiceNumber || inv.id,
-              customerName: inv.customer?.name || inv.customerName || 'Customer',
-              customerCode: inv.customer?.customerCode || 'Registered',
-              amount: inv.totalAmount || inv.amount || 0,
-              paid: inv.paidAmount || (inv.status === 'PAID' ? inv.totalAmount : 0) || 0,
-              balance: inv.balanceAmount || (inv.status === 'PAID' ? 0 : inv.totalAmount) || 0,
-              status: inv.status || 'UNPAID',
-            }));
+            const mappedInvoices = invJson.data.invoices.slice(0, 5).map((inv: any) => {
+              const amount = Number(inv.invoiceAmount ?? inv.totalAmount ?? inv.amount ?? 0);
+              const paid = Number(inv.amountPaid ?? inv.paidAmount ?? (inv.status === 'Paid' || inv.status === 'PAID' ? amount : 0));
+              const balance = Number(inv.balanceDue ?? inv.balanceAmount ?? Math.max(0, amount - paid));
+              const rawStatus = String(inv.status || 'Unpaid');
+              const normalizedStatus =
+                rawStatus === 'PAID' || rawStatus === 'Paid'
+                  ? 'Paid'
+                  : rawStatus === 'PARTIALLY_PAID' || rawStatus === 'Partially Paid'
+                    ? 'Partially Paid'
+                    : 'Unpaid';
+              return {
+                id: inv.id,
+                invoiceNumber: inv.invoiceNo || inv.invoiceNumber || inv.id,
+                customerName: inv.customerName || inv.customer?.name || 'Customer',
+                customerCode: inv.customerCode || inv.customer?.customerCode || 'Registered',
+                amount,
+                paid,
+                balance,
+                status: normalizedStatus,
+              };
+            });
             setRecentInvoices(mappedInvoices);
           }
         }
@@ -1357,7 +1369,7 @@ export default function AdminDashboard() {
                     <span className="text-[9px] font-bold text-slate-400 uppercase">PAID</span>
                   </div>
                   <span className="text-base font-black text-[#16A34A] block mt-0.5">
-                    {recentInvoices.filter((i) => i.status === 'PAID').length}
+                    {recentInvoices.filter((i) => i.status === 'Paid').length}
                   </span>
                 </div>
                 <div>
@@ -1366,7 +1378,7 @@ export default function AdminDashboard() {
                     <span className="text-[9px] font-bold text-slate-400 uppercase">PARTIALLY PAID</span>
                   </div>
                   <span className="text-base font-black text-amber-600 block mt-0.5">
-                    {recentInvoices.filter((i) => i.status === 'PARTIALLY_PAID').length}
+                    {recentInvoices.filter((i) => i.status === 'Partially Paid').length}
                   </span>
                 </div>
                 <div>
@@ -1404,9 +1416,9 @@ export default function AdminDashboard() {
                           <td className="py-2.5 font-bold text-amber-600">₹{inv.balance.toLocaleString('en-IN')}</td>
                           <td className="py-2.5 text-right">
                             <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                              inv.status === 'PAID'
+                              inv.status === 'Paid'
                                 ? 'bg-[#DCFCE7] text-[#16A34A]'
-                                : inv.status === 'PARTIALLY_PAID'
+                                : inv.status === 'Partially Paid'
                                 ? 'bg-[#FEF3C7] text-amber-700'
                                 : 'bg-[#FEE2E2] text-[#DC2626]'
                             }`}>
