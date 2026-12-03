@@ -212,6 +212,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     message: isAutoApproved
       ? `Expense claim auto-approved (within ₹${autoApprovalLimit} fleet limit).`
       : 'Expense claim lodged successfully for Admin audit.',
-    claim,
+    claim: {
+      ...claim,
+      amount: Number(claim.amount),
+      disbursedAmount: Number(claim.disbursedAmount),
+    },
   }, 201);
 });

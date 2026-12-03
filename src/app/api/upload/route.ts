@@ -10,7 +10,8 @@ import {
   getSignedDownloadUrl,
 } from '@/lib/object-storage';
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB in bytes
+const MAX_FILE_SIZE =
+  process.env.VERCEL === '1' ? 4 * 1024 * 1024 : 10 * 1024 * 1024; // 4MB on Vercel (4.5MB platform cap), 10MB otherwise
 
 const ALLOWED_MIME_TYPES = new Map<string, string>([
   ['image/jpeg', '.jpg'],
@@ -64,8 +65,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   // 1. Validate file size
   if (file.size > MAX_FILE_SIZE) {
+    const limitMb = Math.round(MAX_FILE_SIZE / (1024 * 1024));
     return badRequestResponse(
-      `File size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum limit of 10 MB.`
+      `File size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the maximum limit of ${limitMb} MB.`
     );
   }
 

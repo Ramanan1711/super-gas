@@ -22,7 +22,10 @@ export const updateDocumentPucSchema = z.object({
   fileUrl: z
     .string()
     .refine(
-      (val) => val.startsWith('/uploads/') || /^https?:\/\//i.test(val),
+      (val) =>
+        val.startsWith('/uploads/') ||
+        /^https?:\/\//i.test(val) ||
+        /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/=]+$/i.test(val),
       'Invalid document file URL'
     )
     .optional(),

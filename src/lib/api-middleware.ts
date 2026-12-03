@@ -105,6 +105,21 @@ export async function requireAuth(req: NextRequest): Promise<
     };
   }
 
+  if (user.role === UserRole.ADMIN) {
+    const requiredPermission = getApiPermissionForRequest(req.nextUrl.pathname, req.method);
+    if (
+      requiredPermission &&
+      !hasPageAccess(user.role, user.allowedPages, requiredPermission)
+    ) {
+      return {
+        authorized: false,
+        response: forbiddenResponse(
+          'Access denied. You do not have permission to access this module.'
+        ),
+      };
+    }
+  }
+
   return { authorized: true, user };
 }
 

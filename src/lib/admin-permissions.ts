@@ -267,10 +267,16 @@ export function getApiPermissionForRequest(pathname: string, method: string): st
     if (pathname.endsWith('/ledger')) return 'customers.ledger';
     return upperMethod === 'GET' ? 'customers' : 'customers.manage';
   }
+  if (pathname.startsWith('/api/drivers/documents') || pathname.startsWith('/api/drivers/profile')) {
+    return upperMethod === 'GET' ? 'delivery-partners' : 'delivery-partners.add';
+  }
   if (pathname.startsWith('/api/drivers')) {
     return upperMethod === 'GET' ? null : 'delivery-partners.add';
   }
-  if (pathname.startsWith('/api/deliveries/') && upperMethod === 'PATCH') {
+  if (
+    pathname.startsWith('/api/deliveries/') &&
+    (upperMethod === 'PATCH' || upperMethod === 'POST')
+  ) {
     return 'dispatch.create';
   }
   if (pathname.startsWith('/api/realtime/alerts')) {
@@ -280,10 +286,21 @@ export function getApiPermissionForRequest(pathname: string, method: string): st
     return upperMethod === 'GET' ? 'inventory' : 'inventory.movements';
   }
   if (pathname.startsWith('/api/inventory/ledger')) return 'inventory';
+  if (pathname.startsWith('/api/inventory/vehicle')) return 'inventory';
   if (pathname.startsWith('/api/inventory/handover')) return 'inventory.handover';
   if (pathname.startsWith('/api/settlements/verify')) return 'settlements.verify';
+  if (pathname.startsWith('/api/settlements/handover')) return 'settlements.verify';
+  if (
+    pathname.startsWith('/api/settlements/history') ||
+    pathname.startsWith('/api/settlements/today')
+  ) {
+    return 'settlements';
+  }
   if (pathname.startsWith('/api/expenses') && pathname.endsWith('/review')) {
     return 'expenses.review';
+  }
+  if (pathname.startsWith('/api/expenses')) {
+    return upperMethod === 'GET' ? 'expenses' : 'expenses.review';
   }
 
   return null;

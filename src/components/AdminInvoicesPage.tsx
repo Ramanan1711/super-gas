@@ -485,12 +485,26 @@ export default function AdminInvoicesPage({
 
   const handleVerifyCashRecord = async () => {
     if (!inspectedCashRecord) return;
+    const rawCounted = cashCountedInput.replace(/[^0-9.-]/g, '').trim();
+    const parsedCounted = rawCounted ? Number(rawCounted) : undefined;
+    if (parsedCounted !== undefined && (!Number.isFinite(parsedCounted) || parsedCounted < 0)) {
+      triggerToast('Enter a valid non-negative Cash Counted amount.');
+      return;
+    }
+    const hasShortfall =
+      inspectedCashRecord.shortfall < 0 ||
+      (parsedCounted !== undefined && parsedCounted < inspectedCashRecord.cashReported);
+    if (hasShortfall && !discrepancyMemoInput.trim()) {
+      triggerToast('Discrepancy notes are required when verifying a shortfall.');
+      return;
+    }
     try {
       const res = await fetch('/api/settlements/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           settlementId: inspectedCashRecord.id,
+          cashCounted: parsedCounted,
           auditRemarks: discrepancyMemoInput.trim() || 'Verified by Admin in Cash Reconciliation',
         }),
       });

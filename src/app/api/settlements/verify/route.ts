@@ -9,8 +9,16 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   if (!auth.authorized) return auth.response;
 
   const body = await req.json().catch(() => ({}));
-  const { settlementId, handoverCode, handoverId, auditRemarks, action } = body;
+  const { settlementId, handoverCode, handoverId, auditRemarks, action, cashCounted, allowShortfall } = body;
   const isFlagging = action === 'FLAG_DISCREPANCY';
+  const trimmedRemarks = typeof auditRemarks === 'string' ? auditRemarks.trim() : '';
+
+  if (cashCounted !== undefined && cashCounted !== null && cashCounted !== '') {
+    const parsedCounted = Number(cashCounted);
+    if (!Number.isFinite(parsedCounted) || parsedCounted < 0) {
+      return badRequestResponse('Invalid cashCounted amount.');
+    }
+  }
 
   if (!settlementId && !handoverCode && !handoverId) {
     return badRequestResponse('Provide settlementId, handoverId, or handoverCode to verify.');
@@ -98,12 +106,40 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         return null;
       }
 
+      if (!isFlagging) {
+        const remaining = Number(settlement.remainingBalance);
+        const reportedHandedOver = Number(settlement.cashHandedOver);
+        const parsedCounted =
+          cashCounted !== undefined && cashCounted !== null && cashCounted !== ''
+            ? Number(cashCounted)
+            : null;
+        const hasSpecificRemarks =
+          trimmedRemarks.length > 0 && trimmedRemarks !== 'Verified by Agency Admin';
+
+        if (remaining > 0 && !allowShortfall && !hasSpecificRemarks) {
+          return {
+            validationError: `Settlement has an unreconciled remaining balance of ₹${remaining}. Provide specific audit remarks or flag a discrepancy.`,
+          };
+        }
+
+        if (
+          parsedCounted !== null &&
+          parsedCounted < reportedHandedOver &&
+          !allowShortfall &&
+          !hasSpecificRemarks
+        ) {
+          return {
+            validationError: `Counted cash (₹${parsedCounted}) is less than reported cash (₹${reportedHandedOver}). Provide discrepancy remarks or flag a discrepancy.`,
+          };
+        }
+      }
+
       const updated = await tx.dailySettlement.update({
         where: { id: settlement.id },
         data: {
           status: isFlagging ? 'DIFFERENCE_FOUND' : 'VERIFIED',
           auditRemarks:
-            auditRemarks ||
+            trimmedRemarks ||
             (isFlagging
               ? 'Discrepancy flagged by Admin'
               : 'Reconciled & Verified by Admin'),
@@ -115,13 +151,17 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         data: { status: isFlagging ? 'Discrepancy Found' : 'Verified' },
       });
 
-      return updated;
+      return { settlement: updated };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
-    if (settlementResult) {
+    if (settlementResult && 'validationError' in settlementResult) {
+      return badRequestResponse(settlementResult.validationError as string);
+    }
+
+    if (settlementResult?.settlement) {
       return successResponse({
-        message: `Settlement for ${settlementResult.businessDate.toISOString().slice(0, 10)} verified.`,
-        settlement: settlementResult,
+        message: `Settlement for ${settlementResult.settlement.businessDate.toISOString().slice(0, 10)} verified.`,
+        settlement: settlementResult.settlement,
       });
     }
 

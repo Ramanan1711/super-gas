@@ -2379,7 +2379,11 @@ export default function AdminInventoryPage() {
             </div>
 
             {(() => {
-              const computedTotal = inventoryStats.totalFilled;
+              const selectedAuditProduct =
+                depotProducts.find((dp) => dp.productId === auditProductId) || depotProducts[0];
+              const computedTotal = selectedAuditProduct
+                ? selectedAuditProduct.filled
+                : inventoryStats.totalFilled;
               const physicalCount =
                 physicalAuditInput.trim() === ''
                   ? computedTotal
@@ -2395,7 +2399,9 @@ export default function AdminInventoryPage() {
                       {computedTotal} Filled Units
                     </span>
                     <span className="text-xs text-slate-500 font-medium block">
-                      Plus {inventoryStats.totalEmpty} empty &amp; {inventoryStats.totalPartnerTransit} in transit
+                      {selectedAuditProduct
+                        ? `${selectedAuditProduct.label} · ${selectedAuditProduct.empty} empty in depot`
+                        : `Plus ${inventoryStats.totalEmpty} empty & ${inventoryStats.totalPartnerTransit} in transit`}
                     </span>
                   </div>
 
@@ -2407,8 +2413,11 @@ export default function AdminInventoryPage() {
                       {depotProducts.length > 0 && (
                         <select
                           aria-label="Audit Product"
-                          value={auditProductId || depotProducts[0]?.productId || ''}
-                          onChange={(e) => setAuditProductId(e.target.value)}
+                          value={selectedAuditProduct?.productId || ''}
+                          onChange={(e) => {
+                            setAuditProductId(e.target.value);
+                            setPhysicalAuditInput('');
+                          }}
                           className="bg-white border border-slate-200 rounded-md px-2 py-0.5 text-[10px] font-bold text-slate-700 cursor-pointer focus:outline-none"
                         >
                           {depotProducts.map((dp) => (

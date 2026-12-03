@@ -203,6 +203,9 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
       // Handle optional file upload
       if (pucFile) {
+        if (pucFile.size > 4 * 1024 * 1024) {
+          throw new Error('Certificate attachment must be 4 MB or smaller.');
+        }
         setUploadStatus('Uploading certificate attachment...');
         const formData = new FormData();
         formData.append('file', pucFile);
@@ -216,7 +219,11 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
         const uploadJson = await uploadRes.json().catch(() => ({}));
         const fileUrl = uploadJson?.data?.fileUrl || uploadJson?.data?.url;
         if (!uploadRes.ok || !uploadJson?.success || !fileUrl) {
-          throw new Error(uploadJson?.error?.message || 'Failed to upload certificate attachment.');
+          throw new Error(
+            uploadRes.status === 413
+              ? 'File exceeds the 4 MB upload limit. Please compress or choose a smaller file.'
+              : uploadJson?.error?.message || 'Failed to upload certificate attachment.'
+          );
         }
         uploadedFileUrl = fileUrl;
       }
