@@ -25,6 +25,7 @@ export interface Customer {
   type: string;
   customerType?: string;
   customerCode?: string;
+  currentBalance?: number;
   pendingEmptyHolding?: number;
 }
 
@@ -126,6 +127,7 @@ export default function DeliveryScreen({
   // Cylinder custody stock on van (matching live DB)
   const [filledStock, setFilledStock] = useState(0);
   const [emptyStock, setEmptyStock] = useState(0);
+  const [vehicleStocks, setVehicleStocks] = useState<Array<{ label: string; filled: number; empty: number }>>([]);
   const [showCylinderDetails, setShowCylinderDetails] = useState(false);
   const [fleetControls, setFleetControls] = useState({
     emptyCylinderAuditRequired: true,
@@ -163,6 +165,15 @@ export default function DeliveryScreen({
           if (!ignore && invData.success && invData.data?.summary) {
             setFilledStock(invData.data.summary.totalFilled);
             setEmptyStock(Math.max(invData.data.summary.totalEmpty, deliveriesEmptyCount));
+            if (Array.isArray(invData.data.stocks)) {
+              setVehicleStocks(
+                invData.data.stocks.map((s: { label?: string; productCode?: string; filled?: number; empty?: number }) => ({
+                  label: s.label || s.productCode || 'LPG Cylinder',
+                  filled: Number(s.filled || 0),
+                  empty: Number(s.empty || 0),
+                }))
+              );
+            }
           }
         } else if (deliveriesEmptyCount > 0) {
           setEmptyStock(deliveriesEmptyCount);
@@ -224,17 +235,21 @@ export default function DeliveryScreen({
   // Handle open delivery flow
   const handleStartDelivery = (delivery: Delivery) => {
     setSelectedDelivery(delivery);
-    const initialCategory =
-      delivery.cylinderType && delivery.cylinderType.includes('19')
-        ? '19 kg Commercial'
-        : '14.2 kg Domestic';
+    const desc = (delivery.cylinderType || '').toLowerCase();
+    const initialCategory = desc.includes('47.5')
+      ? '47.5 kg Industrial'
+      : desc.includes('5 kg') || desc.includes('5kg')
+        ? '5 kg Domestic'
+        : desc.includes('19')
+          ? '19 kg Commercial'
+          : '14.2 kg Domestic';
 
     setSelectedCategories([initialCategory]);
     setCategoryQuantities({
       '14.2 kg Domestic': initialCategory === '14.2 kg Domestic' ? (delivery.quantity || 1) : 1,
       '19 kg Commercial': initialCategory === '19 kg Commercial' ? (delivery.quantity || 1) : 1,
-      '47.5 kg Industrial': 1,
-      '5 kg Domestic': 1,
+      '47.5 kg Industrial': initialCategory === '47.5 kg Industrial' ? (delivery.quantity || 1) : 1,
+      '5 kg Domestic': initialCategory === '5 kg Domestic' ? (delivery.quantity || 1) : 1,
     });
     // Initialize empty cylinders count from existing delivery record, defaulting strictly to 0
     // (Never assume 1 or order quantity, as new connection/residential customers may return 0 empties)
@@ -242,14 +257,14 @@ export default function DeliveryScreen({
     setEmptyCollectedCounts({
       '14.2 kg Domestic': initialCategory === '14.2 kg Domestic' ? initialEmpty : 0,
       '19 kg Commercial': initialCategory === '19 kg Commercial' ? initialEmpty : 0,
-      '47.5 kg Industrial': 0,
-      '5 kg Domestic': 0,
+      '47.5 kg Industrial': initialCategory === '47.5 kg Industrial' ? initialEmpty : 0,
+      '5 kg Domestic': initialCategory === '5 kg Domestic' ? initialEmpty : 0,
     });
     setDeliveredQuantity(delivery.quantity || 1);
     setEmptyCount(initialEmpty);
     setPaymentMode(delivery.paymentMethod === 'UPI' ? 'UPI' : 'CASH');
     setGstRequired(false);
-    setStep('CATEGORY');
+    setStep(delivery.status === 'DELIVERED' ? 'INVOICE' : 'CATEGORY');
   };
 
   // Close modal
@@ -424,6 +439,7 @@ export default function DeliveryScreen({
             onUpdateCategoryQuantity={updateCategoryQuantity}
             emptyCollectedCounts={emptyCollectedCounts}
             onUpdateEmptyCount={updateEmptyCount}
+            pricing={commercialPricing}
             onBack={() => {
               if (step === 'EMPTY_COLLECTION') {
                 setStep('CATEGORY');
@@ -451,7 +467,13 @@ export default function DeliveryScreen({
             gstRequired={gstRequired}
             pricing={commercialPricing}
             onToggleGst={() => setGstRequired((prev) => !prev)}
-            onBack={() => setStep('EMPTY_COLLECTION')}
+            onBack={() => {
+              if (selectedDelivery.status === 'DELIVERED') {
+                handleCloseModal();
+              } else {
+                setStep('EMPTY_COLLECTION');
+              }
+            }}
             onContinueToPayment={() => setStep('PAYMENT')}
             isSubmitting={isSubmitting}
             getInitials={getInitials}
@@ -529,6 +551,7 @@ export default function DeliveryScreen({
             setSearchQuery={setSearchQuery}
             filledStock={filledStock}
             emptyStock={emptyStock}
+            vehicleStocks={vehicleStocks}
             showCylinderDetails={showCylinderDetails}
             setShowCylinderDetails={setShowCylinderDetails}
             activeBottomNav={activeBottomNav}

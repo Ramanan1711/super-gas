@@ -432,25 +432,44 @@ export default function InvoiceScreen({
 
       {/* Bottom Action Area */}
       <div className="shrink-0 p-4 pt-2 pb-6 bg-slate-50 border-t border-slate-200/60">
-        <button
-          type="button"
-          onClick={onContinueToPayment}
-          disabled={isSubmitting}
-          className="w-full py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-[0.99] shadow-md bg-[#E81B24] hover:bg-red-700 text-white cursor-pointer"
-        >
-          {isSubmitting ? (
-            <RefreshCw className="w-4 h-4 animate-spin" />
-          ) : (
-            <>
-              <span>Continue to Payment</span>
-              <ArrowRight className="w-4 h-4 stroke-[2.5]" />
-            </>
-          )}
-        </button>
-        <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 font-normal text-center mt-2.5">
-          <Lock className="w-3 h-3" />
-          <span>Invoice finalized • Payment collection in next step</span>
-        </div>
+        {selectedDelivery.status === 'DELIVERED' ? (
+          <>
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-full py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-[0.99] shadow-md bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+            >
+              <Check className="w-4 h-4 stroke-[2.5]" />
+              <span>Done · Back to Deliveries</span>
+            </button>
+            <div className="flex items-center justify-center gap-1 text-[11px] text-emerald-700 font-semibold text-center mt-2.5">
+              <Check className="w-3 h-3 stroke-[2.5]" />
+              <span>Delivery completed &amp; receipt recorded</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={onContinueToPayment}
+              disabled={isSubmitting}
+              className="w-full py-3.5 rounded-2xl font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition active:scale-[0.99] shadow-md bg-[#E81B24] hover:bg-red-700 text-white cursor-pointer"
+            >
+              {isSubmitting ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <span>Continue to Payment</span>
+                  <ArrowRight className="w-4 h-4 stroke-[2.5]" />
+                </>
+              )}
+            </button>
+            <div className="flex items-center justify-center gap-1 text-[11px] text-slate-400 font-normal text-center mt-2.5">
+              <Lock className="w-3 h-3" />
+              <span>Invoice finalized • Payment collection in next step</span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

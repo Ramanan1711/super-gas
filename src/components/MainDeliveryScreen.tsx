@@ -30,6 +30,7 @@ interface MainDeliveryScreenProps {
   setSearchQuery: (query: string) => void;
   filledStock: number;
   emptyStock: number;
+  vehicleStocks?: Array<{ label: string; filled: number; empty: number }>;
   showCylinderDetails: boolean;
   setShowCylinderDetails: React.Dispatch<React.SetStateAction<boolean>>;
   activeBottomNav: 'HOME' | 'CUSTOMERS' | 'STOCKS' | 'EXPENSES' | 'MORE';
@@ -46,6 +47,7 @@ export default function MainDeliveryScreen({
   setSearchQuery,
   filledStock,
   emptyStock,
+  vehicleStocks = [],
   showCylinderDetails,
   setShowCylinderDetails,
   activeBottomNav,
@@ -163,16 +165,20 @@ export default function MainDeliveryScreen({
 
               {showCylinderDetails && (
                 <div className="bg-slate-50/90 rounded-xl p-3 border border-slate-200/80 space-y-2 mb-2 text-xs">
-                  <div className="flex justify-between items-center text-slate-600">
-                    <span className="font-medium">14.2kg Domestic (Filled / Empty)</span>
-                    <span className="font-bold text-slate-900">
-                      {filledStock} / {emptyStock}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center text-slate-600">
-                    <span className="font-medium">19kg Commercial (Filled / Empty)</span>
-                    <span className="font-bold text-slate-900">0 / 0</span>
-                  </div>
+                  {vehicleStocks.length === 0 ? (
+                    <div className="text-slate-500 text-center py-1 font-medium">
+                      No per-category vehicle stock breakdown available.
+                    </div>
+                  ) : (
+                    vehicleStocks.map((st) => (
+                      <div key={st.label} className="flex justify-between items-center text-slate-600">
+                        <span className="font-medium">{st.label} (Filled / Empty)</span>
+                        <span className="font-bold text-slate-900">
+                          {st.filled} / {st.empty}
+                        </span>
+                      </div>
+                    ))
+                  )}
                   <div className="pt-1.5 border-t border-slate-200 flex justify-between items-center font-bold text-slate-800">
                     <span>Total Custody Count</span>
                     <span>{filledStock + emptyStock} Units</span>
@@ -373,10 +379,10 @@ export default function MainDeliveryScreen({
                         <button
                           type="button"
                           onClick={() => onStartDelivery(delivery)}
-                          className="bg-[#F3202B] hover:bg-red-700 active:scale-95 text-white font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-sm flex items-center gap-1 transition cursor-pointer shrink-0"
-                          title="Open delivery handover flow for this customer"
+                          className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs px-3.5 py-2 rounded-xl shadow-2xs flex items-center gap-1 transition cursor-pointer shrink-0"
+                          title="View settled invoice receipt"
                         >
-                          <span>Delivery</span>
+                          <span>View Receipt</span>
                           <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
                         </button>
                       </>

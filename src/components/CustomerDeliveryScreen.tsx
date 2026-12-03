@@ -13,6 +13,11 @@ import {
   Plus,
 } from 'lucide-react';
 import type { Delivery } from './DeliveryScreen';
+import {
+  DEFAULT_DELIVERY_PRICING,
+  getCategoryUnitPrice,
+  type DeliveryPricingConfig,
+} from '@/lib/product-codes';
 
 interface CustomerDeliveryScreenProps {
   selectedDelivery: Delivery;
@@ -24,6 +29,7 @@ interface CustomerDeliveryScreenProps {
   onUpdateCategoryQuantity: (category: string, delta: number) => void;
   emptyCollectedCounts: Record<string, number>;
   onUpdateEmptyCount: (category: string, delta: number) => void;
+  pricing?: DeliveryPricingConfig;
   onBack: () => void;
   onContinue: () => void;
   getInitials: (name: string) => string;
@@ -39,6 +45,7 @@ export default function CustomerDeliveryScreen({
   onUpdateCategoryQuantity,
   emptyCollectedCounts,
   onUpdateEmptyCount,
+  pricing = DEFAULT_DELIVERY_PRICING,
   onBack,
   onContinue,
   getInitials,
@@ -154,11 +161,15 @@ export default function CustomerDeliveryScreen({
             </h3>
             <div className="space-y-4">
               {[
-                { name: '14.2 kg Domestic', price: '₹850', type: 'Domestic' },
-                { name: '19 kg Commercial', price: '₹1,850', type: 'Commercial' },
-                { name: '47.5 kg Industrial', price: '₹4,200', type: 'Industrial' },
-                { name: '5 kg Domestic', price: '₹380', type: 'Domestic' },
-              ].map((item) => {
+                { name: '14.2 kg Domestic', type: 'Domestic' },
+                { name: '19 kg Commercial', type: 'Commercial' },
+                { name: '47.5 kg Industrial', type: 'Industrial' },
+                { name: '5 kg Domestic', type: 'Domestic' },
+              ].map((rawItem) => {
+                const item = {
+                  ...rawItem,
+                  price: `₹${getCategoryUnitPrice(rawItem.name, pricing).toLocaleString('en-IN')}`,
+                };
                 const category = item.name;
                 const isChecked = selectedCategories.includes(category);
                 return (

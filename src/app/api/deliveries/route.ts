@@ -137,6 +137,7 @@ export async function GET(req: NextRequest) {
             type: t.customer.type || 'Commercial',
             customerType: t.customer.customerType,
             customerCode: t.customer.customerCode || undefined,
+            currentBalance: Number(t.customer.currentBalance || 0),
             pendingEmptyHolding: Math.max(0, holdingMap.get(t.customerId) ?? 0),
           },
           status: deliveryStatus,

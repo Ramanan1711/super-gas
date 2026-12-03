@@ -45,16 +45,19 @@ export default function PaymentAllocationScreen({
     selectedDelivery.customer.type?.toLowerCase() === 'residential' ||
     Boolean((selectedDelivery.customer as { customerType?: string }).customerType?.toLowerCase() === 'domestic');
 
-  const isFirstTimeBuyer =
-    isDomestic ||
-    Boolean(selectedDelivery.notes?.toLowerCase().includes('first')) ||
-    selectedDelivery.customer.name.toLowerCase().includes('priya') ||
-    selectedDelivery.emptyCollected === 0;
+  const dbBalance = Number(
+    (selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0
+  );
 
   // Customer's past deliveries in system
   const customerPastDeliveries = deliveries.filter(
     (d) => d.customerId === selectedDelivery.customerId && d.id !== selectedDelivery.id
   );
+
+  // Only treat as first-time single-invoice when domestic with no outstanding balance and no past deliveries
+  const isFirstTimeBuyer =
+    (isDomestic && dbBalance <= 0 && customerPastDeliveries.length === 0) ||
+    Boolean(selectedDelivery.notes?.toLowerCase().includes('first'));
 
   // Current invoice number
   const now = new Date();
