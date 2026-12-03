@@ -28,6 +28,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       const sevenDaysAgo = new Date(startOfToday);
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
       whereClause.deliveredAt = { gte: sevenDaysAgo };
+    } else if (filter === 'Last 30 Days') {
+      const thirtyDaysAgo = new Date(startOfToday);
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      whereClause.deliveredAt = { gte: thirtyDaysAgo };
     } else if (filter === 'This Month') {
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
       whereClause.deliveredAt = { gte: startOfMonth };
@@ -109,7 +113,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       billType: inv?.paymentStatus === 'PAID'
         ? (payment?.paymentMethod === 'CASH' ? 'Counter Receipt' : 'Settled Bill')
         : (inv?.paymentStatus === 'PARTIALLY_PAID' ? 'Invoice Balance' : 'Pending Invoice'),
-      amount: inv?.totalAmount || 0,
+      amount: Number(inv?.totalAmount || 0),
       paymentStatus: inv?.paymentStatus === 'PAID'
         ? 'Paid'
         : (inv?.paymentStatus === 'PARTIALLY_PAID' ? 'Partially Paid' : 'Unpaid'),

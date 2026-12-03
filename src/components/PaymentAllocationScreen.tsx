@@ -49,9 +49,13 @@ export default function PaymentAllocationScreen({
     (selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0
   );
 
-  // Customer's past deliveries in system
+  // Customer's past unpaid deliveries in system
   const customerPastDeliveries = deliveries.filter(
-    (d) => d.customerId === selectedDelivery.customerId && d.id !== selectedDelivery.id
+    (d) =>
+      d.customerId === selectedDelivery.customerId &&
+      d.id !== selectedDelivery.id &&
+      d.paymentStatus !== 'PAID' &&
+      d.status !== 'CANCELLED'
   );
 
   // Only treat as first-time single-invoice when domestic with no outstanding balance and no past deliveries

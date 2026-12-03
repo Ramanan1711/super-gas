@@ -120,7 +120,23 @@ export class DeliveryTransactionService {
           },
         });
 
-        if (currentInv) {
+        if (!currentInv) {
+          if (item.filledDelivered > 0) {
+            throw new InsufficientStockError(
+              `No vehicle inventory found for product ${productId} (requested: ${item.filledDelivered}).`
+            );
+          }
+          if (item.emptyCollected > 0) {
+            await tx.vehicleInventory.create({
+              data: {
+                vehicleId: task.trip.vehicleId,
+                productId,
+                filledCount: 0,
+                emptyCount: item.emptyCollected,
+              },
+            });
+          }
+        } else {
           if (currentInv.filledCount < item.filledDelivered) {
             throw new InsufficientStockError(
               `Insufficient filled stock on vehicle (available: ${currentInv.filledCount}, delivered: ${item.filledDelivered}).`
@@ -182,7 +198,7 @@ export class DeliveryTransactionService {
 
       // 8. Update Customer Ledger & Outstanding Balance
       const prevCustomerBalance = Number(task.customer.currentBalance);
-      const newBalance = prevCustomerBalance + balanceDue;
+      const newBalance = prevCustomerBalance + totalAmount - input.amountCollected;
       await tx.customer.update({
         where: { id: task.customerId },
         data: { currentBalance: newBalance },

@@ -50,15 +50,22 @@ export default function PaymentScreen({
     selectedDelivery.customer.type?.toLowerCase() === 'residential' ||
     Boolean((selectedDelivery.customer as { customerType?: string }).customerType?.toLowerCase() === 'domestic');
 
-  const isFirstTimeBuyer =
-    isDomestic ||
-    Boolean(selectedDelivery.notes?.toLowerCase().includes('first')) ||
-    selectedDelivery.emptyCollected === 0;
-
-  // Customer's past deliveries in system
-  const customerPastDeliveries = deliveries.filter(
-    (d) => d.customerId === selectedDelivery.customerId && d.id !== selectedDelivery.id
+  const dbBalance = Number(
+    (selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0
   );
+
+  // Customer's past unpaid deliveries in system
+  const customerPastDeliveries = deliveries.filter(
+    (d) =>
+      d.customerId === selectedDelivery.customerId &&
+      d.id !== selectedDelivery.id &&
+      d.paymentStatus !== 'PAID' &&
+      d.status !== 'CANCELLED'
+  );
+
+  const isFirstTimeBuyer =
+    (isDomestic && dbBalance <= 0 && customerPastDeliveries.length === 0) ||
+    Boolean(selectedDelivery.notes?.toLowerCase().includes('first'));
 
   // Derive recent billing history records from real DB customer deliveries or current ledger balance
   const pastInvoices = useMemo(() => {
@@ -86,7 +93,6 @@ export default function PaymentScreen({
     }
 
     // Check if customer has genuine previous unpaid balance in the database
-    const dbBalance = Number((selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0);
     if (dbBalance > 0 && !isFirstTimeBuyer) {
       return [
         {
@@ -101,7 +107,7 @@ export default function PaymentScreen({
     }
 
     return [];
-  }, [customerPastDeliveries, selectedDelivery.customer, isFirstTimeBuyer]);
+  }, [customerPastDeliveries, selectedDelivery.customer, isFirstTimeBuyer, dbBalance]);
 
   // Calculate previous pending amount from unpaid past invoices
   const previousOutstanding = useMemo(() => {

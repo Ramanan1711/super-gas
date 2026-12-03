@@ -149,7 +149,7 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
         // ignore storage error
       }
       const stats = delivData?.stats;
-      const rem = settleData?.data?.settlement?.remainingBalance;
+      const rem = settleData?.data?.remainingBalance ?? settleData?.data?.settlement?.remainingBalance;
       setShiftSummary((prev) => ({
         completedDeliveries: stats?.completedDeliveries ?? prev.completedDeliveries,
         totalDeliveries: stats?.totalDeliveries ?? prev.totalDeliveries,

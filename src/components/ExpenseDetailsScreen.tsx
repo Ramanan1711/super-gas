@@ -42,6 +42,7 @@ export interface ExpenseDetailsData {
   paymentTimestamp?: string;
   disbursementMode?: string;
   referenceUtr?: string;
+  receiptUrl?: string;
   fileName?: string;
   fileMeta?: string;
   fileTime?: string;
@@ -172,8 +173,8 @@ export default function ExpenseDetailsScreen({
                   <span>Approved</span>
                 </div>
               ) : expense.status === 'PENDING' ? (
-                <div className="flex items-center gap-1 text-xs font-bold text-emerald-700">
-                  <CheckCircle2 className="w-3.5 h-3.5 stroke-[2.4]" />
+                <div className="flex items-center gap-1 text-xs font-bold text-amber-600">
+                  <AlertCircle className="w-3.5 h-3.5 stroke-[2.4]" />
                   <span>Pending</span>
                 </div>
               ) : (
@@ -189,10 +190,24 @@ export default function ExpenseDetailsScreen({
               <span className="text-[10px] font-medium text-slate-400 block mb-0.5">
                 Settlement
               </span>
-              <div className="flex items-center gap-1 text-xs font-bold text-emerald-700">
-                <DollarSign className="w-3.5 h-3.5 stroke-[2.4]" />
-                <span>Paid</span>
-              </div>
+              {expense.status === 'REJECTED' ? (
+                <div className="flex items-center gap-1 text-xs font-bold text-rose-700">
+                  <AlertCircle className="w-3.5 h-3.5 stroke-[2.4]" />
+                  <span>Disallowed</span>
+                </div>
+              ) : expense.status === 'APPROVED' &&
+                ((expense.disbursedAmount ?? 0) > 0 ||
+                  expense.settlementStatus?.toLowerCase().includes('paid')) ? (
+                <div className="flex items-center gap-1 text-xs font-bold text-emerald-700">
+                  <DollarSign className="w-3.5 h-3.5 stroke-[2.4]" />
+                  <span>Paid</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 text-xs font-bold text-amber-600">
+                  <DollarSign className="w-3.5 h-3.5 stroke-[2.4]" />
+                  <span>Unpaid</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -348,69 +363,74 @@ export default function ExpenseDetailsScreen({
         )}
 
         {/* 5. Payment Details Card */}
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between pb-1">
-            <h2 className="text-sm font-bold text-slate-900">
-              Payment Details
-            </h2>
-            <CreditCard className="w-4 h-4 text-slate-400 stroke-[2]" />
+        {expense.status === 'APPROVED' && (
+          <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between pb-1">
+              <h2 className="text-sm font-bold text-slate-900">
+                Payment Details
+              </h2>
+              <CreditCard className="w-4 h-4 text-slate-400 stroke-[2]" />
+            </div>
+
+            {/* Settlement Status Banner */}
+            <div className="bg-[#F0F3FF] rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-medium text-slate-400 block">
+                  Settlement Status
+                </span>
+                <span className="text-xs font-bold text-emerald-700 block mt-0.5">
+                  {expense.settlementStatus || 'Approved'}
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-xs text-slate-500 font-semibold">
+                  Balance Due{' '}
+                  <span className="font-bold text-slate-900">
+                    ₹{Math.max(0, expense.amount - (expense.disbursedAmount ?? 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {/* Payment Detail Rows */}
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between items-center py-1 border-b border-slate-50">
+                <span className="text-slate-400 font-medium">Approved Amount</span>
+                <span className="font-semibold text-slate-900">
+                  ₹{expense.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center py-1 border-b border-slate-50">
+                <span className="text-slate-400 font-medium">Disbursed Amount</span>
+                <span className="font-bold text-emerald-700">
+                  ₹{(expense.disbursedAmount ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center py-1 border-b border-slate-50">
+                <span className="text-slate-400 font-medium">Payment Timestamp</span>
+                <span className="font-semibold text-slate-900">
+                  {expense.paymentTimestamp || '—'}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center py-1 border-b border-slate-50">
+                <span className="text-slate-400 font-medium">Disbursement Mode</span>
+                <span className="font-semibold text-slate-900">
+                  {expense.disbursementMode || (expense.disbursedAmount ? 'Depot Direct Settlement' : 'Pending Disbursement')}
+                </span>
+              </div>
+
+              <div className="flex justify-between items-center py-1">
+                <span className="text-slate-400 font-medium">Reference / UTR</span>
+                <span className="font-semibold text-slate-900">
+                  {expense.referenceUtr || '—'}
+                </span>
+              </div>
+            </div>
           </div>
-
-          {/* Settlement Status Banner */}
-          <div className="bg-[#F0F3FF] rounded-xl p-3 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] font-medium text-slate-400 block">
-                Settlement Status
-              </span>
-              <span className="text-xs font-bold text-emerald-700 block mt-0.5">
-                {expense.settlementStatus || 'Paid Full'}
-              </span>
-            </div>
-            <div className="text-right">
-              <span className="text-xs text-slate-500 font-semibold">
-                Balance Due <span className="font-bold text-slate-900">₹0.00</span>
-              </span>
-            </div>
-          </div>
-
-          {/* Payment Detail Rows */}
-          <div className="space-y-2 text-xs">
-            <div className="flex justify-between items-center py-1 border-b border-slate-50">
-              <span className="text-slate-400 font-medium">Approved Amount</span>
-              <span className="font-semibold text-slate-900">
-                ₹{expense.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-1 border-b border-slate-50">
-              <span className="text-slate-400 font-medium">Disbursed Amount</span>
-              <span className="font-bold text-emerald-700">
-                ₹{(expense.disbursedAmount || expense.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-1 border-b border-slate-50">
-              <span className="text-slate-400 font-medium">Payment Timestamp</span>
-              <span className="font-semibold text-slate-900">
-                {expense.paymentTimestamp || '22 Oct 2026, 02:45 PM'}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-1 border-b border-slate-50">
-              <span className="text-slate-400 font-medium">Disbursement Mode</span>
-              <span className="font-semibold text-slate-900">
-                {expense.disbursementMode || 'Depot Direct UPI (HDFC Bank)'}
-              </span>
-            </div>
-
-            <div className="flex justify-between items-center py-1">
-              <span className="text-slate-400 font-medium">Reference / UTR</span>
-              <span className="font-semibold text-slate-900">
-                {expense.referenceUtr || 'UPI-98421092 / TXN-89201948'}
-              </span>
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* 6. Download Button */}
         <div className="pt-2">
@@ -456,11 +476,20 @@ export default function ExpenseDetailsScreen({
               </button>
             </div>
             <div className="w-full h-56 bg-slate-100 rounded-xl flex items-center justify-center border border-slate-200 overflow-hidden">
-              <div className="text-center p-4">
-                <Receipt className="w-12 h-12 text-slate-400 mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-700">Official Depot Expense Voucher</p>
-                <p className="text-[11px] text-slate-400 mt-1">{expense.code} • {expense.category}</p>
-              </div>
+              {expense.receiptUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={expense.receiptUrl}
+                  alt={expense.fileName || 'Expense Receipt'}
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <div className="text-center p-4">
+                  <Receipt className="w-12 h-12 text-slate-400 mx-auto mb-2" />
+                  <p className="text-xs font-bold text-slate-700">Official Depot Expense Voucher</p>
+                  <p className="text-[11px] text-slate-400 mt-1">{expense.code} • {expense.category}</p>
+                </div>
+              )}
             </div>
             <button
               type="button"

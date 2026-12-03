@@ -359,6 +359,7 @@ export default function DeliveryExpensesScreen() {
           adminRemarks: selectedClaimForDetail.adminRemarks,
           disbursedAmount: selectedClaimForDetail.disbursedAmount,
           referenceUtr: selectedClaimForDetail.referenceNumber,
+          receiptUrl: selectedClaimForDetail.receiptUrl,
           fileName: selectedClaimForDetail.receiptUrl
             ? selectedClaimForDetail.receiptUrl.split('/').pop()?.split('?')[0] || 'Receipt Attached'
             : undefined,

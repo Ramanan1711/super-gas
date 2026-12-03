@@ -109,7 +109,10 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
         dateStr: new Date(h.handoverTime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
         amount: h.amount,
         timeTag: `${h.dropType.replace(/_/g, ' ')}`,
-        status: h.status === 'VERIFIED' ? 'Verified' : 'Pending Verification',
+        status:
+          h.status === 'VERIFIED' || h.status === 'Verified'
+            ? 'Verified'
+            : 'Pending Verification',
         receivedBy: h.receivedByName || 'S. Raman (Admin)',
         stampOrReceipt: h.stampNumber ? `Stamp: ${h.stampNumber}` : 'Depot vault receipt',
       }));
