@@ -124,7 +124,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     const signedUrl = getSignedDownloadUrl(objectKey, 300);
     return successResponse(
       {
-        url: signedUrl,
+        url: fileUrl,
         fileUrl,
         signedUrl,
         storage: 's3',
@@ -140,11 +140,20 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     );
   }
 
-  if (process.env.NODE_ENV === 'production') {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (process.env.VERCEL === '1' || process.env.REQUIRE_OBJECT_STORAGE === 'true')
+  ) {
     return errorResponse(
       'Cloud object storage is not configured (set S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, and S3_ENDPOINT).',
       'STORAGE_NOT_CONFIGURED',
       503
+    );
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[Upload] S3 object storage is not configured; falling back to local disk storage under public/uploads.'
     );
   }
 

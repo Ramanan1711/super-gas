@@ -153,7 +153,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
       if (!res.ok || !json.success) {
         throw new Error(json.error?.message || 'Failed to upload profile photo');
       }
-      const uploadedUrl = json.data.signedUrl || json.data.fileUrl;
+      const uploadedUrl = json.data.fileUrl || json.data.url || json.data.signedUrl;
       setPhotoUrl(uploadedUrl);
       try {
         window.localStorage.setItem(`sg_driver_photo_${partnerCode}`, uploadedUrl);

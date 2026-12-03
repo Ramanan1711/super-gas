@@ -218,7 +218,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
         });
 
         const uploadJson = await uploadRes.json().catch(() => ({}));
-        const fileUrl = uploadJson?.data?.url || uploadJson?.data?.fileUrl;
+        const fileUrl = uploadJson?.data?.fileUrl || uploadJson?.data?.url;
         if (!uploadRes.ok || !uploadJson?.success || !fileUrl) {
           throw new Error(uploadJson?.error?.message || 'Failed to upload certificate attachment.');
         }

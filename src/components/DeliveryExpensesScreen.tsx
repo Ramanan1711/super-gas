@@ -219,7 +219,7 @@ export default function DeliveryExpensesScreen() {
           body: formData,
         });
         const uploadJson = await uploadRes.json().catch(() => ({}));
-        const uploadedUrl = uploadJson?.data?.url || uploadJson?.data?.fileUrl;
+        const uploadedUrl = uploadJson?.data?.fileUrl || uploadJson?.data?.url;
         if (!uploadRes.ok || !uploadJson?.success || !uploadedUrl) {
           throw new Error(uploadJson?.error?.message || 'Failed to upload receipt image. Please try again.');
         }

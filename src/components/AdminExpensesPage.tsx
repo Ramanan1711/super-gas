@@ -1782,7 +1782,9 @@ export default function AdminExpensesPage() {
                         if (!uploadRes.ok || !uploadJson.success) {
                           throw new Error(uploadJson.error?.message || 'Receipt upload failed');
                         }
-                        setUploadedReceiptUrl(uploadJson.data?.signedUrl || uploadJson.data?.fileUrl || null);
+                        setUploadedReceiptUrl(
+                          uploadJson.data?.fileUrl || uploadJson.data?.url || uploadJson.data?.signedUrl || null
+                        );
                         triggerToast(`Uploaded receipt: ${file.name}`);
                       } catch (err) {
                         setUploadedReceiptUrl(null);
