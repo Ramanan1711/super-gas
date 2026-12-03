@@ -340,7 +340,10 @@ export default function AdminExpensesPage() {
               expenseDate: new Date(c.claimDate || c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
               source: 'App Submission',
               approvalStatus,
-              paymentStatus: c.paymentStatus === 'Paid' ? 'Paid (Cash)' : 'Unpaid',
+              paymentStatus:
+                c.paymentStatus === 'Paid' || c.paymentStatus === 'Paid in Full'
+                  ? 'Paid (Cash)'
+                  : 'Unpaid',
               type: expenseType,
               receiptUrl: c.receiptUrl || null,
             };

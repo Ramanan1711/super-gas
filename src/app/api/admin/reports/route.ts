@@ -224,6 +224,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       include: {
         assignedVehicle: true,
         depot: true,
+        trips: {
+          where: dateFilter ? { shiftDate: dateFilter } : undefined,
+          include: {
+            tasks: {
+              where: { status: 'COMPLETED' },
+              select: { id: true },
+            },
+          },
+        },
         dailySettlements: {
           where: dateFilter ? { businessDate: dateFilter } : {},
           orderBy: { businessDate: 'desc' },
@@ -448,12 +457,22 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     });
   }
 
+  const agingNowMs = Date.now();
   const agingSummary = {
-    current0to15: Math.round(totalBalanceDue * 0.55),
-    days16to30: Math.round(totalBalanceDue * 0.28),
-    days31to60: Math.round(totalBalanceDue * 0.12),
-    days60Plus: Math.round(totalBalanceDue * 0.05),
+    current0to15: 0,
+    days16to30: 0,
+    days31to60: 0,
+    days60Plus: 0,
   };
+  invoices.forEach((inv: InvoiceRow) => {
+    const due = Number(inv.balanceDue || 0);
+    if (due <= 0) return;
+    const ageDays = Math.max(0, Math.floor((agingNowMs - new Date(inv.createdAt).getTime()) / 86400000));
+    if (ageDays <= 15) agingSummary.current0to15 += due;
+    else if (ageDays <= 30) agingSummary.days16to30 += due;
+    else if (ageDays <= 60) agingSummary.days31to60 += due;
+    else agingSummary.days60Plus += due;
+  });
 
   // ==========================================
   // TAB 5: INVENTORY REPORTS (DEPOT & VAN STOCKS)
@@ -501,10 +520,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     const latestSettlement = dp.dailySettlements?.[0];
 
     const latestHandedOver = Number(latestSettlement?.cashHandedOver || 0);
-    const partnerCompletedDeliveries =
-      latestHandedOver > 0
-        ? Math.round(latestHandedOver / 1850)
-        : 0;
+    const partnerCompletedDeliveries = (dp.trips || []).reduce(
+      (sum, trip) => sum + (trip.tasks?.length || 0),
+      0
+    );
 
     const cashExpected = Number(latestSettlement?.cashExpected || 0);
     const cashHandedOver = latestHandedOver;

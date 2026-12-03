@@ -320,7 +320,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   let depotId = body.depotId;
   if (!depotId && body.branch) {
     const branchDepot = await resolveBranchDepot(body.branch);
-    depotId = branchDepot?.id;
+    if (branchDepot && !branchDepot.id.startsWith('__UNSEEDED_')) {
+      depotId = branchDepot.id;
+    }
   }
   if (!depotId) {
     const defaultDepot = await prisma.depot.findFirst();

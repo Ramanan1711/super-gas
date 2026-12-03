@@ -324,6 +324,7 @@ export default function AdminReportsPage() {
       endDate,
       from: startDate,
       to: endDate,
+      ...(selectedBranch && selectedBranch !== 'ALL' ? { branch: selectedBranch } : {}),
     });
 
     fetch(`/api/admin/reports/activities?${params.toString()}`)
@@ -343,7 +344,7 @@ export default function AdminReportsPage() {
     return () => {
       ignore = true;
     };
-  }, [currentPage, activityFilter, searchQuery, selectedPeriod, refreshIndex]);
+  }, [currentPage, activityFilter, searchQuery, selectedPeriod, refreshIndex, selectedBranch]);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);

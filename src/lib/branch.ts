@@ -40,7 +40,21 @@ export async function resolveBranchDepot(branchParam?: string | null): Promise<B
     },
   });
 
-  return depot;
+  if (depot) return depot;
+
+  const fallback = DEFAULT_BRANCH_OPTIONS.find(
+    (b) =>
+      b.code.toLowerCase() === raw.toLowerCase() ||
+      b.city.toLowerCase() === raw.toLowerCase() ||
+      b.id === raw
+  );
+
+  return {
+    id: `__UNSEEDED_${raw.toUpperCase()}__`,
+    code: fallback?.code ?? raw,
+    name: fallback?.name ?? raw,
+    city: fallback?.city ?? raw,
+  };
 }
 
 /**

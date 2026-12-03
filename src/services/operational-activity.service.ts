@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { resolveBranchDepot, buildBranchCustomerWhere } from '@/lib/branch';
 
 type DecimalLike = Prisma.Decimal | number;
 
@@ -29,6 +30,7 @@ export interface GetActivitiesParams {
   endDate?: string;
   from?: string;
   to?: string;
+  branch?: string;
 }
 
 export interface PaginatedActivitiesResult {
@@ -187,9 +189,18 @@ export class OperationalActivityService {
     }
 
     try {
+      const selectedDepot = await resolveBranchDepot(params.branch);
+      const customerBranchFilter = selectedDepot
+        ? { customer: buildBranchCustomerWhere(selectedDepot) }
+        : {};
+      const partnerBranchFilter = selectedDepot
+        ? { partner: { depotId: selectedDepot.id } }
+        : {};
+
       // 1. Specific domain pagination with database-level skip/take
       if (filter === 'delivery') {
         const where = {
+          ...customerBranchFilter,
           ...(dateFilter ? { createdAt: dateFilter } : {}),
           ...(search
             ? {
@@ -239,6 +250,7 @@ export class OperationalActivityService {
 
       if (filter === 'invoice') {
         const where = {
+          ...customerBranchFilter,
           ...(dateFilter ? { createdAt: dateFilter } : {}),
           ...(search
             ? {
@@ -293,6 +305,7 @@ export class OperationalActivityService {
       if (filter === 'payment') {
         const where = {
           type: 'PAYMENT' as const,
+          ...customerBranchFilter,
           ...(dateFilter ? { createdAt: dateFilter } : {}),
           ...(search
             ? {
@@ -342,6 +355,7 @@ export class OperationalActivityService {
 
       if (filter === 'expense') {
         const where = {
+          ...partnerBranchFilter,
           ...(dateFilter ? { claimDate: dateFilter } : {}),
           ...(search
             ? {
@@ -400,6 +414,7 @@ export class OperationalActivityService {
 
       if (filter === 'handover') {
         const where = {
+          ...partnerBranchFilter,
           ...(dateFilter ? { handoverTime: dateFilter } : {}),
           ...(search
             ? {
@@ -453,6 +468,7 @@ export class OperationalActivityService {
       const fetchDepth = offset + limit;
 
       const unifiedDeliveryWhere = {
+        ...customerBranchFilter,
         ...(dateFilter ? { createdAt: dateFilter } : {}),
         ...(search
           ? {
@@ -468,6 +484,7 @@ export class OperationalActivityService {
       const unifiedDeliveryCountWhere = unifiedDeliveryWhere;
 
       const unifiedInvoiceWhere = {
+        ...customerBranchFilter,
         ...(dateFilter ? { createdAt: dateFilter } : {}),
         ...(search
           ? {
@@ -481,6 +498,7 @@ export class OperationalActivityService {
 
       const unifiedLedgerWhere = {
         type: 'PAYMENT' as const,
+        ...customerBranchFilter,
         ...(dateFilter ? { createdAt: dateFilter } : {}),
         ...(search
           ? {
@@ -493,6 +511,7 @@ export class OperationalActivityService {
       };
 
       const unifiedExpenseWhere = {
+        ...partnerBranchFilter,
         ...(dateFilter ? { claimDate: dateFilter } : {}),
         ...(search
           ? {
@@ -506,6 +525,7 @@ export class OperationalActivityService {
       };
 
       const unifiedHandoverWhere = {
+        ...partnerBranchFilter,
         ...(dateFilter ? { handoverTime: dateFilter } : {}),
         ...(search
           ? {

@@ -14,6 +14,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const period = req.nextUrl.searchParams.get('period') || '';
   const startDate = req.nextUrl.searchParams.get('startDate') || req.nextUrl.searchParams.get('from') || undefined;
   const endDate = req.nextUrl.searchParams.get('endDate') || req.nextUrl.searchParams.get('to') || undefined;
+  const branch = req.nextUrl.searchParams.get('branch') || undefined;
 
   const result = await OperationalActivityService.getPaginatedActivities({
     page,
@@ -23,6 +24,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     period,
     startDate,
     endDate,
+    branch,
   });
 
   return successResponse(result);

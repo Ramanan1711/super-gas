@@ -612,15 +612,18 @@ export default function AdminSettingsPage() {
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               Postgres: Synchronized
             </div>
-            <button
-              type="button"
-              onClick={handleSaveSettings}
-              disabled={isSavingSettings}
-              className="flex items-center gap-1.5 bg-[#BC0118] hover:bg-red-800 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-xs transition cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{isSavingSettings ? 'Saving...' : 'Save All Changes'}</span>
-            </button>
+            {(currentUserRole === 'SUPER_ADMIN' ||
+              hasPageAccess(currentUserRole, currentAllowedPages, 'settings.agency')) && (
+              <button
+                type="button"
+                onClick={handleSaveSettings}
+                disabled={isSavingSettings}
+                className="flex items-center gap-1.5 bg-[#BC0118] hover:bg-red-800 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl shadow-xs transition cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{isSavingSettings ? 'Saving...' : 'Save All Changes'}</span>
+              </button>
+            )}
             <AdminProfileBranchMenu />
           </div>
         </header>

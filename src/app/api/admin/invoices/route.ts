@@ -171,6 +171,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       vehicle: vehicleReg,
       cylinders: itemsSummary,
       invoiceAmount: inv.totalAmount,
+      subtotal: inv.subtotal,
+      taxAmount: inv.taxAmount,
       paidAmount: inv.paidAmount,
       balanceDue: inv.balanceDue,
       status: statusMap[inv.paymentStatus] || 'Unpaid',

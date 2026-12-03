@@ -64,6 +64,8 @@ export interface InvoiceRecord {
   vehicle: string;
   cylinders: string[];
   invoiceAmount: number;
+  subtotal?: number;
+  taxAmount?: number;
   paidAmount: number;
   balanceDue: number;
   status: 'Paid' | 'Partially Paid' | 'Unpaid';
@@ -423,7 +425,12 @@ export default function AdminInvoicesPage({
             cashReported: s.expectedAmount ?? s.cashExpected ?? 0,
             cashReceived: s.handedOverAmount ?? s.cashHandedOver ?? 0,
             difference: (s.handedOverAmount ?? s.cashHandedOver ?? 0) - (s.expectedAmount ?? s.cashExpected ?? 0),
-            status: (s.status === 'Verified' || s.rawStatus === 'VERIFIED') ? ('Verified' as const) : ('Pending Verification' as const),
+            status:
+              s.rawStatus === 'VERIFIED' || s.status === 'Verified'
+                ? ('Verified' as const)
+                : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
+                  ? ('Discrepancy Found' as const)
+                  : ('Pending Verification' as const),
             settlementRef: `#SET-${s.id.slice(-6).toUpperCase()}`,
             vehicle: s.vehicleReg || 'Assigned Vehicle',
             route: 'Madurai Route Beat',
@@ -433,7 +440,7 @@ export default function AdminInvoicesPage({
             breakdown: [],
             totalReportedCash: s.expectedAmount ?? s.cashExpected ?? 0,
             cashCounted: s.handedOverAmount ?? s.cashHandedOver ?? 0,
-            shortfall: Math.max(0, (s.expectedAmount ?? s.cashExpected ?? 0) - (s.handedOverAmount ?? s.cashHandedOver ?? 0)),
+            shortfall: (s.expectedAmount ?? s.cashExpected ?? 0) - (s.handedOverAmount ?? s.cashHandedOver ?? 0),
             discrepancyNotes: 'Handover record from live delivery cycle.',
             cashierName: 'Admin S. Raman (Staff ID #8841)',
             investigationSteps: [
@@ -442,7 +449,12 @@ export default function AdminInvoicesPage({
                 subtitle: `${s.date} • Gate Handover Point`,
               },
             ],
-            statusBadgeText: (s.status === 'Verified' || s.rawStatus === 'VERIFIED') ? 'Audit Clearance Passed' : 'Pending Verification',
+            statusBadgeText:
+              s.rawStatus === 'VERIFIED' || s.status === 'Verified'
+                ? 'Audit Clearance Passed'
+                : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
+                  ? 'Discrepancy Flagged'
+                  : 'Pending Verification',
           }));
           setCashReconciliationsList(mapped);
           setInspectedCashRecord(mapped.length > 0 ? mapped[0] : null);
@@ -500,6 +512,54 @@ export default function AdminInvoicesPage({
       triggerToast(`Vault cash for ${inspectedCashRecord.reconciliationId} signed off & verified!`);
     } catch (err) {
       triggerToast(err instanceof Error ? err.message : 'Error verifying settlement');
+    }
+  };
+
+  const handleFlagCashDiscrepancy = async (
+    settlementId: string,
+    reconciliationId: string,
+    remarks: string
+  ) => {
+    try {
+      const res = await fetch('/api/settlements/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          settlementId,
+          action: 'FLAG_DISCREPANCY',
+          auditRemarks: remarks,
+        }),
+      });
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(result?.error?.message || 'Failed to flag discrepancy');
+      }
+
+      setCashReconciliationsList((prev) =>
+        prev.map((r) =>
+          r.id === settlementId
+            ? {
+                ...r,
+                status: 'Discrepancy Found',
+                statusBadgeText: 'Discrepancy Flagged',
+                discrepancyNotes: remarks,
+              }
+            : r
+        )
+      );
+      setInspectedCashRecord((prev) =>
+        prev && prev.id === settlementId
+          ? {
+              ...prev,
+              status: 'Discrepancy Found',
+              statusBadgeText: 'Discrepancy Flagged',
+              discrepancyNotes: remarks,
+            }
+          : prev
+      );
+      triggerToast(`Discrepancy flagged for ${reconciliationId}`);
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : 'Error flagging discrepancy');
     }
   };
 
@@ -1423,9 +1483,15 @@ export default function AdminInvoicesPage({
                           <h3 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
                             {inspectedPayment.paymentRef}
                           </h3>
-                          <span className="bg-emerald-50 text-emerald-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full border border-emerald-100 flex items-center gap-1">
-                            <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                            Verified Cash
+                          <span
+                            className={`font-extrabold text-[10px] px-2 py-0.5 rounded-full border flex items-center gap-1 ${
+                              inspectedPayment.verification === 'Verified'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            <ShieldCheck className="w-3 h-3" />
+                            {inspectedPayment.verification}
                           </span>
                         </div>
                         <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
@@ -1497,7 +1563,9 @@ export default function AdminInvoicesPage({
                         <span>Payment Method</span>
                         <span className="text-slate-800 font-bold flex items-center gap-1">
                           <Banknote className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Cash (Depot Verified)</span>
+                          <span>
+                            {inspectedPayment.method} ({inspectedPayment.verification})
+                          </span>
                         </span>
                       </div>
 
@@ -2023,8 +2091,13 @@ export default function AdminInvoicesPage({
                           <span>₹{inspectedInvoice.invoiceAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium">
-                          <span>{inspectedInvoice.unitRate ?? 'Unit Rate: 5 @ ₹240.00 / cylinder refill'}</span>
-                          <span>Tax: ₹0.00 (Exempt)</span>
+                          <span>{inspectedInvoice.unitRate ?? 'Unit Rate: Standard Depot Tariff'}</span>
+                          <span>
+                            Tax: ₹
+                            {(inspectedInvoice.taxAmount ?? 0).toLocaleString('en-IN', {
+                              minimumFractionDigits: 2,
+                            })}
+                          </span>
                         </div>
                         <div className="bg-emerald-50 border border-emerald-200/80 rounded-lg p-2 flex items-center gap-1.5 text-xs font-bold text-emerald-800 mt-2">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -2597,7 +2670,10 @@ export default function AdminInvoicesPage({
                       </div>
                     ) : (
                       cashReconciliationsList.slice(0, 3).map((rec) => {
-                        const hasShortfall = (rec.shortfall || 0) < 0 || rec.status === 'Discrepancy Found';
+                        const hasShortfall =
+                          (rec.shortfall || 0) > 0 ||
+                          (rec.difference || 0) < 0 ||
+                          rec.status === 'Discrepancy Found';
                         return (
                           <div
                             key={rec.id}
@@ -3371,7 +3447,14 @@ export default function AdminInvoicesPage({
                           </button>
                           <button
                             type="button"
-                            onClick={() => triggerToast(`Discrepancy confirmed & flagged for ${inspectedCashRecord.reconciliationId}`)}
+                            onClick={() =>
+                              handleFlagCashDiscrepancy(
+                                inspectedCashRecord.id,
+                                inspectedCashRecord.reconciliationId,
+                                discrepancyMemoInput.trim() ||
+                                  `Cash discrepancy flagged for ${inspectedCashRecord.reconciliationId}`
+                              )
+                            }
                             className="border border-red-200 hover:bg-red-50 text-[#BC0118] font-bold text-xs py-2.5 px-3 rounded-xl transition cursor-pointer whitespace-nowrap"
                           >
                             Flag Diff
@@ -4389,9 +4472,13 @@ export default function AdminInvoicesPage({
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold text-slate-800 block mb-1">Total Bill</label>
+                  <label className="text-xs font-bold text-slate-800 block mb-1">
+                    Subtotal (Pre-Tax; GST added on save)
+                  </label>
                   <div className="w-full bg-[#EDF4FF] rounded-xl px-4 py-3 text-xs font-black text-slate-900 border border-blue-200">
-                    ₹{((Number(newQuantity) || 0) * (Number(newRate) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {newRate.trim()
+                      ? `₹${((Number(newQuantity) || 0) * (Number(newRate) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                      : 'Auto (Agency Tariff + GST)'}
                   </div>
                 </div>
               </div>
@@ -4569,9 +4656,15 @@ export default function AdminInvoicesPage({
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (investigatingCashRecord) {
+                      await handleFlagCashDiscrepancy(
+                        investigatingCashRecord.id,
+                        investigatingCashRecord.reconciliationId,
+                        'Re-count requested with Depot Cashier'
+                      );
+                    }
                     setShowInvestigateModal(false);
-                    triggerToast('Re-count requested with Depot Cashier.');
                   }}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition cursor-pointer"
                 >
@@ -4579,9 +4672,15 @@ export default function AdminInvoicesPage({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (investigatingCashRecord) {
+                      await handleFlagCashDiscrepancy(
+                        investigatingCashRecord.id,
+                        investigatingCashRecord.reconciliationId,
+                        'Variance logged to Partner Recovery Account'
+                      );
+                    }
                     setShowInvestigateModal(false);
-                    triggerToast('Variance logged to Partner Recovery Account.');
                   }}
                   className="px-4 py-2 bg-[#BC0118] hover:bg-red-800 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
                 >
