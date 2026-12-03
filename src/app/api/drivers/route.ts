@@ -263,8 +263,12 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return badRequestResponse(`A delivery partner with phone number ${cleanPhone} already exists.`);
   }
 
-  // Find default depot if none provided
+  // Find depot from branch or default depot if none provided
   let depotId = body.depotId;
+  if (!depotId && body.branch) {
+    const branchDepot = await resolveBranchDepot(body.branch);
+    depotId = branchDepot?.id;
+  }
   if (!depotId) {
     const defaultDepot = await prisma.depot.findFirst();
     depotId = defaultDepot?.id;

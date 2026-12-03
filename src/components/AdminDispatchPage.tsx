@@ -102,7 +102,7 @@ export default function AdminDispatchPage() {
   const [partnerId, setPartnerId] = useState('');
   const [vehicleId, setVehicleId] = useState('');
   const [routeName, setRouteName] = useState('');
-  const [shiftDate, setShiftDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [shiftDate, setShiftDate] = useState('');
   const [loadStockToVehicle, setLoadStockToVehicle] = useState(true);
   const [stops, setStops] = useState<StopDraft[]>([]);
 
@@ -164,6 +164,7 @@ export default function AdminDispatchPage() {
         const res = await fetch(`/api/admin/trips${branchQuery}`);
         const json = await res.json();
         if (ignore) return;
+        setShiftDate((prev) => prev || new Date().toISOString().slice(0, 10));
         if (!res.ok || !json.success) {
           throw new Error(json.error?.message || 'Failed to load dispatch data');
         }
@@ -343,12 +344,21 @@ export default function AdminDispatchPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tripId, status }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (res.ok && json.success) {
+        setBanner({ type: 'success', text: `Trip marked as ${status}.` });
         await loadDispatchData();
+      } else {
+        setBanner({
+          type: 'error',
+          text: json?.error?.message || 'Failed to update trip status.',
+        });
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Network error updating trip status.',
+      });
     }
   };
 
@@ -596,9 +606,12 @@ export default function AdminDispatchPage() {
                         type="number"
                         min={1}
                         value={stop.quantity}
-                        onChange={(e) =>
-                          updateStop(stop.draftId, { quantity: Math.max(1, parseInt(e.target.value || '1', 10)) })
-                        }
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value, 10);
+                          updateStop(stop.draftId, {
+                            quantity: Number.isNaN(parsed) ? 1 : Math.max(1, parsed),
+                          });
+                        }}
                         className="sm:col-span-2 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-900 outline-none text-center"
                       />
                     </div>

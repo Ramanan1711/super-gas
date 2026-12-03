@@ -328,6 +328,17 @@ export default function AdminInvoicesPage({
       selectedBranch && selectedBranch !== 'ALL'
         ? `?branch=${encodeURIComponent(selectedBranch)}`
         : '';
+    fetch(`/api/drivers${branchQuery}`)
+      .then((res) => res.json())
+      .then((driversJson) => {
+        if (!isMounted) return;
+        if (driversJson?.success && Array.isArray(driversJson.data?.partners)) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          setPartnerOptions(driversJson.data.partners.map((p: any) => ({ code: p.code, name: p.name })));
+        }
+      })
+      .catch(() => {});
+
     fetch(`/api/admin/invoices${branchQuery}`)
       .then((res) => res.json())
       .then((json) => {
@@ -728,7 +739,7 @@ export default function AdminInvoicesPage({
           customerId: newCustomer,
           cylinderType: newCylinderType,
           quantity: parseInt(newQuantity, 10) || 1,
-          rate: parseFloat(newRate) || 240,
+          rate: parseFloat(newRate) || 0,
         }),
       });
       const data = await res.json();
@@ -4303,7 +4314,7 @@ export default function AdminInvoicesPage({
                 <div>
                   <label className="text-xs font-bold text-slate-800 block mb-1">Total Bill</label>
                   <div className="w-full bg-[#EDF4FF] rounded-xl px-4 py-3 text-xs font-black text-slate-900 border border-blue-200">
-                    ₹{(Number(newQuantity) * Number(newRate)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    ₹{((Number(newQuantity) || 0) * (Number(newRate) || 0)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
                 </div>
               </div>

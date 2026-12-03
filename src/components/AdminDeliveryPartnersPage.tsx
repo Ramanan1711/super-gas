@@ -121,7 +121,7 @@ export default function AdminDeliveryPartnersPage({
   const [onboardAadhaar, setOnboardAadhaar] = useState('');
   const [onboardLicense, setOnboardLicense] = useState('');
   const [onboardAddress, setOnboardAddress] = useState('');
-  const [onboardBeat, setOnboardBeat] = useState('');
+  const [onboardBeat, setOnboardBeat] = useState('Simmakkal Route (Old City Commercial)');
   const [onboardEffectiveDate, setOnboardEffectiveDate] = useState('');
   const [onboardVehicleType, setOnboardVehicleType] = useState('Commercial Van (30 cyl capacity)');
   const [onboardPlateNumber, setOnboardPlateNumber] = useState('');
@@ -136,12 +136,7 @@ export default function AdminDeliveryPartnersPage({
 
   const dobInputRef = useRef<HTMLInputElement>(null);
   const effectiveDateInputRef = useRef<HTMLInputElement>(null);
-
-  const maxDobDate = useMemo(() => {
-    const cutoff = new Date();
-    cutoff.setFullYear(cutoff.getFullYear() - 21);
-    return cutoff.toISOString().split('T')[0];
-  }, []);
+  const [maxDobDate, setMaxDobDate] = useState('');
 
   const clearanceSteps = useMemo(() => {
     const hasKyc =
@@ -237,6 +232,9 @@ export default function AdminDeliveryPartnersPage({
       .then((res) => res.json())
       .then((json) => {
         if (!isMounted) return;
+        const cutoff = new Date();
+        cutoff.setFullYear(cutoff.getFullYear() - 21);
+        setMaxDobDate(cutoff.toISOString().split('T')[0]);
         if (json?.success && Array.isArray(json?.data?.partners)) {
           if (json.data.partners.length === 0) {
             setPartners([]);
@@ -424,7 +422,14 @@ export default function AdminDeliveryPartnersPage({
   const handleCompleteOnboardPartner = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onboardFullName.trim()) return;
-    if (onboardDob && onboardDob > maxDobDate) {
+    const effectiveMaxDob =
+      maxDobDate ||
+      (() => {
+        const cutoff = new Date();
+        cutoff.setFullYear(cutoff.getFullYear() - 21);
+        return cutoff.toISOString().split('T')[0];
+      })();
+    if (onboardDob && onboardDob > effectiveMaxDob) {
       triggerToast('Driver must be at least 21 years old.');
       return;
     }
@@ -451,6 +456,7 @@ export default function AdminDeliveryPartnersPage({
           grantAppAccess: onboardGrantAppAccess,
           indemnityBond: onboardIndemnityBond,
           cashLimit: onboardCashLimit || undefined,
+          ...(selectedBranch !== 'ALL' ? { branch: selectedBranch } : {}),
         }),
       });
 
@@ -636,7 +642,7 @@ export default function AdminDeliveryPartnersPage({
 
         {/* VIEW 1: Full Onboard New Delivery Partner View (Matching exact attached Figma design) */}
         {viewMode === 'add' ? (
-          <form onSubmit={handleCompleteOnboardPartner} className="flex-1 flex flex-col justify-between min-h-0">
+          <form id="onboard-partner-form" onSubmit={handleCompleteOnboardPartner} className="flex-1 flex flex-col justify-between min-h-0">
             <main className="p-6 sm:p-8 space-y-6 max-w-[1600px] w-full mx-auto pb-8">
               {/* Top Action Bar */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -672,8 +678,8 @@ export default function AdminDeliveryPartnersPage({
                     Cancel
                   </button>
                   <button
-                    type="button"
-                    onClick={handleCompleteOnboardPartner}
+                    type="submit"
+                    form="onboard-partner-form"
                     className="px-5 py-2.5 bg-[#BC0118] hover:bg-red-800 active:scale-98 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
                   >
                     <UserCheck className="w-4 h-4 stroke-[2.2]" />
@@ -1497,17 +1503,30 @@ export default function AdminDeliveryPartnersPage({
                     <Wallet className="w-4 h-4 stroke-[2.2]" />
                   </div>
                 </div>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-3xl font-black text-slate-900">0</span>
-                  <span className="bg-emerald-100 text-emerald-700 text-[11px] font-bold px-2 py-0.5 rounded-md">
-                    All Clear
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 pt-1 text-xs font-bold">
-                  <span className="text-slate-500 font-medium">0 Discrepancy</span>
-                  <span className="text-slate-300">·</span>
-                  <span className="text-slate-500 font-medium">0 Pending Closing</span>
-                </div>
+                {(() => {
+                  const flaggedCount = partners.filter((p) => p.hasWarning).length;
+                  return (
+                    <>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-black text-slate-900">{flaggedCount}</span>
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                            flaggedCount > 0
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-emerald-100 text-emerald-700'
+                          }`}
+                        >
+                          {flaggedCount > 0 ? 'Action Required' : 'All Clear'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 pt-1 text-xs font-bold">
+                        <span className="text-slate-500 font-medium">{flaggedCount} Discrepancy</span>
+                        <span className="text-slate-300">·</span>
+                        <span className="text-slate-500 font-medium">{partners.filter((p) => p.filledCylinders > 0).length} Active Custody</span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1952,18 +1971,18 @@ export default function AdminDeliveryPartnersPage({
                           <div className="flex items-start justify-between">
                             <div>
                               <span className="text-sm font-black text-slate-900 block">
-                                {selectedPartner.activeGatePass?.code || '#GP-1094'}
+                                {selectedPartner.activeGatePass?.code || 'No Active Gate Pass'}
                               </span>
                               <span className="text-xs text-slate-400 font-medium block mt-0.5">
-                                {selectedPartner.activeGatePass?.issuedAt || 'Issued today at 08:15 AM'}
+                                {selectedPartner.activeGatePass?.issuedAt || 'Pending first dispatch'}
                               </span>
                             </div>
                             <div className="text-right">
                               <span className="text-sm font-black text-slate-900 block">
-                                {selectedPartner.activeGatePass?.loadedUnits || 25} Loaded
+                                {selectedPartner.activeGatePass?.loadedUnits ?? 0} Loaded
                               </span>
                               <span className="text-xs text-slate-400 font-medium block mt-0.5">
-                                {selectedPartner.activeGatePass?.operator || 'Gate Operator: S. Raman'}
+                                {selectedPartner.activeGatePass?.operator || 'Depot Gate'}
                               </span>
                             </div>
                           </div>

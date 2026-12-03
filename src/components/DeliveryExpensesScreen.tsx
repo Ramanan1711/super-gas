@@ -54,7 +54,7 @@ export default function DeliveryExpensesScreen() {
 
   // New expense form state matching Figma design
   const [newCategory, setNewCategory] = useState<'Fuel / Petrol' | 'Vehicle Maintenance' | 'Food / Allowance' | 'Parking Charges' | 'Mobile / Data' | 'Other'>('Fuel / Petrol');
-  const [newExpenseDate, setNewExpenseDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [newExpenseDate, setNewExpenseDate] = useState('');
   const [assignedVehicle, setAssignedVehicle] = useState('TN 58 AX 4821');
   const [newAmount, setNewAmount] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -124,6 +124,9 @@ export default function DeliveryExpensesScreen() {
         const reg = json?.data?.partnerProfile?.assignedVehicle?.regNumber;
         if (!ignore && reg) {
           setAssignedVehicle(reg);
+        }
+        if (!ignore) {
+          setNewExpenseDate((prev) => prev || new Date().toISOString().split('T')[0]);
         }
       } catch {
         // Ignore auth profile fetch errors

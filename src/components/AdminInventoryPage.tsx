@@ -80,6 +80,8 @@ export default function AdminInventoryPage() {
   >([]);
   const [issuingQuick, setIssuingQuick] = useState(false);
   const [issuingModal, setIssuingModal] = useState(false);
+  const [isLoadingPartners, setIsLoadingPartners] = useState(true);
+  const [isSavingAudit, setIsSavingAudit] = useState(false);
 
   interface QuickIssueCylinderRow {
     id: string;
@@ -316,6 +318,18 @@ export default function AdminInventoryPage() {
           ? 'STOCK_ADJUSTMENT'
           : 'DEPOT_REFILL';
 
+      const priceNotes = cylinderItems
+        .filter((ci) => ci.price.trim())
+        .map((ci) => `${ci.size}: ₹${ci.price.trim()}`)
+        .join(', ');
+      const fullNotes = [
+        movementCategory,
+        refNum ? `Ref: ${refNum}` : '',
+        priceNotes ? `Unit Prices: ${priceNotes}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
       const res = await fetch('/api/inventory/depot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -323,7 +337,7 @@ export default function AdminInventoryPage() {
           depotCode: activeDepotCode,
           movementType,
           referenceNumber: refNum || undefined,
-          notes: `${movementCategory}${refNum ? ` (${refNum})` : ''}`,
+          notes: fullNotes,
           items: parsedItems.map((pi) => ({
             productId: pi.productId,
             state: pi.state,
@@ -672,6 +686,8 @@ export default function AdminInventoryPage() {
       await fetchLedgerData(af, lp, lpid, isCancelled);
     } catch (err) {
       console.warn('Could not load inventory data from database:', err);
+    } finally {
+      if (!isCancelled?.()) setIsLoadingPartners(false);
     }
   };
 
@@ -1321,7 +1337,9 @@ export default function AdminInventoryPage() {
                 </span>
                 {movements.length === 0 ? (
                   <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 text-center text-xs text-slate-500 font-medium">
-                    Loading active delivery partners...
+                    {isLoadingPartners
+                      ? 'Loading active delivery partners...'
+                      : 'No delivery partners found for this branch.'}
                   </div>
                 ) : (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -1419,7 +1437,9 @@ export default function AdminInventoryPage() {
                         className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                       >
                         {movements.length === 0 ? (
-                          <option value="">Loading partners...</option>
+                          <option value="">
+                            {isLoadingPartners ? 'Loading partners...' : 'No partners available'}
+                          </option>
                         ) : (
                           movements.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -1985,7 +2005,9 @@ export default function AdminInventoryPage() {
                         className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                       >
                         {movements.length === 0 ? (
-                          <option value="">Loading partners...</option>
+                          <option value="">
+                            {isLoadingPartners ? 'Loading partners...' : 'No partners available'}
+                          </option>
                         ) : (
                           movements.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -2399,6 +2421,48 @@ export default function AdminInventoryPage() {
                         ? 'Zero discrepancy. Stock reconciled to warehouse floor.'
                         : 'Physical count differs from computed depot balance.'}
                     </span>
+                    {variance !== 0 && depotProducts[0]?.productId && (
+                      <button
+                        type="button"
+                        disabled={isSavingAudit}
+                        onClick={async () => {
+                          setIsSavingAudit(true);
+                          try {
+                            const res = await fetch('/api/inventory/depot', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                depotCode: activeDepotCode,
+                                movementType: 'STOCK_ADJUSTMENT',
+                                notes: `Physical Audit Count reconciliation (${variance > 0 ? `+${variance}` : variance} units)`,
+                                items: [
+                                  {
+                                    productId: depotProducts[0].productId,
+                                    state: 'FILLED',
+                                    quantity: variance,
+                                  },
+                                ],
+                              }),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (!res.ok || !data.success) {
+                              triggerToast(data?.error?.message || 'Failed to save audit adjustment.');
+                              return;
+                            }
+                            setPhysicalAuditInput('');
+                            triggerToast('Physical audit variance reconciled in database.');
+                            await refreshInventoryData();
+                          } catch (err) {
+                            triggerToast(err instanceof Error ? err.message : 'Error saving audit.');
+                          } finally {
+                            setIsSavingAudit(false);
+                          }
+                        }}
+                        className="mt-2 w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-xs py-1.5 px-3 rounded-lg transition cursor-pointer"
+                      >
+                        {isSavingAudit ? 'Reconciling...' : 'Reconcile Variance to Ledger'}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -2607,7 +2671,9 @@ export default function AdminInventoryPage() {
                       className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                     >
                       {movements.length === 0 ? (
-                        <option value="">Loading partners...</option>
+                        <option value="">
+                          {isLoadingPartners ? 'Loading partners...' : 'No partners available'}
+                        </option>
                       ) : (
                         movements.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -2806,7 +2872,9 @@ export default function AdminInventoryPage() {
                     className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                   >
                     {movements.length === 0 ? (
-                      <option value="">Loading partners...</option>
+                      <option value="">
+                        {isLoadingPartners ? 'Loading partners...' : 'No partners available'}
+                      </option>
                     ) : (
                       movements.map((m) => (
                         <option key={m.id} value={m.id}>
