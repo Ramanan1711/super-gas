@@ -191,6 +191,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     deliveryPartners,
     dailySettlements,
     expenseClaims,
+    paymentTransactions,
+    completedTaskItems,
   ] = await Promise.all([
     prisma.customer.findMany({
       where: customerBranchWhere,
@@ -210,7 +212,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     prisma.invoice.findMany({
       where: invoiceWhere,
       include: {
-        customer: { select: { id: true, name: true, customerCode: true, phone: true } },
+        customer: { select: { id: true, name: true, customerCode: true, phone: true, customerType: true, type: true } },
         payments: true,
       },
       orderBy: { createdAt: 'desc' },
@@ -254,6 +256,22 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       include: { partner: true, vehicle: true },
       orderBy: { claimDate: 'desc' },
     }).catch(() => []),
+    prisma.paymentTransaction.findMany({
+      where: invoiceWhere,
+      select: { amount: true, paymentMethod: true },
+    }).catch(() => []),
+    prisma.deliveryItem.findMany({
+      where: {
+        task: {
+          status: 'COMPLETED',
+          ...(dateFilter ? { createdAt: dateFilter } : {}),
+          ...(customerBranchWhere ? { customer: customerBranchWhere } : {}),
+        },
+      },
+      include: {
+        product: { select: { code: true, label: true } },
+      },
+    }).catch(() => []),
   ]);
 
   type CustomerRow = (typeof customers)[number];
@@ -292,7 +310,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         ? Math.max(0, invTotal - invPaid)
         : 0;
     totalBalanceDue += due;
-    totalGstEstimate += invTax || Math.round(invTotal * 0.18 * 100) / 100;
+    const custType = (inv.customer?.customerType || inv.customer?.type || '').toLowerCase();
+    const gstRate = custType.includes('dom') || custType.includes('res') ? 0.05 : 0.18;
+    const inclusiveGst = Math.round((invTotal - invTotal / (1 + gstRate)) * 100) / 100;
+    totalGstEstimate += invTax > 0 ? invTax : inclusiveGst;
   });
 
   // If invoices table has few records, fallback to delivery amounts
@@ -306,7 +327,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         totalBalanceDue += amt;
       }
     });
-    totalGstEstimate = Math.round(totalInvoicedAmount * 0.18);
+    totalGstEstimate = Math.round((totalInvoicedAmount - totalInvoicedAmount / 1.18) * 100) / 100;
   }
 
   // Approved OpEx strictly from database
@@ -392,7 +413,21 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     '47.5kg': 0,
   };
 
-  if (deliveryProductAgg.length > 0) {
+  if (completedTaskItems.length > 0) {
+    completedTaskItems.forEach((item: { filledDelivered: number; emptyCollected: number; product?: { code: string; label: string } | null }) => {
+      const q = item.filledDelivered || 0;
+      const e = item.emptyCollected || 0;
+      totalFilledDelivered += q;
+      totalEmptyCollected += e;
+
+      const typeKey = `${item.product?.code || ''} ${item.product?.label || ''}`.toLowerCase();
+      if (typeKey.includes('14')) cylinderSpecDeliveryMap['14.2kg'] += q;
+      else if (typeKey.includes('19')) cylinderSpecDeliveryMap['19kg'] += q;
+      else if (typeKey.includes('32')) cylinderSpecDeliveryMap['32.5kg'] += q;
+      else if (typeKey.includes('47')) cylinderSpecDeliveryMap['47.5kg'] += q;
+      else cylinderSpecDeliveryMap['19kg'] += q;
+    });
+  } else if (deliveryProductAgg.length > 0) {
     deliveryProductAgg.forEach((agg: { cylinderType: string; _sum: { quantity?: number | null; emptyCollected?: number | null } }) => {
       const q = agg._sum.quantity || 0;
       const e = agg._sum.emptyCollected || 0;
@@ -437,7 +472,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let upiCollected = 0;
   let bankCollected = 0;
 
-  if (paymentMethodAgg.length > 0) {
+  if (paymentTransactions.length > 0) {
+    paymentTransactions.forEach((pt: { paymentMethod: string; amount: unknown }) => {
+      const method = (pt.paymentMethod || '').toUpperCase();
+      const amt = Number(pt.amount || 0);
+      if (method === 'CASH') cashCollected += amt;
+      else if (method.includes('UPI')) upiCollected += amt;
+      else bankCollected += amt;
+    });
+  } else if (paymentMethodAgg.length > 0) {
     paymentMethodAgg.forEach((agg) => {
       const method = (agg.paymentMethod || '').toUpperCase();
       const amt = Number(agg._sum.amount || 0);
@@ -656,8 +699,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       slot.deliveries += 1;
       if (d.status === 'DELIVERED') slot.completed += 1;
       slot.emptyCollected += d.emptyCollected || 0;
-      slot.invoiced += amt;
-      if (d.paymentStatus === 'PAID') slot.collected += amt;
+      if (invoices.length === 0) {
+        slot.invoiced += amt;
+        if (d.paymentStatus === 'PAID') slot.collected += amt;
+      }
     });
 
     invoices.forEach((inv: InvoiceRow) => {
@@ -695,8 +740,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         slot.deliveries += 1;
         if (d.status === 'DELIVERED') slot.completed += 1;
         slot.emptyCollected += d.emptyCollected || 0;
-        slot.invoiced += amt;
-        if (d.paymentStatus === 'PAID') slot.collected += amt;
+        if (invoices.length === 0) {
+          slot.invoiced += amt;
+          if (d.paymentStatus === 'PAID') slot.collected += amt;
+        }
       }
     });
 

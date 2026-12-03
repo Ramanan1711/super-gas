@@ -315,7 +315,13 @@ export default function AdminSettlementsPage() {
     let pendingCapexCount = 0;
 
     ledgerRecords.forEach((rec) => {
-      if (rec.classification === 'Expense') {
+      // Child vault handover events (#HND-*) belong to a parent DailySettlement (SET-*);
+      // skip them in KPI sums to prevent double-counting.
+      if (rec.recordId.startsWith('#HND')) return;
+
+      const isDailySettlement = rec.recordId.startsWith('SET-');
+
+      if (rec.classification === 'Expense' && !isDailySettlement) {
         if (rec.auditStatus === 'Approved') {
           opexTotal += rec.amount;
           opexCount++;
@@ -328,7 +334,7 @@ export default function AdminSettlementsPage() {
       if (rec.auditStatus === 'Pending Audit') {
         pendingCount++;
         pendingAmount += rec.amount;
-        if (rec.classification === 'Expense') pendingOpexCount++;
+        if (rec.classification === 'Expense' && !isDailySettlement) pendingOpexCount++;
         else pendingCapexCount++;
       }
     });

@@ -54,13 +54,14 @@ export default function PaymentScreen({
     (selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0
   );
 
-  // Customer's past unpaid deliveries in system
+  // Customer's past unpaid deliveries in system (exclude scheduled PENDING stops)
   const customerPastDeliveries = deliveries.filter(
     (d) =>
       d.customerId === selectedDelivery.customerId &&
       d.id !== selectedDelivery.id &&
       d.paymentStatus !== 'PAID' &&
-      d.status !== 'CANCELLED'
+      d.status !== 'CANCELLED' &&
+      d.status !== 'PENDING'
   );
 
   const isFirstTimeBuyer =

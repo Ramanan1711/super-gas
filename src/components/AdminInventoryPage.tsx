@@ -73,7 +73,7 @@ interface AuditRecord {
 export default function AdminInventoryPage() {
   const { can } = useAdminPermissions();
   const { selectedBranch } = useAdminBranch();
-  const activeDepotCode = selectedBranch !== 'ALL' ? selectedBranch : 'MDU-HQ';
+  const activeDepotCode = selectedBranch;
   const [showAlertBanner, setShowAlertBanner] = useState(true);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [depotProducts, setDepotProducts] = useState<
@@ -661,7 +661,10 @@ export default function AdminInventoryPage() {
         }
       }
 
-      const branchQuery = `?branch=${encodeURIComponent(activeDepotCode)}`;
+      const branchQuery =
+        activeDepotCode && activeDepotCode !== 'ALL'
+          ? `?branch=${encodeURIComponent(activeDepotCode)}`
+          : '';
       const driversRes = await fetch(`/api/drivers${branchQuery}`);
       if (driversRes.ok) {
         const dJson = await driversRes.json();

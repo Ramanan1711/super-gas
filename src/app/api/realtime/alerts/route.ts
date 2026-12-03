@@ -1,16 +1,54 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { withApiHandler, requireAuth, requireAdmin } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, requireAdmin, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse } from '@/lib/api-response';
 import { getSealedLiveAlertsQuery } from '@/lib/realtime';
+import { resolveBranchDepot } from '@/lib/branch';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
   if (!auth.authorized) return auth.response;
 
+  const isDriver = auth.user.role === 'DELIVERY_PARTNER';
+  if (isDriver) {
+    const partner = await getPartnerForUser(auth.user.id);
+    const alerts = partner
+      ? await prisma.liveDispatchAlert.findMany({
+          where: {
+            OR: [
+              { title: { contains: partner.partnerCode, mode: 'insensitive' } },
+              { title: { contains: partner.name, mode: 'insensitive' } },
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        })
+      : [];
+
+    return successResponse({
+      configured: Boolean(process.env.NEON_REALTIME_SECRET),
+      sealedQuery: null,
+      realtimeUrl: null,
+      alerts,
+    });
+  }
+
+  const branchParam = req.nextUrl.searchParams.get('branch');
+  const selectedDepot = await resolveBranchDepot(branchParam);
+  const whereClause = selectedDepot
+    ? {
+        OR: [
+          { title: { contains: selectedDepot.code, mode: 'insensitive' as const } },
+          { title: { contains: selectedDepot.city, mode: 'insensitive' as const } },
+          { title: { contains: selectedDepot.name, mode: 'insensitive' as const } },
+        ],
+      }
+    : undefined;
+
   const [sealed, alerts] = await Promise.all([
     getSealedLiveAlertsQuery(),
     prisma.liveDispatchAlert.findMany({
+      where: whereClause,
       orderBy: { createdAt: 'desc' },
       take: 20,
     }),

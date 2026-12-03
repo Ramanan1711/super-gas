@@ -359,18 +359,20 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       },
     });
 
+    const grantAppAccess = body.grantAppAccess !== false;
+
     if (user) {
       if (user.partnerProfile) {
         throw new Error(
           `User with phone ${cleanPhone} is already linked to partner ${user.partnerProfile.partnerCode}.`
         );
       }
-      // Ensure role is DELIVERY_PARTNER and active
+      // Ensure role is DELIVERY_PARTNER and respect grantAppAccess
       user = await tx.user.update({
         where: { id: user.id },
         data: {
           role: UserRole.DELIVERY_PARTNER,
-          isActive: true,
+          isActive: grantAppAccess,
           passwordHash,
         },
         include: {
@@ -386,7 +388,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           email: cleanEmail,
           passwordHash,
           role: UserRole.DELIVERY_PARTNER,
-          isActive: true,
+          isActive: grantAppAccess,
         },
         include: {
           partnerProfile: true,
@@ -399,11 +401,21 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     if (!resolvedVehicleId && body.plateNumber && typeof body.plateNumber === 'string' && body.plateNumber.trim()) {
       const regNumber = body.plateNumber.trim().toUpperCase();
       const parsedCap = parseInt(String(body.custodyLimit || '30'), 10);
+      const existingVehicle = await tx.vehicle.findUnique({
+        where: { regNumber },
+        select: { id: true, depotId: true },
+      });
+      if (existingVehicle && depotId && existingVehicle.depotId && existingVehicle.depotId !== depotId) {
+        throw new Error(
+          `Vehicle ${regNumber} is already assigned to a different branch depot.`
+        );
+      }
       const vehicle = await tx.vehicle.upsert({
         where: { regNumber },
         update: {
           ...(body.vehicleType ? { model: String(body.vehicleType).trim() } : {}),
           ...(Number.isFinite(parsedCap) && parsedCap > 0 ? { capacity: parsedCap } : {}),
+          ...(!existingVehicle?.depotId && depotId ? { depotId } : {}),
         },
         create: {
           regNumber,

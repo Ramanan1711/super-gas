@@ -10,40 +10,48 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   if (!auth.authorized) return auth.response;
 
   const depotCode = req.nextUrl.searchParams.get('depotCode') || 'MDU-HQ';
-
-  const [depot, allProducts] = await Promise.all([
-    prisma.depot.findUnique({
-      where: { code: depotCode },
-      include: {
-        inventory: {
-          include: {
-            product: true,
-          },
-        },
-        vehicles: true,
-      },
-    }),
-    prisma.cylinderProduct.findMany({
-      orderBy: { code: 'asc' },
-    }),
-  ]);
-
-  if (!depot) {
-    return notFoundResponse('Depot');
-  }
+  const isAllBranches = depotCode === 'ALL';
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
-  const todayLogs = await prisma.stockTransferLog.findMany({
-    where: {
-      depotId: depot.id,
-      transferDate: { gte: startOfToday },
-    },
-    include: {
-      items: true,
-    },
-  });
+  const [depot, allDepots, allProducts, todayLogs] = await Promise.all([
+    isAllBranches
+      ? Promise.resolve(null)
+      : prisma.depot.findUnique({
+          where: { code: depotCode },
+          include: {
+            inventory: { include: { product: true } },
+            vehicles: true,
+          },
+        }),
+    isAllBranches
+      ? prisma.depot.findMany({
+          include: {
+            inventory: { include: { product: true } },
+          },
+        })
+      : Promise.resolve([]),
+    prisma.cylinderProduct.findMany({
+      orderBy: { code: 'asc' },
+    }),
+    prisma.stockTransferLog.findMany({
+      where: {
+        transferDate: { gte: startOfToday },
+      },
+      include: {
+        items: true,
+      },
+    }),
+  ]);
+
+  if (!isAllBranches && !depot) {
+    return notFoundResponse('Depot');
+  }
+
+  const filteredTodayLogs = isAllBranches
+    ? todayLogs
+    : todayLogs.filter((log) => log.depotId === depot!.id);
 
   type DailyBuckets = {
     received: number;
@@ -53,7 +61,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   };
   const dailyByProduct = new Map<string, { filled: DailyBuckets; empty: DailyBuckets }>();
 
-  for (const log of todayLogs) {
+  for (const log of filteredTodayLogs) {
     for (const item of log.items) {
       const entry = dailyByProduct.get(item.productId) ?? {
         filled: { received: 0, issued: 0, returned: 0, adjustments: 0 },
@@ -86,7 +94,33 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalEmpty = 0;
   let totalDamaged = 0;
 
-  const invByProductId = new Map(depot.inventory.map((inv) => [inv.productId, inv]));
+  const invByProductId = new Map<
+    string,
+    { filledCount: number; emptyCount: number; damagedCount: number }
+  >();
+  if (isAllBranches) {
+    for (const d of allDepots) {
+      for (const inv of d.inventory) {
+        const cur = invByProductId.get(inv.productId) ?? {
+          filledCount: 0,
+          emptyCount: 0,
+          damagedCount: 0,
+        };
+        cur.filledCount += inv.filledCount;
+        cur.emptyCount += inv.emptyCount;
+        cur.damagedCount += inv.damagedCount;
+        invByProductId.set(inv.productId, cur);
+      }
+    }
+  } else {
+    for (const inv of depot!.inventory) {
+      invByProductId.set(inv.productId, {
+        filledCount: inv.filledCount,
+        emptyCount: inv.emptyCount,
+        damagedCount: inv.damagedCount,
+      });
+    }
+  }
 
   const inventory = allProducts.map((product) => {
     const inv = invByProductId.get(product.id);
@@ -146,12 +180,19 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   });
 
   return successResponse({
-    depot: {
-      id: depot.id,
-      code: depot.code,
-      name: depot.name,
-      city: depot.city,
-    },
+    depot: isAllBranches
+      ? {
+          id: 'ALL',
+          code: 'ALL',
+          name: 'All Branches (Consolidated)',
+          city: 'All Hubs',
+        }
+      : {
+          id: depot!.id,
+          code: depot!.code,
+          name: depot!.name,
+          city: depot!.city,
+        },
     summary: {
       totalFilled,
       totalEmpty,
@@ -191,6 +232,9 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const rawBody = await req.json();
   const parsedBody = depotMovementSchema.parse(rawBody);
   const depotCode = parsedBody.depotCode;
+  if (depotCode === 'ALL') {
+    return badRequestResponse('Select a specific branch depot to record inventory movements.');
+  }
   const movementType = parsedBody.movementType;
   const referenceNumber = parsedBody.referenceNumber?.trim() || '';
   const notesInput = parsedBody.notes?.trim() || '';

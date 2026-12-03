@@ -361,6 +361,39 @@ export default function AdminExpensesPage() {
     };
   }, [selectedBranch]);
 
+  const handleMarkPaidClaim = async (rec: ExpenseRecord) => {
+    try {
+      const res = await fetch(`/api/expenses/${rec.id}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'APPROVED',
+          adminRemark: 'Reimbursed / Marked Paid by Admin',
+          disbursedAmount: rec.amount,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.error?.message || 'Failed to mark expense as paid');
+      }
+      setExpenseRecords((prev) =>
+        prev.map((r) =>
+          r.id === rec.id || r.expenseId === rec.expenseId
+            ? { ...r, approvalStatus: 'Approved', paymentStatus: 'Reimbursed (Bank)' }
+            : r
+        )
+      );
+      setInspectedExpenseRecord((prev) =>
+        prev && (prev.id === rec.id || prev.expenseId === rec.expenseId)
+          ? { ...prev, approvalStatus: 'Approved', paymentStatus: 'Reimbursed (Bank)' }
+          : prev
+      );
+      triggerToast(`Marked ${rec.expenseId} (₹${rec.amount.toLocaleString('en-IN')}) as Paid.`);
+    } catch (err) {
+      triggerToast(err instanceof Error ? err.message : 'Error updating payment status');
+    }
+  };
+
   const handleApproveCurrentClaim = async () => {
     if (!selectedClaim) return;
     const currentId = selectedClaim.id;
@@ -1445,6 +1478,17 @@ export default function AdminExpensesPage() {
                         {/* Actions */}
                         <td className="py-3.5 px-3 text-center whitespace-nowrap">
                           <div className="flex items-center justify-center gap-2">
+                            {rec.approvalStatus === 'Approved' &&
+                              rec.paymentStatus === 'Unpaid' &&
+                              can('expenses.review') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkPaidClaim(rec)}
+                                  className="px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-bold transition cursor-pointer"
+                                >
+                                  Mark Paid
+                                </button>
+                              )}
                             <button
                               type="button"
                               onClick={() => setInspectedExpenseRecord(rec)}
@@ -1996,7 +2040,18 @@ export default function AdminExpensesPage() {
               </div>
             )}
 
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end gap-2 pt-2">
+              {inspectedExpenseRecord.approvalStatus === 'Approved' &&
+                inspectedExpenseRecord.paymentStatus === 'Unpaid' &&
+                can('expenses.review') && (
+                  <button
+                    type="button"
+                    onClick={() => handleMarkPaidClaim(inspectedExpenseRecord)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition cursor-pointer"
+                  >
+                    Mark Paid
+                  </button>
+                )}
               <button
                 type="button"
                 onClick={() => setInspectedExpenseRecord(null)}

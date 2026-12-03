@@ -418,6 +418,27 @@ export const PATCH = withApiHandler(async (req: NextRequest) => {
       }
     }
 
+    if (body.status === 'COMPLETED' && existing.status !== 'COMPLETED') {
+      await tx.deliveryTask.updateMany({
+        where: { tripId: existing.id, status: 'PENDING' },
+        data: { status: 'CANCELLED' },
+      });
+
+      const otherActiveTrips = await tx.deliveryTrip.count({
+        where: {
+          partnerId: existing.partnerId,
+          id: { not: existing.id },
+          status: 'IN_PROGRESS',
+        },
+      });
+      if (otherActiveTrips === 0) {
+        await tx.deliveryPartner.update({
+          where: { id: existing.partnerId },
+          data: { status: 'ACTIVE' },
+        });
+      }
+    }
+
     return tx.deliveryTrip.update({
       where: { id: existing.id },
       data: {

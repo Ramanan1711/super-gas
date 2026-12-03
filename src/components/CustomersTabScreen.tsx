@@ -85,6 +85,9 @@ export default function CustomersTabScreen({
       return match
         ? {
             ...cust,
+            currentBalance:
+              Number((match.customer as { currentBalance?: number })?.currentBalance ?? 0) ||
+              cust.currentBalance,
             cylinderType: match.cylinderType || cust.cylinderType,
             quantity: match.quantity || cust.quantity,
             amount: match.amount || cust.amount,

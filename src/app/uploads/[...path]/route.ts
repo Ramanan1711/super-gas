@@ -11,8 +11,14 @@ const MIME_MAP: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.pdf': 'application/pdf',
-  '.svg': 'image/svg+xml',
 };
+
+const SAFE_DATA_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+]);
 
 export async function GET(
   req: NextRequest,
@@ -33,21 +39,19 @@ export async function GET(
     if (!partner) {
       return new NextResponse('Forbidden', { status: 403 });
     }
-    const isGeneralUpload = segments[0] === 'general';
-    if (!isGeneralUpload) {
-      const [ownedDoc, ownedExpense] = await Promise.all([
-        prisma.partnerDocument.findFirst({
-          where: { partnerId: partner.id, fileUrl: { endsWith: objectKey } },
-          select: { id: true },
-        }),
-        prisma.expenseClaim.findFirst({
-          where: { partnerId: partner.id, receiptUrl: { endsWith: objectKey } },
-          select: { id: true },
-        }),
-      ]);
-      if (!ownedDoc && !ownedExpense) {
-        return new NextResponse('Forbidden', { status: 403 });
-      }
+    const [ownedDoc, ownedExpense] = await Promise.all([
+      prisma.partnerDocument.findFirst({
+        where: { partnerId: partner.id, fileUrl: { endsWith: objectKey } },
+        select: { id: true },
+      }),
+      prisma.expenseClaim.findFirst({
+        where: { partnerId: partner.id, receiptUrl: { endsWith: objectKey } },
+        select: { id: true },
+      }),
+    ]);
+    const isOwnNamedFile = objectKey.includes(partner.partnerCode);
+    if (!ownedDoc && !ownedExpense && !isOwnNamedFile) {
+      return new NextResponse('Forbidden', { status: 403 });
     }
   }
 
@@ -80,6 +84,8 @@ export async function GET(
           status: 200,
           headers: {
             'Content-Type': contentType,
+            'Content-Disposition': `inline; filename="${filename.replace(/"/g, '')}"`,
+            'X-Content-Type-Options': 'nosniff',
             'Cache-Control': 'private, max-age=3600',
           },
         });
@@ -89,25 +95,34 @@ export async function GET(
     }
   }
 
-  // 2. Try looking up in database by claim receiptUrl containing this filename
+  // 3. Try looking up in database by claim receiptUrl or partnerDocument fileUrl containing this filename
   try {
-    const claim = await prisma.expenseClaim.findFirst({
-      where: {
-        receiptUrl: { contains: filename },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const [claim, partnerDoc] = await Promise.all([
+      prisma.expenseClaim.findFirst({
+        where: { receiptUrl: { contains: filename } },
+        orderBy: { createdAt: 'desc' },
+        select: { receiptUrl: true },
+      }),
+      prisma.partnerDocument.findFirst({
+        where: { fileUrl: { contains: filename } },
+        orderBy: { createdAt: 'desc' },
+        select: { fileUrl: true },
+      }),
+    ]);
 
-    if (claim?.receiptUrl && claim.receiptUrl.startsWith('data:')) {
-      const match = claim.receiptUrl.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
-        const mime = match[1];
+    const rawDataUri = claim?.receiptUrl || partnerDoc?.fileUrl;
+    if (rawDataUri && rawDataUri.startsWith('data:')) {
+      const match = rawDataUri.match(/^data:([^;]+);base64,(.+)$/);
+      if (match && SAFE_DATA_MIMES.has(match[1].toLowerCase())) {
+        const mime = match[1].toLowerCase();
         const dataBuffer = Buffer.from(match[2], 'base64');
         return new NextResponse(dataBuffer, {
           status: 200,
           headers: {
             'Content-Type': mime,
-            'Cache-Control': 'public, max-age=31536000, immutable',
+            'Content-Disposition': `inline; filename="${filename.replace(/"/g, '')}"`,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=31536000, immutable',
           },
         });
       }

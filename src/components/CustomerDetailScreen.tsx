@@ -24,6 +24,8 @@ interface CustomerDetailScreenProps {
     phone?: string;
     address?: string;
     type?: string;
+    customerType?: string;
+    currentBalance?: number;
     cylinderType?: string;
     matchedDelivery?: Delivery;
   };
@@ -148,6 +150,9 @@ export default function CustomerDetailScreen({
           phone: customerPhone,
           address: customerAddress,
           type: customerType,
+          customerCode: customer?.code,
+          customerType: customer?.customerType || customerType,
+          currentBalance: Math.max(Number(customer?.currentBalance || 0), outstandingAmount),
         },
         status: 'PENDING',
         cylinderType:

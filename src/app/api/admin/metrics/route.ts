@@ -211,15 +211,43 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     totalVehicleEmpty += v.emptyCount;
   });
 
-  const completedDeliveriesList = await prisma.delivery.findMany({
-    where: {
-      status: 'DELIVERED',
-      ...(customerWhere ? { customer: customerWhere } : {}),
-    },
-  });
+  const [completedTaskItems, completedDeliveriesList] = await Promise.all([
+    prisma.deliveryItem.findMany({
+      where: {
+        task: {
+          status: 'COMPLETED',
+          ...(customerWhere ? { customer: customerWhere } : {}),
+        },
+      },
+      select: {
+        filledDelivered: true,
+        emptyCollected: true,
+        task: { select: { customerId: true } },
+      },
+    }),
+    prisma.delivery.findMany({
+      where: {
+        status: 'DELIVERED',
+        ...(customerWhere ? { customer: customerWhere } : {}),
+      },
+    }),
+  ]);
+  const holdingByCustomer = new Map<string, number>();
+  for (const item of completedTaskItems) {
+    const cid = item.task.customerId;
+    holdingByCustomer.set(
+      cid,
+      (holdingByCustomer.get(cid) || 0) + (item.filledDelivered - item.emptyCollected)
+    );
+  }
   let customerHolding = 0;
-  for (const d of completedDeliveriesList) {
-    customerHolding += Math.max(0, d.quantity - (d.emptyCollected || 0));
+  for (const net of holdingByCustomer.values()) {
+    customerHolding += Math.max(0, net);
+  }
+  if (completedTaskItems.length === 0) {
+    for (const d of completedDeliveriesList) {
+      customerHolding += Math.max(0, d.quantity - (d.emptyCollected || 0));
+    }
   }
 
   const totalDepotCylinders = totalFilledCylinders + totalEmptyCylinders + totalDamagedCylinders;

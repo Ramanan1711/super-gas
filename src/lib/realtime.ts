@@ -18,6 +18,23 @@ let cachedRealtime: ReturnType<typeof createRealtime> | null = null;
  * Lazy factory for Realtime server instance.
  * Avoids executing createRealtime during module load / build time when env vars may not be populated.
  */
+function resolveRealtimeDbName(): string {
+  if (process.env.NEON_REALTIME_DB && process.env.NEON_REALTIME_DB.trim()) {
+    return process.env.NEON_REALTIME_DB.trim();
+  }
+  const dbUrl = process.env.DATABASE_URL;
+  if (dbUrl) {
+    try {
+      const parsed = new URL(dbUrl);
+      const dbName = parsed.pathname.replace(/^\//, '').trim();
+      if (dbName) return dbName;
+    } catch {
+      // fallback below
+    }
+  }
+  return 'neondb';
+}
+
 export function getServerRealtime() {
   const secret = process.env.NEON_REALTIME_SECRET;
   if (!secret || secret.trim() === '') {
@@ -27,7 +44,7 @@ export function getServerRealtime() {
   if (!cachedRealtime) {
     cachedRealtime = createRealtime({
       secret,
-      db: 'neondb',
+      db: resolveRealtimeDbName(),
     });
   }
   return cachedRealtime;

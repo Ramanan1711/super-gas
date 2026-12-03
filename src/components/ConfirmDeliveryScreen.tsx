@@ -51,7 +51,9 @@ export default function ConfirmDeliveryScreen({
   getInitials,
 }: ConfirmDeliveryScreenProps) {
   const customerIndex = deliveries.findIndex((d) => d.id === selectedDelivery.id);
-  const customerCode = `CUS-${String(customerIndex >= 0 ? customerIndex + 124 : 124).padStart(5, '0')}`;
+  const customerCode =
+    selectedDelivery.customer.customerCode ||
+    `CUS-${String(customerIndex >= 0 ? customerIndex + 124 : 124).padStart(5, '0')}`;
 
   // Live ticking date and time matching 'DD MMM YYYY · hh:mm A'
   const [currentDateTime, setCurrentDateTime] = useState<string>('');
@@ -83,7 +85,7 @@ export default function ConfirmDeliveryScreen({
   const now = new Date();
   const dateCode = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const seq = String(customerIndex >= 0 ? customerIndex + 1 : 1).padStart(3, '0');
-  const invoiceNo = `INV-${dateCode}-${seq}`;
+  const invoiceNo = selectedDelivery.invoiceNumber || `INV-${dateCode}-${seq}`;
 
   // Formatted Filled Delivered
   const filledDeliveredStr = selectedCategories.length > 0
@@ -153,8 +155,8 @@ export default function ConfirmDeliveryScreen({
               <h2 className="text-base font-extrabold text-slate-900 truncate">
                 {selectedDelivery.customer.name}
               </h2>
-              <p className="text-xs text-slate-500 font-medium">
-                Priority Commercial · Route A-12
+              <p className="text-xs text-slate-500 font-medium truncate">
+                {selectedDelivery.customer.customerType || selectedDelivery.customer.type || 'Customer'} · {selectedDelivery.customer.address || 'Assigned Route'}
               </p>
             </div>
           </div>

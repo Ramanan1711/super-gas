@@ -21,18 +21,19 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(searchParams.get('limit') || '10', 10) || 10));
 
-  const depot = await prisma.depot.findUnique({
-    where: { code: depotCode },
-    select: { id: true, code: true, name: true },
-  });
+  const isAllBranches = depotCode === 'ALL';
+  const depot = isAllBranches
+    ? null
+    : await prisma.depot.findUnique({
+        where: { code: depotCode },
+        select: { id: true, code: true, name: true },
+      });
 
-  if (!depot) {
+  if (!isAllBranches && !depot) {
     return notFoundResponse('Depot');
   }
 
-  const baseWhere: Record<string, unknown> = {
-    depotId: depot.id,
-  };
+  const baseWhere: Record<string, unknown> = isAllBranches ? {} : { depotId: depot!.id };
   if (partnerIdFilter) {
     baseWhere.partnerId = partnerIdFilter;
   }

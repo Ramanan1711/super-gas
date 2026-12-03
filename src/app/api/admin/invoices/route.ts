@@ -219,6 +219,63 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     };
     const displayMethod = methodMap[String(p.paymentMethod).toUpperCase()] || 'Cash';
 
+    let allocatedAmount = Number(p.amount);
+    let advanceAmount = 0;
+    let relatedInvoicesText = p.invoice ? p.invoice.invoiceNumber : 'Direct Payment';
+    let cleanNote = p.notes || 'Automated FIFO settlement from collection entry.';
+    let fifoSteps = [
+      {
+        title: 'Direct Invoice Allocation',
+        invoiceNo: p.invoice ? p.invoice.invoiceNumber : 'Account Balance Clearance',
+        amount: Number(p.amount),
+        statusBadge: 'Paid',
+        note: cleanNote,
+      },
+    ];
+
+    const fifoMatch = p.notes?.match(/\[FIFO:(\{.*\})\]/);
+    if (fifoMatch) {
+      try {
+        const parsed = JSON.parse(fifoMatch[1]) as {
+          allocated?: Array<{ invoiceNumber: string; amount: number }>;
+          advance?: number;
+        };
+        cleanNote = (p.notes || '').replace(/\s*\|?\s*\[FIFO:\{.*\}\]/, '').trim() || cleanNote;
+        const allocList = Array.isArray(parsed.allocated) ? parsed.allocated : [];
+        const adv = Number(parsed.advance || 0);
+        if (allocList.length > 0 || adv > 0) {
+          allocatedAmount = allocList.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+          advanceAmount = adv;
+          relatedInvoicesText =
+            allocList.length > 0
+              ? allocList.map((a) => a.invoiceNumber).join(', ')
+              : 'Customer Advance';
+          fifoSteps = [
+            ...allocList.map((a, idx) => ({
+              title: idx === 0 ? 'Oldest Invoice Allocation' : `FIFO Invoice #${idx + 1}`,
+              invoiceNo: a.invoiceNumber,
+              amount: Number(a.amount || 0),
+              statusBadge: 'Paid',
+              note: cleanNote,
+            })),
+            ...(adv > 0
+              ? [
+                  {
+                    title: 'Unallocated Advance Surplus',
+                    invoiceNo: 'Customer Credit Balance',
+                    amount: adv,
+                    statusBadge: 'Advance',
+                    note: 'Credited to customer ledger for future invoices.',
+                  },
+                ]
+              : []),
+          ];
+        }
+      } catch {
+        // ignore malformed FIFO metadata tag
+      }
+    }
+
     return {
       id: p.id,
       paymentRef: p.referenceNumber || `PAY-${p.id.slice(-6).toUpperCase()}`,
@@ -226,25 +283,17 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       time: formattedTime,
       customerName: p.customer.name,
       customerCode: p.customer.customerCode || 'CUS-001',
-      relatedInvoicesText: p.invoice ? p.invoice.invoiceNumber : 'Direct Payment',
+      relatedInvoicesText,
       deliveryPartner: partnerLabel,
       receivedAmount: Number(p.amount),
       method: displayMethod,
-      allocatedAmount: Number(p.amount),
-      advanceAmount: 0,
+      allocatedAmount,
+      advanceAmount,
       verification: p.paymentMethod !== 'CASH' || !p.partnerId ? 'Verified' : 'Pending Verif.',
       phone: p.customer.phone,
       route: p.customer.address || 'Madurai Route Beat',
       cashDepotVerified: p.paymentMethod !== 'CASH' || !p.partnerId,
-      fifoSteps: [
-        {
-          title: 'Direct Invoice Allocation',
-          invoiceNo: p.invoice ? p.invoice.invoiceNumber : 'Account Balance Clearance',
-          amount: Number(p.amount),
-          statusBadge: 'Paid',
-          note: p.notes || 'Automated FIFO settlement from collection entry.',
-        },
-      ],
+      fifoSteps,
       auditTrail: [
         p.partner
           ? `Collection: Registered via Driver Terminal #SG-${p.partner.partnerCode}.`
@@ -524,6 +573,19 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       }
 
       // Create PaymentTransaction
+      const baseNote =
+        body.notes ||
+        `Admin offline payment (FIFO: ${allocatedInvoices.length} bills updated, unallocated surplus: ₹${remainingPayment})`;
+      const fifoMeta =
+        allocatedInvoices.length > 1 || remainingPayment > 0
+          ? ` | [FIFO:${JSON.stringify({
+              allocated: allocatedInvoices.map((a) => ({
+                invoiceNumber: a.invoiceNumber,
+                amount: a.allocatedAmount,
+              })),
+              advance: Math.round(remainingPayment * 100) / 100,
+            })}]`
+          : '';
       const paymentTx = await tx.paymentTransaction.create({
         data: {
           customerId: customer.id,
@@ -532,9 +594,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           paymentMethod,
           paymentStatus: PaymentStatus.PAID,
           referenceNumber: refNumber,
-          notes:
-            body.notes ||
-            `Admin offline payment (FIFO: ${allocatedInvoices.length} bills updated, unallocated surplus: ₹${remainingPayment})`,
+          notes: `${baseNote}${fifoMeta}`,
         },
       });
 

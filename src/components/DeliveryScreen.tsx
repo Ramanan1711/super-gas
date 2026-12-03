@@ -49,6 +49,7 @@ export interface Delivery {
   paidAmount?: number;
   invoiceNumber?: string;
   invoiceTaxAmount?: number;
+  items?: Array<{ category: string; quantity: number; emptyCollected: number }>;
 }
 
 export interface DeliveryStats {
@@ -238,33 +239,53 @@ export default function DeliveryScreen({
   // Handle open delivery flow
   const handleStartDelivery = (delivery: Delivery) => {
     setSelectedDelivery(delivery);
-    const desc = (delivery.cylinderType || '').toLowerCase();
-    const initialCategory = desc.includes('47.5')
-      ? '47.5 kg Industrial'
-      : desc.includes('5 kg') || desc.includes('5kg')
-        ? '5 kg Domestic'
-        : desc.includes('19')
-          ? '19 kg Commercial'
-          : '14.2 kg Domestic';
+    const mapCategoryLabel = (label: string) => {
+      const desc = label.toLowerCase();
+      if (desc.includes('47.5')) return '47.5 kg Industrial';
+      if (desc.includes('5 kg') || desc.includes('5kg')) return '5 kg Domestic';
+      if (desc.includes('19')) return '19 kg Commercial';
+      return '14.2 kg Domestic';
+    };
 
-    setSelectedCategories([initialCategory]);
-    setCategoryQuantities({
-      '14.2 kg Domestic': initialCategory === '14.2 kg Domestic' ? (delivery.quantity || 1) : 1,
-      '19 kg Commercial': initialCategory === '19 kg Commercial' ? (delivery.quantity || 1) : 1,
-      '47.5 kg Industrial': initialCategory === '47.5 kg Industrial' ? (delivery.quantity || 1) : 1,
-      '5 kg Domestic': initialCategory === '5 kg Domestic' ? (delivery.quantity || 1) : 1,
-    });
-    // Initialize empty cylinders count from existing delivery record, defaulting strictly to 0
-    // (Never assume 1 or order quantity, as new connection/residential customers may return 0 empties)
-    const initialEmpty = delivery.emptyCollected ?? 0;
-    setEmptyCollectedCounts({
-      '14.2 kg Domestic': initialCategory === '14.2 kg Domestic' ? initialEmpty : 0,
-      '19 kg Commercial': initialCategory === '19 kg Commercial' ? initialEmpty : 0,
-      '47.5 kg Industrial': initialCategory === '47.5 kg Industrial' ? initialEmpty : 0,
-      '5 kg Domestic': initialCategory === '5 kg Domestic' ? initialEmpty : 0,
-    });
+    const nextQuantities: Record<string, number> = {
+      '14.2 kg Domestic': 1,
+      '19 kg Commercial': 1,
+      '47.5 kg Industrial': 1,
+      '5 kg Domestic': 1,
+    };
+    const nextEmpties: Record<string, number> = {
+      '14.2 kg Domestic': 0,
+      '19 kg Commercial': 0,
+      '47.5 kg Industrial': 0,
+      '5 kg Domestic': 0,
+    };
+
+    if (delivery.items && delivery.items.length > 0) {
+      const cats: string[] = [];
+      for (const item of delivery.items) {
+        const cat = mapCategoryLabel(item.category);
+        if (!cats.includes(cat)) {
+          cats.push(cat);
+          nextQuantities[cat] = 0;
+        }
+        nextQuantities[cat] += item.quantity || 0;
+        nextEmpties[cat] += item.emptyCollected || 0;
+      }
+      setSelectedCategories(cats);
+      setCategoryQuantities(nextQuantities);
+      setEmptyCollectedCounts(nextEmpties);
+    } else {
+      const initialCategory = mapCategoryLabel(delivery.cylinderType || '');
+      const initialEmpty = delivery.emptyCollected ?? 0;
+      nextQuantities[initialCategory] = delivery.quantity || 1;
+      nextEmpties[initialCategory] = initialEmpty;
+      setSelectedCategories([initialCategory]);
+      setCategoryQuantities(nextQuantities);
+      setEmptyCollectedCounts(nextEmpties);
+    }
+
     setDeliveredQuantity(delivery.quantity || 1);
-    setEmptyCount(initialEmpty);
+    setEmptyCount(delivery.emptyCollected ?? 0);
     setPaymentMode(delivery.paymentMethod === 'UPI' ? 'UPI' : 'CASH');
     setGstRequired((delivery.invoiceTaxAmount ?? 0) > 0);
     setStep(delivery.status === 'DELIVERED' ? 'INVOICE' : 'CATEGORY');
@@ -363,6 +384,11 @@ export default function DeliveryScreen({
           status: 'DELIVERED' as const,
           emptyCollected: finalEmptyCount,
           cylinderType: categoryStr,
+          items: selectedCategories.map((cat) => ({
+            category: cat,
+            quantity: categoryQuantities[cat] ?? 1,
+            emptyCollected: emptyCollectedCounts[cat] ?? 0,
+          })),
           amount:
             createdInvoice?.totalAmount !== undefined
               ? Number(createdInvoice.totalAmount)

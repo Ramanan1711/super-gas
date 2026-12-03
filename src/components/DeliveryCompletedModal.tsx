@@ -31,11 +31,11 @@ export default function DeliveryCompletedModal({
 }: DeliveryCompletedModalProps) {
   const customerIndex = deliveries.findIndex((d) => d.id === selectedDelivery.id);
 
-  // Dynamic invoice number
+  // Use persisted invoice number when available
   const now = new Date();
   const dateCode = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   const seq = String(customerIndex >= 0 ? customerIndex + 1 : 1).padStart(3, '0');
-  const invoiceNo = `INV-${dateCode}-${seq}`;
+  const invoiceNo = selectedDelivery.invoiceNumber || `INV-${dateCode}-${seq}`;
 
   // Physical stock counts for this completed delivery
   const thisDeliveryEmpties =

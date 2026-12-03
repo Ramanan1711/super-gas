@@ -121,7 +121,10 @@ export default function InvoiceScreen({
     ? `${collectedEmptyCategories.join(', ')} Empty Cylinders`
     : '0 Empty Cylinders Returned';
 
-  const subtotal = selectedCategories.length > 0
+  const isPersistedReceipt =
+    selectedDelivery.status === 'DELIVERED' && Number(selectedDelivery.amount) > 0;
+
+  const computedSubtotal = selectedCategories.length > 0
     ? selectedCategories.reduce((sum, cat) => {
         const qty = categoryQuantities[cat] ?? 1;
         const price = getCategoryUnitPrice(cat, pricing);
@@ -133,8 +136,17 @@ export default function InvoiceScreen({
     selectedDelivery.customer.customerType || selectedDelivery.customer.type,
     pricing
   );
-  const gstAmount = gstRequired ? Math.round(subtotal * (gstPercent / 100) * 100) / 100 : 0;
-  const totalPayable = subtotal + gstAmount;
+  const computedGst = gstRequired ? Math.round(computedSubtotal * (gstPercent / 100) * 100) / 100 : 0;
+
+  const totalPayable = isPersistedReceipt
+    ? Number(selectedDelivery.amount)
+    : computedSubtotal + computedGst;
+  const gstAmount = isPersistedReceipt
+    ? Number(selectedDelivery.invoiceTaxAmount ?? 0)
+    : computedGst;
+  const subtotal = isPersistedReceipt
+    ? Math.max(0, totalPayable - gstAmount)
+    : computedSubtotal;
 
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
@@ -352,8 +364,11 @@ export default function InvoiceScreen({
           type="button"
           role="switch"
           aria-checked={gstRequired}
+          disabled={isPersistedReceipt}
           onClick={onToggleGst}
-          className="w-full text-left bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs flex items-center justify-between cursor-pointer select-none group transition hover:border-slate-300"
+          className={`w-full text-left bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs flex items-center justify-between select-none group transition ${
+            isPersistedReceipt ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer hover:border-slate-300'
+          }`}
         >
           <span className="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
             GST REQUIRED

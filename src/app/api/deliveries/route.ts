@@ -147,11 +147,21 @@ export async function GET(req: NextRequest) {
           emptyCollected: totalEmpty,
           amount,
           paidAmount:
-            inv?.paidAmount !== undefined
-              ? Number(inv.paidAmount)
-              : deliveryStatus === 'DELIVERED'
-                ? amount
-                : 0,
+            payment?.amount !== undefined
+              ? Number(payment.amount)
+              : inv?.paidAmount !== undefined
+                ? Number(inv.paidAmount)
+                : deliveryStatus === 'DELIVERED'
+                  ? amount
+                  : 0,
+          items: t.items.map(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (it: any) => ({
+              category: it.product?.label || it.product?.name || 'Cylinder',
+              quantity: it.filledDelivered || 0,
+              emptyCollected: it.emptyCollected || 0,
+            })
+          ),
           invoiceNumber: inv?.invoiceNumber || undefined,
           invoiceTaxAmount: inv?.taxAmount !== undefined ? Number(inv.taxAmount) : undefined,
           paymentMethod: payment?.paymentMethod === 'UPI_QR' ? 'UPI' : (payment?.paymentMethod || 'CASH'),
