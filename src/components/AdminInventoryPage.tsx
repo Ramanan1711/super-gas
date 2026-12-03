@@ -83,6 +83,7 @@ export default function AdminInventoryPage() {
   const [issuingModal, setIssuingModal] = useState(false);
   const [isLoadingPartners, setIsLoadingPartners] = useState(true);
   const [isSavingAudit, setIsSavingAudit] = useState(false);
+  const [auditProductId, setAuditProductId] = useState('');
 
   interface QuickIssueCylinderRow {
     id: string;
@@ -637,12 +638,12 @@ export default function AdminInventoryPage() {
               )
             );
             setRefillProductId((prev) => (validIds.has(prev) ? prev : productsList[0].productId));
+            setAuditProductId((prev) => (validIds.has(prev) ? prev : productsList[0].productId));
           }
         }
       }
 
-      const branchQuery =
-        selectedBranch !== 'ALL' ? `?branch=${encodeURIComponent(selectedBranch)}` : '';
+      const branchQuery = `?branch=${encodeURIComponent(activeDepotCode)}`;
       const driversRes = await fetch(`/api/drivers${branchQuery}`);
       if (driversRes.ok) {
         const dJson = await driversRes.json();
@@ -2378,10 +2379,26 @@ export default function AdminInventoryPage() {
                     </span>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                    <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">
-                      Physical Audit Count
-                    </span>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">
+                        Physical Audit Count
+                      </span>
+                      {depotProducts.length > 0 && (
+                        <select
+                          aria-label="Audit Product"
+                          value={auditProductId || depotProducts[0]?.productId || ''}
+                          onChange={(e) => setAuditProductId(e.target.value)}
+                          className="bg-white border border-slate-200 rounded-md px-2 py-0.5 text-[10px] font-bold text-slate-700 cursor-pointer focus:outline-none"
+                        >
+                          {depotProducts.map((dp) => (
+                            <option key={dp.productId} value={dp.productId}>
+                              {dp.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
                     <div className="flex items-baseline gap-2">
                       <input
                         type="number"
@@ -2437,11 +2454,13 @@ export default function AdminInventoryPage() {
                         ? 'Zero discrepancy. Stock reconciled to warehouse floor.'
                         : 'Physical count differs from computed depot balance.'}
                     </span>
-                    {variance !== 0 && depotProducts[0]?.productId && (
+                    {variance !== 0 && (auditProductId || depotProducts[0]?.productId) && (
                       <button
                         type="button"
                         disabled={isSavingAudit}
                         onClick={async () => {
+                          const targetProductId = auditProductId || depotProducts[0]?.productId;
+                          if (!targetProductId) return;
                           setIsSavingAudit(true);
                           try {
                             const res = await fetch('/api/inventory/depot', {
@@ -2453,7 +2472,7 @@ export default function AdminInventoryPage() {
                                 notes: `Physical Audit Count reconciliation (${variance > 0 ? `+${variance}` : variance} units)`,
                                 items: [
                                   {
-                                    productId: depotProducts[0].productId,
+                                    productId: targetProductId,
                                     state: 'FILLED',
                                     quantity: variance,
                                   },

@@ -226,7 +226,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const totalVehicleCylinders = totalVehicleFilled + totalVehicleEmpty;
   const cylindersInCirculation = totalDepotCylinders + totalVehicleCylinders + customerHolding;
 
-  const totalRevenue = invoiceAgg._sum.paidAmount ?? invoiceAgg._sum.totalAmount ?? 0;
+  const totalRevenue = invoiceAgg._sum.totalAmount ?? invoiceAgg._sum.paidAmount ?? 0;
   const todayInvoicesCount = invoiceAgg._count.id ?? 0;
   const todayCollection = Number(todaySettlement._sum.cashHandedOver ?? 0);
   const activeVehicles = totalVehicles;
@@ -361,6 +361,30 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       approvedTodayCount += 1;
     } else if (exp.status === 'REJECTED' && isToday) {
       rejectedTodayCount += 1;
+    }
+  }
+
+  if (!latestPendingClaim && pendingExpenseClaims > 0) {
+    const fallbackPending = await prisma.expenseClaim.findFirst({
+      where: {
+        status: 'PENDING',
+        ...(partnerWhere ? { partner: partnerWhere } : {}),
+      },
+      include: {
+        partner: { select: { name: true } },
+      },
+      orderBy: { claimDate: 'desc' },
+    });
+    if (fallbackPending) {
+      latestPendingClaim = {
+        id: fallbackPending.id,
+        claimNumber: fallbackPending.claimNumber,
+        categoryLabel: fallbackPending.categoryLabel || fallbackPending.category,
+        amount: Number(fallbackPending.amount || 0),
+        description: fallbackPending.description,
+        partnerName: fallbackPending.partner?.name || 'Delivery Partner',
+        status: fallbackPending.status,
+      };
     }
   }
 

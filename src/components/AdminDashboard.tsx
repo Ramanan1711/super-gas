@@ -56,6 +56,7 @@ export default function AdminDashboard() {
   const [upiCollected, setUpiCollected] = useState<number>(0);
   const [totalOutstanding, setTotalOutstanding] = useState<number>(0);
   const [partiallyPaidCount, setPartiallyPaidCount] = useState<number>(0);
+  const [paidInvoicesCount, setPaidInvoicesCount] = useState<number>(0);
   const [expensesToday, setExpensesToday] = useState<number>(0);
   const [settlementSummary, setSettlementSummary] = useState<{
     awaitingReviewCount: number;
@@ -335,6 +336,12 @@ export default function AdminDashboard() {
         if (invRes.ok) {
           const invJson = await invRes.json();
           if (!ignore && invJson.success && Array.isArray(invJson.data?.invoices)) {
+            setPaidInvoicesCount(
+              invJson.data.invoices.filter(
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                (inv: any) => inv.status === 'Paid' || inv.status === 'PAID'
+              ).length
+            );
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const mappedInvoices = invJson.data.invoices.slice(0, 5).map((inv: any) => {
               const amount = Number(inv.invoiceAmount ?? inv.totalAmount ?? inv.amount ?? 0);
@@ -1391,7 +1398,7 @@ export default function AdminDashboard() {
                     <span className="text-[9px] font-bold text-slate-400 uppercase">PAID</span>
                   </div>
                   <span className="text-base font-black text-[#16A34A] block mt-0.5">
-                    {recentInvoices.filter((i) => i.status === 'Paid').length}
+                    {paidInvoicesCount}
                   </span>
                 </div>
                 <div>
@@ -1400,13 +1407,13 @@ export default function AdminDashboard() {
                     <span className="text-[9px] font-bold text-slate-400 uppercase">PARTIALLY PAID</span>
                   </div>
                   <span className="text-base font-black text-amber-600 block mt-0.5">
-                    {recentInvoices.filter((i) => i.status === 'Partially Paid').length}
+                    {partiallyPaidCount}
                   </span>
                 </div>
                 <div>
                   <span className="text-[9px] font-bold text-slate-400 uppercase block">CUSTOMER DUES</span>
                   <span className="text-base font-black text-slate-900 block mt-0.5">
-                    ₹{recentInvoices.reduce((sum, i) => sum + (i.balance || 0), 0).toLocaleString('en-IN')}
+                    ₹{totalOutstanding.toLocaleString('en-IN')}
                   </span>
                 </div>
               </div>
@@ -1916,7 +1923,7 @@ export default function AdminDashboard() {
                       AGENCY FILLED
                     </span>
                     <span className="text-xs sm:text-sm font-extrabold text-[#047857] block">
-                      {warehouseCylinders > 0 ? `${warehouseCylinders} units ready` : '0 units ready'}
+                      {depotFilled > 0 ? `${depotFilled} units ready` : '0 units ready'}
                     </span>
                   </div>
                   <div>
