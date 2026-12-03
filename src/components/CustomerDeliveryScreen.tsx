@@ -124,7 +124,7 @@ export default function CustomerDeliveryScreen({
             <div className="flex items-start gap-2.5 text-slate-500">
               <MapPin className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
               <p className="text-sm font-normal text-slate-600 leading-snug">
-                {selectedDelivery.customer.address || '12, Anna Nagar, Madurai, Tamil Nadu'}
+                {selectedDelivery.customer.address || 'Address not provided'}
               </p>
             </div>
           </div>

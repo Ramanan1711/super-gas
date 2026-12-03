@@ -605,11 +605,11 @@ export default function AdminSettlementsPage() {
               {/* Date Button */}
               <button
                 type="button"
-                onClick={() => triggerToast('Statement Period: Today (24 Oct 2026)')}
+                onClick={() => triggerToast('Statement Period: Today')}
                 className="bg-white border border-slate-200/90 hover:bg-slate-50 text-slate-700 font-semibold text-xs px-3.5 py-2 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
               >
                 <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                <span>Today (24 Oct 2026)</span>
+                <span>Today</span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
 

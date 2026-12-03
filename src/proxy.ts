@@ -87,6 +87,7 @@ export async function proxy(request: NextRequest) {
   const isProtectedDeliveryRoute =
     pathname.startsWith('/delivery') ||
     pathname.startsWith('/expenses') ||
+    pathname.startsWith('/my-expenses') ||
     pathname.startsWith('/settlements') ||
     pathname.startsWith('/stocks') ||
     pathname.startsWith('/history') ||

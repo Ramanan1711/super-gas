@@ -8,6 +8,7 @@ import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
+import { downloadCsv } from '@/lib/export-utils';
 import {
   Users,
   Search,
@@ -565,17 +566,7 @@ export default function AdminCustomersPage() {
       c.balance.toString(),
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'supergas_customers.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv('supergas_customers.csv', headers, rows);
   };
 
   return (

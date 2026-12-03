@@ -6,6 +6,7 @@ import AdminSidebar from './AdminSidebar';
 import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
+import { downloadCsv } from '@/lib/export-utils';
 import {
   Bell,
   Download,
@@ -1025,14 +1026,22 @@ export default function AdminInventoryPage() {
       a.recordedBy,
       a.status,
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encoded = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encoded);
-    link.setAttribute('download', 'supergas_inventory_ledger.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv('supergas_inventory_ledger.csv', headers, rows);
+    triggerToast('Exported Inventory Ledger CSV!');
+  };
+
+  const handleExportPartnerCustodyCSV = () => {
+    const headers = ['Partner Name', 'Code', 'Route', 'Filled Units', 'Empty Units', 'Total Held'];
+    const rows = movements.map((m) => [
+      m.name,
+      m.code,
+      m.route,
+      m.currentFilled,
+      m.currentEmpty,
+      m.currentFilled + m.currentEmpty,
+    ]);
+    downloadCsv('supergas_partner_custody.csv', headers, rows);
+    triggerToast('Exported Partner Custody CSV!');
   };
 
   return (
@@ -1880,7 +1889,7 @@ export default function AdminInventoryPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={handleExportCSV}
+                  onClick={handleExportPartnerCustodyCSV}
                   className="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
                 >
                   Download Audit CSV

@@ -8,6 +8,7 @@ import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { getCanonicalProductCode } from '@/lib/product-codes';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
+import { downloadCsv } from '@/lib/export-utils';
 import {
   Users,
   Search,
@@ -136,6 +137,8 @@ export default function AdminDeliveryPartnersPage({
 
   const dobInputRef = useRef<HTMLInputElement>(null);
   const effectiveDateInputRef = useRef<HTMLInputElement>(null);
+  const partnerPhotoInputRef = useRef<HTMLInputElement>(null);
+  const [onboardPhotoUrl, setOnboardPhotoUrl] = useState<string | null>(null);
   const [maxDobDate, setMaxDobDate] = useState('');
 
   const clearanceSteps = useMemo(() => {
@@ -405,17 +408,7 @@ export default function AdminDeliveryPartnersPage({
       p.status,
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'supergas_delivery_partners.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv('supergas_delivery_partners.csv', headers, rows);
   };
 
   // Submit the Full Onboarding form
@@ -717,12 +710,16 @@ export default function AdminDeliveryPartnersPage({
 
                     <div className="bg-[#EDF4FF] rounded-2xl p-6 text-center space-y-3 border border-blue-100/60">
                       <div className="w-24 h-24 rounded-full mx-auto overflow-hidden bg-slate-200 border-3 border-white shadow-sm flex items-center justify-center">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80"
-                          alt="Delivery Partner Driver"
-                          className="w-full h-full object-cover"
-                        />
+                        {onboardPhotoUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={onboardPhotoUrl}
+                            alt="Delivery Partner Driver"
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-xl font-black text-slate-600">{badgeInitials}</span>
+                        )}
                       </div>
                       <div>
                         <span className="text-xs font-bold text-slate-900 block">
@@ -732,9 +729,27 @@ export default function AdminDeliveryPartnersPage({
                           Clear frontal photo for mobile terminal badge &amp; customer SMS notification
                         </span>
                       </div>
+                      <input
+                        ref={partnerPhotoInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              setOnboardPhotoUrl(reader.result);
+                              triggerToast(`Selected photo: ${file.name}`);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
                       <button
                         type="button"
-                        onClick={() => triggerToast('Opening camera/file upload dialog')}
+                        onClick={() => partnerPhotoInputRef.current?.click()}
                         className="bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold text-xs px-4 py-2 rounded-xl shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <Camera className="w-3.5 h-3.5 text-slate-600" />
@@ -1382,7 +1397,30 @@ export default function AdminDeliveryPartnersPage({
                   <button
                     type="button"
                     onClick={() => {
-                      triggerToast('Draft saved successfully to agency registry.');
+                      try {
+                        window.localStorage.setItem(
+                          'sg_partner_onboard_draft',
+                          JSON.stringify({
+                            onboardFullName,
+                            onboardPrimaryPhone,
+                            onboardEmergencyPhone,
+                            onboardDob,
+                            onboardAadhaar,
+                            onboardLicense,
+                            onboardAddress,
+                            onboardBeat,
+                            onboardEffectiveDate,
+                            onboardVehicleType,
+                            onboardPlateNumber,
+                            onboardCustodyLimit,
+                            onboardHandoverDock,
+                            onboardCashLimit,
+                          })
+                        );
+                      } catch {
+                        // ignore storage error
+                      }
+                      triggerToast('Draft saved locally.');
                       setViewMode('list');
                     }}
                     className="px-5 py-2.5 bg-[#F1F4FA] hover:bg-slate-200 text-slate-800 font-bold text-xs sm:text-sm rounded-xl transition cursor-pointer"
@@ -1867,14 +1905,13 @@ export default function AdminDeliveryPartnersPage({
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => triggerToast(`Opening profile for ${selectedPartner.name}`)}
+                      <Link
+                        href="/admin/customers"
                         className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer transition"
-                        title="Open Partner Details"
+                        title="View Assigned Customers"
                       >
                         <ExternalLink className="w-5 h-5" />
-                      </button>
+                      </Link>
                     </div>
 
                     {/* Today's Delivery Stat Banner */}

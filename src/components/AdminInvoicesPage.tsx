@@ -7,6 +7,7 @@ import AdminProfileBranchMenu from '@/components/AdminProfileBranchMenu';
 import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
+import { downloadCsv, printVoucherHtml } from '@/lib/export-utils';
 import {
   Bell,
   Download,
@@ -922,7 +923,22 @@ export default function AdminInvoicesPage({
                 {activeTab === 'Customer Ledger' ? (
                   <button
                     type="button"
-                    onClick={() => triggerToast('Exporting customer ledger list...')}
+                    onClick={() => {
+                      downloadCsv(
+                        'supergas_customer_ledgers.csv',
+                        ['Customer', 'Code', 'Phone', 'Assigned Partner', 'Total Invoiced', 'Paid', 'Outstanding'],
+                        filteredLedgerCustomers.map((c) => [
+                          c.name,
+                          c.customerCode,
+                          c.phone,
+                          c.assignedPartner,
+                          c.totalInvoiced,
+                          c.paymentsReceived,
+                          c.outstandingBalance,
+                        ])
+                      );
+                      triggerToast('Exported customer ledger CSV!');
+                    }}
                     className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
                   >
                     <Download className="w-4 h-4 stroke-[2.2] text-slate-600" />
@@ -931,7 +947,23 @@ export default function AdminInvoicesPage({
                 ) : activeTab === 'Cash Reconciliation' ? (
                   <button
                     type="button"
-                    onClick={() => triggerToast('Exporting cash reconciliation report...')}
+                    onClick={() => {
+                      downloadCsv(
+                        'supergas_cash_reconciliation.csv',
+                        ['Ref', 'Date', 'Partner', 'Code', 'Reported', 'Received', 'Shortfall', 'Status'],
+                        filteredCashReconciliations.map((r) => [
+                          r.reconciliationId,
+                          r.collectionDate,
+                          r.partnerName,
+                          r.partnerCode,
+                          r.cashReported,
+                          r.cashReceived ?? 0,
+                          r.shortfall,
+                          r.status,
+                        ])
+                      );
+                      triggerToast('Exported cash reconciliation CSV!');
+                    }}
                     className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
                   >
                     <Download className="w-4 h-4 stroke-[2.2] text-slate-600" />
@@ -941,13 +973,41 @@ export default function AdminInvoicesPage({
                   <>
                     <button
                       type="button"
-                      onClick={() =>
-                        triggerToast(
-                          activeTab === 'Payments'
-                            ? 'Exporting payments registry...'
-                            : 'Exporting invoices register...'
-                        )
-                      }
+                      onClick={() => {
+                        if (activeTab === 'Payments') {
+                          downloadCsv(
+                            'supergas_payments.csv',
+                            ['Payment Ref', 'Date', 'Customer', 'Code', 'Method', 'Amount', 'Verification'],
+                            filteredPayments.map((p) => [
+                              p.paymentRef,
+                              p.date,
+                              p.customerName,
+                              p.customerCode,
+                              p.method,
+                              p.receivedAmount,
+                              p.verification,
+                            ])
+                          );
+                          triggerToast('Exported payments registry CSV!');
+                        } else {
+                          downloadCsv(
+                            'supergas_invoices.csv',
+                            ['Invoice No', 'Date', 'Customer', 'Code', 'Partner', 'Total', 'Paid', 'Balance', 'Status'],
+                            filteredInvoices.map((inv) => [
+                              inv.invoiceNo,
+                              inv.date,
+                              inv.customerName,
+                              inv.customerCode,
+                              inv.deliveryPartnerName,
+                              inv.invoiceAmount,
+                              inv.paidAmount,
+                              inv.balanceDue,
+                              inv.status,
+                            ])
+                          );
+                          triggerToast('Exported invoices register CSV!');
+                        }
+                      }}
                       className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 font-bold text-xs sm:text-sm px-4.5 py-2.5 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
                     >
                       <Download className="w-4 h-4 stroke-[2.2] text-slate-600" />
@@ -2051,7 +2111,21 @@ export default function AdminInvoicesPage({
                     <div className="space-y-2 pt-2">
                       <button
                         type="button"
-                        onClick={() => triggerToast(`Downloading PDF for ${inspectedInvoice.invoiceNo}...`)}
+                        onClick={() => {
+                          printVoucherHtml({
+                            title: `Invoice ${inspectedInvoice.invoiceNo}`,
+                            subtitle: `${inspectedInvoice.customerName} (${inspectedInvoice.customerCode})`,
+                            badge: inspectedInvoice.status,
+                            rows: [
+                              { label: 'Invoice Date', value: inspectedInvoice.date },
+                              { label: 'Delivery Partner', value: `${inspectedInvoice.deliveryPartnerName} (${inspectedInvoice.deliveryPartnerCode})` },
+                              { label: 'Cylinders', value: inspectedInvoice.cylinders.join(', ') || 'LPG Refill' },
+                              { label: 'Invoice Amount', value: `₹${inspectedInvoice.invoiceAmount.toLocaleString('en-IN')}` },
+                              { label: 'Paid Amount', value: `₹${inspectedInvoice.paidAmount.toLocaleString('en-IN')}` },
+                              { label: 'Balance Due', value: `₹${inspectedInvoice.balanceDue.toLocaleString('en-IN')}` },
+                            ],
+                          });
+                        }}
                         className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-extrabold text-xs py-2.5 rounded-xl shadow-2xs transition flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <FileDown className="w-4 h-4 text-slate-600" />
@@ -2506,7 +2580,10 @@ export default function AdminInvoicesPage({
                     </div>
                     <button
                       type="button"
-                      onClick={() => triggerToast('Reconciliation status refreshed')}
+                      onClick={async () => {
+                        await reloadInvoicesData();
+                        triggerToast('Reconciliation status refreshed');
+                      }}
                       className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                     >
                       <RotateCcw className="w-4 h-4" />

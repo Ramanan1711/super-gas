@@ -259,7 +259,7 @@ export default function InvoiceScreen({
               <div className="flex items-start gap-1.5 text-xs text-slate-500">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                 <p className="leading-snug">
-                  {selectedDelivery.customer.address || '12, Anna Nagar, Madurai, Tamil Nadu'}
+                  {selectedDelivery.customer.address || 'Address not provided'}
                 </p>
               </div>
             </div>

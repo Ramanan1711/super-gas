@@ -68,10 +68,28 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
   const [receivedByAdmin, setReceivedByAdmin] = useState('S. Raman (Admin)');
   const [stampNumber, setStampNumber] = useState('');
   const [isSubmittingDrop, setIsSubmittingDrop] = useState(false);
+  const [businessDateLabel, setBusinessDateLabel] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const applyTodaySettlement = (d: any) => {
+    if (d.businessDate) {
+      setBusinessDateLabel(
+        new Date(d.businessDate).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })
+      );
+    } else {
+      setBusinessDateLabel(
+        new Date().toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        })
+      );
+    }
     if (d.partnerCode) setCurrentPartnerCode(d.partnerCode);
     setCashExpected(d.cashExpected ?? 0);
     setCashHandedOver(d.cashHandedOver ?? 0);
@@ -346,7 +364,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
                 Today&apos;s Settlement
               </h2>
               <p className="text-xs text-slate-400 font-medium mt-0.5">
-                Business Date: 2 November 2026
+                Business Date: {businessDateLabel || 'Today'}
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-full bg-[#E0E7FF]/80 text-[#4338CA] text-[11px] font-bold">

@@ -540,7 +540,7 @@ export default function AdminDashboard() {
                   DEPOT STATUS
                 </span>
                 <span className="text-xs font-black text-slate-900 block">
-                  Coimbatore Central Hub ({activeVehicles} Active Vans)
+                  {selectedBranch === 'ALL' ? 'All Branches' : selectedBranch} ({activeVehicles} Active Vans)
                 </span>
               </div>
 

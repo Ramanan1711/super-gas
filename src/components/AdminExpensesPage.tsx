@@ -103,6 +103,8 @@ export default function AdminExpensesPage() {
   const [approvalStatusFilter, setApprovalStatusFilter] = useState('All Approval Status');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('All Payment Status');
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedClaimIds, setSelectedClaimIds] = useState<string[]>([]);
+  const [isBulkApproving, setIsBulkApproving] = useState(false);
 
   // Modals
   const [showAddExpenseModal, setShowAddExpenseModal] = useState(false);
@@ -391,6 +393,84 @@ export default function AdminExpensesPage() {
       }
     } catch (err) {
       triggerToast(err instanceof Error ? err.message : 'Error approving expense');
+    }
+  };
+
+  const toggleClaimSelection = (claimId: string) => {
+    setSelectedClaimIds((prev) =>
+      prev.includes(claimId) ? prev.filter((id) => id !== claimId) : [...prev, claimId]
+    );
+  };
+
+  const allPendingSelected =
+    pendingClaims.length > 0 && pendingClaims.every((c) => selectedClaimIds.includes(c.id));
+
+  const toggleAllPendingClaims = () => {
+    if (allPendingSelected) {
+      setSelectedClaimIds([]);
+    } else {
+      setSelectedClaimIds(pendingClaims.map((c) => c.id));
+    }
+  };
+
+  const handleBulkApproveClaims = async () => {
+    const targetClaims = pendingClaims.filter((c) => selectedClaimIds.includes(c.id));
+    if (targetClaims.length === 0) {
+      triggerToast('Select claims using checkboxes for bulk approval');
+      return;
+    }
+
+    setIsBulkApproving(true);
+    const approvedIds: string[] = [];
+    const failedMessages: string[] = [];
+
+    try {
+      await Promise.all(
+        targetClaims.map(async (claim) => {
+          try {
+            const res = await fetch(`/api/expenses/${claim.id}/review`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                status: 'APPROVED',
+                adminRemark: 'Bulk approved by Agency Admin for reimbursement',
+                disbursedAmount: claim.amount,
+              }),
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => null);
+              failedMessages.push(err?.error?.message || claim.claimId);
+              return;
+            }
+            approvedIds.push(claim.id);
+          } catch {
+            failedMessages.push(claim.claimId);
+          }
+        })
+      );
+
+      if (approvedIds.length > 0) {
+        const approvedSet = new Set(approvedIds);
+        setExpenseRecords((prev) =>
+          prev.map((r) =>
+            approvedSet.has(r.id)
+              ? { ...r, approvalStatus: 'Approved', paymentStatus: 'Reimbursed (Bank)' }
+              : r
+          )
+        );
+        setPendingClaims((prev) => prev.filter((c) => !approvedSet.has(c.id)));
+        setSelectedClaimIds((prev) => prev.filter((id) => !approvedSet.has(id)));
+      }
+
+      if (failedMessages.length > 0) {
+        triggerToast(
+          `Approved ${approvedIds.length} claim(s); failed: ${failedMessages.join(', ')}`
+        );
+      } else {
+        triggerToast(`Approved ${approvedIds.length} selected claim(s) for reimbursement.`);
+      }
+    } finally {
+      setIsBulkApproving(false);
     }
   };
 
@@ -803,10 +883,17 @@ export default function AdminExpensesPage() {
                     <span className="text-slate-400 font-medium text-[11px]">Auto-batch approval:</span>
                     <button
                       type="button"
-                      onClick={() => triggerToast('Select claims using checkboxes for bulk approval')}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-500 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-200 transition cursor-pointer"
+                      disabled={isBulkApproving}
+                      onClick={handleBulkApproveClaims}
+                      className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition cursor-pointer disabled:opacity-50 ${
+                        selectedClaimIds.length > 0
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-500 border-slate-200'
+                      }`}
                     >
-                      Approve Selected (0)
+                      {isBulkApproving
+                        ? 'Approving...'
+                        : `Approve Selected (${selectedClaimIds.length})`}
                     </button>
                   </div>
                 )}
@@ -824,6 +911,15 @@ export default function AdminExpensesPage() {
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
                       <tr className="bg-[#EDF2F9] text-slate-500 font-extrabold uppercase tracking-wider text-[10px] border-b border-slate-200">
+                        <th className="py-3 pl-3.5 pr-1 w-8">
+                          <input
+                            type="checkbox"
+                            aria-label="Select all pending claims"
+                            checked={allPendingSelected}
+                            onChange={toggleAllPendingClaims}
+                            className="w-3.5 h-3.5 rounded border-slate-300 text-[#BC0118] focus:ring-[#BC0118] cursor-pointer"
+                          />
+                        </th>
                         <th className="py-3 px-3.5 whitespace-nowrap">PARTNER</th>
                         <th className="py-3 px-3 whitespace-nowrap">CATEGORY</th>
                         <th className="py-3 px-3.5 whitespace-nowrap">DESCRIPTION</th>
@@ -845,6 +941,20 @@ export default function AdminExpensesPage() {
                                 : 'hover:bg-slate-50/80'
                             }`}
                           >
+                            {/* Checkbox */}
+                            <td
+                              className="py-3 pl-3.5 pr-1 w-8"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                aria-label={`Select claim ${claim.claimId}`}
+                                checked={selectedClaimIds.includes(claim.id)}
+                                onChange={() => toggleClaimSelection(claim.id)}
+                                className="w-3.5 h-3.5 rounded border-slate-300 text-[#BC0118] focus:ring-[#BC0118] cursor-pointer"
+                              />
+                            </td>
+
                             {/* Partner Info */}
                             <td className="py-3 px-3.5 whitespace-nowrap">
                               <div className="flex items-center gap-2.5">
