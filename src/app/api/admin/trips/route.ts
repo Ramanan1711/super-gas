@@ -6,6 +6,7 @@ import { successResponse, badRequestResponse, notFoundResponse } from '@/lib/api
 import { createTripSchema, updateTripSchema } from '@/lib/validations/trip.schema';
 import { generateDailyCode } from '@/lib/code-generator';
 import { resolveBranchDepot, buildBranchCustomerWhere } from '@/lib/branch';
+import { InsufficientStockError } from '@/services/delivery-transaction.service';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAdmin(req);
@@ -233,7 +234,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           });
           const availableFilled = depotInv?.filledCount ?? 0;
           if (availableFilled < qty) {
-            throw new Error(
+            throw new InsufficientStockError(
               `Insufficient filled stock in depot for product ${productId} (available: ${availableFilled}, requested: ${qty}).`
             );
           }

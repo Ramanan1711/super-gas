@@ -304,6 +304,38 @@ export default function AdminDeliveryPartnersPage({
     };
   }, [selectedBranch]);
 
+  useEffect(() => {
+    if (viewMode !== 'add') return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = window.localStorage.getItem('sg_partner_onboard_draft');
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (d.onboardFullName) setOnboardFullName(d.onboardFullName);
+        if (d.onboardPrimaryPhone) setOnboardPrimaryPhone(d.onboardPrimaryPhone);
+        if (d.onboardEmergencyPhone) setOnboardEmergencyPhone(d.onboardEmergencyPhone);
+        if (d.onboardDob) setOnboardDob(d.onboardDob);
+        if (d.onboardAadhaar) setOnboardAadhaar(d.onboardAadhaar);
+        if (d.onboardLicense) setOnboardLicense(d.onboardLicense);
+        if (d.onboardAddress) setOnboardAddress(d.onboardAddress);
+        if (d.onboardBeat) setOnboardBeat(d.onboardBeat);
+        if (d.onboardEffectiveDate) setOnboardEffectiveDate(d.onboardEffectiveDate);
+        if (d.onboardVehicleType) setOnboardVehicleType(d.onboardVehicleType);
+        if (d.onboardPlateNumber) setOnboardPlateNumber(d.onboardPlateNumber);
+        if (d.onboardCustodyLimit) setOnboardCustodyLimit(d.onboardCustodyLimit);
+        if (d.onboardHandoverDock) setOnboardHandoverDock(d.onboardHandoverDock);
+        if (d.onboardCashLimit) setOnboardCashLimit(d.onboardCashLimit);
+      } catch {
+        // ignore invalid draft JSON
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [viewMode]);
+
   const triggerToast = (msg: string) => {
     setActionToast(msg);
     setTimeout(() => setActionToast(null), 3000);
@@ -347,7 +379,7 @@ export default function AdminDeliveryPartnersPage({
       }
 
       if (areaFilter !== 'All Areas') {
-        if (p.area !== areaFilter) return false;
+        if (!p.area.toLowerCase().includes(areaFilter.toLowerCase())) return false;
       }
 
       if (assignmentFilter !== 'All') {
@@ -1917,10 +1949,47 @@ export default function AdminDeliveryPartnersPage({
                             <MapPin className="w-3.5 h-3.5 text-slate-400" />
                             <span>{selectedPartner.area}</span>
                             <span className="text-slate-300">·</span>
-                            <span className="inline-flex items-center gap-1 font-bold text-emerald-600">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                              {selectedPartner.status}
-                            </span>
+                            <select
+                              aria-label="Partner status"
+                              value={selectedPartner.status}
+                              onChange={async (e) => {
+                                const nextUiStatus = e.target.value as PartnerRecord['status'];
+                                const nextDbStatus =
+                                  nextUiStatus === 'On Leave'
+                                    ? 'SUSPENDED'
+                                    : nextUiStatus === 'Standby'
+                                      ? 'OFF_DUTY'
+                                      : 'ACTIVE';
+                                try {
+                                  const res = await fetch('/api/drivers', {
+                                    method: 'PATCH',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      id: selectedPartner.code,
+                                      status: nextDbStatus,
+                                    }),
+                                  });
+                                  if (!res.ok) {
+                                    const err = await res.json().catch(() => null);
+                                    triggerToast(err?.error?.message || 'Failed to update partner status');
+                                    return;
+                                  }
+                                  setPartners((prev) =>
+                                    prev.map((p) =>
+                                      p.id === selectedPartner.id ? { ...p, status: nextUiStatus } : p
+                                    )
+                                  );
+                                  triggerToast(`${selectedPartner.name} marked ${nextUiStatus}`);
+                                } catch {
+                                  triggerToast('Failed to update partner status');
+                                }
+                              }}
+                              className="bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md px-1.5 py-0.5 text-[11px] font-bold cursor-pointer focus:outline-none"
+                            >
+                              <option value="Active">Active</option>
+                              <option value="Standby">Standby</option>
+                              <option value="On Leave">On Leave</option>
+                            </select>
                           </div>
                         </div>
                       </div>

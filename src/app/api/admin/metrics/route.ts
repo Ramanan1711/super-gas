@@ -108,10 +108,16 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
     }),
     prisma.invoice.aggregate({
-      where: invoiceWhere,
+      where: {
+        ...(invoiceWhere || {}),
+        createdAt: { gte: todayStart },
+      },
       _sum: {
         totalAmount: true,
         paidAmount: true,
+      },
+      _count: {
+        id: true,
       },
     }),
     prisma.deliveryTask.findMany({
@@ -221,6 +227,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const cylindersInCirculation = totalDepotCylinders + totalVehicleCylinders + customerHolding;
 
   const totalRevenue = invoiceAgg._sum.paidAmount ?? invoiceAgg._sum.totalAmount ?? 0;
+  const todayInvoicesCount = invoiceAgg._count.id ?? 0;
   const todayCollection = Number(todaySettlement._sum.cashHandedOver ?? 0);
   const activeVehicles = totalVehicles;
 
@@ -483,6 +490,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     pendingApprovals: {
       expenseClaims: pendingExpenseClaims,
     },
+    todayInvoicesCount,
     branches: allDepots.length > 0 ? allDepots : DEFAULT_BRANCH_OPTIONS,
     activeBranch: selectedDepot,
   });

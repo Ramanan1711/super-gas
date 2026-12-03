@@ -321,7 +321,10 @@ export default function AdminInventoryPage() {
 
       const priceNotes = cylinderItems
         .filter((ci) => ci.price.trim())
-        .map((ci) => `${ci.size}: ₹${ci.price.trim()}`)
+        .map((ci) => {
+          const label = depotProducts.find((p) => p.productId === ci.size)?.label || ci.size;
+          return `${label}: ₹${ci.price.trim()}`;
+        })
         .join(', ');
       const fullNotes = [
         movementCategory,
@@ -680,6 +683,11 @@ export default function AdminInventoryPage() {
             setMovementPartnerId((prev) =>
               validPartnerIds.has(prev) ? prev : mappedMovements[0].id
             );
+          } else {
+            setIssuePartner('');
+            setModalSelectedPartner('');
+            setReturnPartner('');
+            setMovementPartnerId('');
           }
         }
       }
@@ -1427,7 +1435,7 @@ export default function AdminInventoryPage() {
                   </div>
 
                   <span className="text-xs font-bold text-[#4B6B94] bg-[#EEF3FB] px-3 py-1.5 rounded-lg shrink-0 tracking-wider">
-                    GATE-PASS #GP-1095
+                    GATE-PASS (AUTO)
                   </span>
                 </div>
 

@@ -42,6 +42,7 @@ export default function AdminDashboard() {
 
   // Live KPI counters
   const [totalRevenue, setTotalRevenue] = useState<number>(0);
+  const [todayInvoicesCount, setTodayInvoicesCount] = useState<number>(0);
   const [todayCollection, setTodayCollection] = useState<number>(0);
   const [activeVehicles, setActiveVehicles] = useState<number>(0);
   const [cylindersInCirculation, setCylindersInCirculation] = useState<number>(0);
@@ -194,6 +195,26 @@ export default function AdminDashboard() {
           return;
         }
         await fetchMetrics();
+        const bQuery =
+          selectedBranch && selectedBranch !== 'ALL'
+            ? `?branch=${encodeURIComponent(selectedBranch)}`
+            : '';
+        fetch(`/api/drivers${bQuery}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((drv) => {
+            if (drv?.success && Array.isArray(drv.data?.partners)) {
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              setDispatchDrivers(drv.data.partners.map((p: any) => ({
+                name: p.name,
+                code: p.partnerCode || p.code || p.id,
+                route: p.address?.split(',')?.[0] || 'Central Route Beat',
+                filled: p.filledCylinders || 0,
+                empty: p.emptyCylinders || 0,
+                todayIssued: p.todayDeliveries || 0,
+              })));
+            }
+          })
+          .catch(() => null);
         const transferCode = json.data?.transfer?.transferCode || 'Gate-pass';
         setShowNewDispatchModal(false);
         setToastMessage(`${transferCode} issued for ${dispatchPartner.split(' · ')[0]}`);
@@ -225,6 +246,7 @@ export default function AdminDashboard() {
           updateBranches(d.branches);
         }
         if (d.totalRevenue !== undefined) setTotalRevenue(d.totalRevenue);
+        if (d.todayInvoicesCount !== undefined) setTodayInvoicesCount(d.todayInvoicesCount);
         if (d.todayCollection !== undefined) setTodayCollection(d.todayCollection);
         if (d.activeVehicles !== undefined) setActiveVehicles(d.activeVehicles);
         if (d.warehouseCylinders !== undefined) {
@@ -1361,7 +1383,7 @@ export default function AdminDashboard() {
               <div className="grid grid-cols-4 gap-2 bg-[#F8FAFC] rounded-xl p-3 border border-slate-100 text-center">
                 <div>
                   <span className="text-[9px] font-bold text-slate-400 uppercase block">INVOICES TODAY</span>
-                  <span className="text-base font-black text-slate-900 block mt-0.5">{recentInvoices.length}</span>
+                  <span className="text-base font-black text-slate-900 block mt-0.5">{todayInvoicesCount}</span>
                 </div>
                 <div>
                   <div className="flex items-center justify-center gap-1">
@@ -1843,7 +1865,7 @@ export default function AdminDashboard() {
 
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-bold text-[#4B6B94] bg-[#EEF3FB] px-2.5 py-1 rounded-md shrink-0 tracking-wider">
-                    GATE-PASS #GP-1095
+                    GATE-PASS (AUTO)
                   </span>
                   <button
                     type="button"

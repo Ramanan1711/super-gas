@@ -521,3 +521,33 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     201
   );
 });
+
+export const PATCH = withApiHandler(async (req: NextRequest) => {
+  const auth = await requireAdmin(req);
+  if (!auth.authorized) return auth.response;
+
+  const body = await req.json().catch(() => ({}));
+  const { id, partnerCode, status } = body;
+  const allowedStatuses = ['ACTIVE', 'OFF_DUTY', 'SUSPENDED', 'ON_DUTY'];
+
+  if ((!id && !partnerCode) || !status || !allowedStatuses.includes(String(status))) {
+    return badRequestResponse('Valid partner identifier and status are required.');
+  }
+
+  const existing = await prisma.deliveryPartner.findFirst({
+    where: id ? { OR: [{ id: String(id) }, { partnerCode: String(id) }] } : { partnerCode: String(partnerCode) },
+    select: { id: true },
+  });
+
+  if (!existing) {
+    return badRequestResponse('Delivery partner not found.');
+  }
+
+  const updated = await prisma.deliveryPartner.update({
+    where: { id: existing.id },
+    data: { status },
+    select: { id: true, partnerCode: true, name: true, status: true },
+  });
+
+  return successResponse({ partner: updated });
+});

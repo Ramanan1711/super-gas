@@ -183,7 +183,12 @@ export default function AdminDispatchPage() {
             setVehicleId(firstP.assignedVehicle.id);
           } else if (d.vehicles?.length > 0) {
             setVehicleId(d.vehicles[0].id);
+          } else {
+            setVehicleId('');
           }
+        } else {
+          setPartnerId('');
+          setVehicleId(d.vehicles?.[0]?.id || '');
         }
         if (d.customers?.length > 0 && d.products?.length > 0) {
           setStops([
@@ -195,6 +200,8 @@ export default function AdminDispatchPage() {
               notes: '',
             },
           ]);
+        } else {
+          setStops([]);
         }
       } catch (err) {
         if (!ignore) {
