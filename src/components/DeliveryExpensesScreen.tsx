@@ -900,7 +900,13 @@ export default function DeliveryExpensesScreen() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setReceiptPreview(null)}
+                      onClick={() => {
+                        setReceiptPreview(null);
+                        setSelectedFile(null);
+                        if (fileInputRef.current) {
+                          fileInputRef.current.value = '';
+                        }
+                      }}
                       className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-slate-800 text-white rounded-full flex items-center justify-center text-[11px] font-bold shadow-xs hover:bg-black cursor-pointer leading-none"
                     >
                       ×

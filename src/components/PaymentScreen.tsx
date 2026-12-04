@@ -70,7 +70,7 @@ export default function PaymentScreen({
   // Derive recent billing history records from real DB customer deliveries or current ledger balance
   const pastInvoices = useMemo(() => {
     if (customerPastDeliveries.length > 0) {
-      return customerPastDeliveries.map((d, i) => {
+      const todayPast = customerPastDeliveries.map((d, i) => {
         const isPaid = d.paymentStatus === 'PAID';
         const dDate = d.deliveredAt ? new Date(d.deliveredAt) : new Date(d.createdAt);
         const formatted = new Intl.DateTimeFormat('en-GB', {
@@ -93,6 +93,22 @@ export default function PaymentScreen({
             : `₹${remainingDue.toLocaleString('en-IN')} Pending`,
         };
       });
+      const todayDueSum = todayPast.reduce((sum, inv) => sum + (inv.isPaid ? 0 : inv.amount), 0);
+      const priorDayRemainder = Math.max(0, dbBalance - todayDueSum);
+      if (priorDayRemainder > 0) {
+        return [
+          {
+            id: 'prev-balance',
+            invoiceNo: `BAL-${selectedDelivery.customer.customerCode || 'PREV'}`,
+            dateStr: 'Prior-Day Outstanding Balance',
+            amount: priorDayRemainder,
+            isPaid: false,
+            statusText: `₹${priorDayRemainder.toLocaleString('en-IN')} Pending`,
+          },
+          ...todayPast,
+        ];
+      }
+      return todayPast;
     }
 
     // Check if customer has genuine previous unpaid balance in the database

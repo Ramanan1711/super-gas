@@ -419,7 +419,9 @@ export default function CustomerDeliveryScreen({
               <span>Continue</span>
               <ChevronRight className="w-4 h-4 stroke-[2.5]" />
             </button>
-            {onReschedule && selectedDelivery.status === 'PENDING' && (
+            {onReschedule &&
+              selectedDelivery.status === 'PENDING' &&
+              selectedDelivery.id !== selectedDelivery.customerId && (
               <button
                 type="button"
                 onClick={() => setShowRescheduleBox(true)}

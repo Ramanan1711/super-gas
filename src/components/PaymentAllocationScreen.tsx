@@ -90,6 +90,8 @@ export default function PaymentAllocationScreen({
       ];
     }
 
+    const dbBalance = Number((selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0);
+
     if (customerPastDeliveries.length > 0) {
       const past = customerPastDeliveries.map((d, i) => {
         const dDate = d.deliveredAt ? new Date(d.deliveredAt) : new Date(d.createdAt);
@@ -113,13 +115,32 @@ export default function PaymentAllocationScreen({
         };
       });
 
+      const todayDueSum = past.reduce((sum, item) => sum + item.amount, 0);
+      const priorDayRemainder = Math.max(0, dbBalance - todayDueSum);
+      const priorEntries =
+        priorDayRemainder > 0
+          ? [
+              {
+                id: 'prev-balance',
+                invoiceNo: `BAL-${selectedDelivery.customer.customerCode || 'PREV'}`,
+                invoiceShort: 'BAL-PREV',
+                shortLabel: 'Prev Bal',
+                dateStr: 'Previous Ledger',
+                role: 'Oldest Pending',
+                amount: priorDayRemainder,
+                isToday: false,
+              },
+            ]
+          : [];
+
       return [
+        ...priorEntries,
         ...past,
         {
           id: 'current',
           invoiceNo: currentInvoiceNo,
           invoiceShort: currentInvoiceShort,
-          shortLabel: `Inv ${past.length + 1}`,
+          shortLabel: `Inv ${priorEntries.length + past.length + 1}`,
           dateStr: 'Today',
           role: 'Today',
           amount: currentInvoice,
@@ -129,7 +150,6 @@ export default function PaymentAllocationScreen({
     }
 
     // Check if customer has genuine previous unpaid balance in the database
-    const dbBalance = Number((selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0);
     if (dbBalance > 0) {
       return [
         {

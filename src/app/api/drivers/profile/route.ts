@@ -23,6 +23,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     include: {
       depot: true,
       assignedVehicle: true,
+      user: {
+        select: {
+          email: true,
+        },
+      },
       documents: {
         select: {
           id: true,

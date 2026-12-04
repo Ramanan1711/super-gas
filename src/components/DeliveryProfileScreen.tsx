@@ -62,6 +62,25 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
   const [vehicleCapacity, setVehicleCapacity] = useState<number>(30);
   const [dlNumber, setDlNumber] = useState('On File');
   const [aadhaarNumber, setAadhaarNumber] = useState('On File');
+  const [loginEmail, setLoginEmail] = useState('—');
+  const [gender, setGender] = useState('—');
+  const [dlValidity, setDlValidity] = useState('Not on file');
+  const [dlValid, setDlValid] = useState(false);
+  const [insuranceValidity, setInsuranceValidity] = useState('Not on file');
+  const [insuranceValid, setInsuranceValid] = useState(false);
+  const [insuranceNumber, setInsuranceNumber] = useState('Not on file');
+  const [kycSummary, setKycSummary] = useState('0 Docs On File');
+  const [docStatuses, setDocStatuses] = useState<{
+    aadhaar: string;
+    dl: string;
+    rc: string;
+    insurance: string;
+  }>({
+    aadhaar: 'Not Uploaded',
+    dl: 'Not Uploaded',
+    rc: 'Not Uploaded',
+    insurance: 'Not Uploaded',
+  });
 
   // Editable contact state
   const [primaryPhone, setPrimaryPhone] = useState('');
@@ -90,6 +109,8 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           }
           if (p.phone) setPrimaryPhone(p.phone);
           if (p.altPhone) setAltPhone(p.altPhone);
+          if (p.user?.email) setLoginEmail(p.user.email);
+          if (p.gender) setGender(p.gender);
           if (p.bloodGroup) setBloodGroup(p.bloodGroup);
           if (p.dateOfBirth) {
             const dob = new Date(p.dateOfBirth);
@@ -118,10 +139,62 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             setAssignedVan(`${p.assignedVehicle.model || 'Fleet Van'} (${p.assignedVehicle.regNumber})`);
           }
           if (Array.isArray(p.documents)) {
-            const dl = p.documents.find((d: { type?: string; docNumber?: string }) => d.type === 'DRIVING_LICENSE');
-            const aadhaar = p.documents.find((d: { type?: string; docNumber?: string }) => d.type === 'AADHAAR');
+            type DriverDoc = { type?: string; docNumber?: string; status?: string; validUntil?: string | null };
+            const docs = p.documents as DriverDoc[];
+            const dl = docs.find((d) => d.type === 'DRIVING_LICENSE');
+            const aadhaar = docs.find((d) => d.type === 'AADHAAR');
+            const rc = docs.find((d) => d.type === 'VEHICLE_RC' || d.type === 'RC');
+            const ins = docs.find((d) => d.type === 'INSURANCE' || d.type === 'VEHICLE_INSURANCE');
+
             if (dl?.docNumber) setDlNumber(dl.docNumber);
             if (aadhaar?.docNumber) setAadhaarNumber(aadhaar.docNumber);
+            if (ins?.docNumber) setInsuranceNumber(ins.docNumber);
+
+            const formatDocStatus = (doc?: DriverDoc) => {
+              if (!doc?.status) return 'Not Uploaded';
+              if (doc.status === 'VERIFIED') return 'Verified';
+              if (doc.status === 'PENDING') return 'Pending';
+              if (doc.status === 'REJECTED') return 'Rejected';
+              return doc.status;
+            };
+
+            setDocStatuses({
+              aadhaar: formatDocStatus(aadhaar),
+              dl: formatDocStatus(dl),
+              rc: formatDocStatus(rc),
+              insurance: formatDocStatus(ins),
+            });
+
+            const verifiedCount = docs.filter((d) => d.status === 'VERIFIED').length;
+            setKycSummary(docs.length > 0 ? `${verifiedCount} of ${docs.length} Verified` : '0 Docs On File');
+
+            if (dl?.validUntil) {
+              const dt = new Date(dl.validUntil);
+              if (!isNaN(dt.getTime())) {
+                const isValid = dt.getTime() >= Date.now();
+                setDlValid(isValid);
+                setDlValidity(
+                  `${dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} (${isValid ? 'Valid' : 'Expired'})`
+                );
+              }
+            } else if (dl?.status === 'VERIFIED') {
+              setDlValid(true);
+              setDlValidity('Verified');
+            }
+
+            if (ins?.validUntil) {
+              const dt = new Date(ins.validUntil);
+              if (!isNaN(dt.getTime())) {
+                const isActive = dt.getTime() >= Date.now();
+                setInsuranceValid(isActive);
+                setInsuranceValidity(
+                  `${dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} (${isActive ? 'Active' : 'Expired'})`
+                );
+              }
+            } else if (ins?.status === 'VERIFIED') {
+              setInsuranceValid(true);
+              setInsuranceValidity('Active');
+            }
           }
           if (p.address) {
             const parts = p.address.split(',');
@@ -372,7 +445,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 GENDER
               </span>
               <span className="text-xs font-bold text-slate-900 block mt-0.5">
-                Male
+                {gender}
               </span>
             </div>
 
@@ -530,14 +603,14 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-slate-500 font-medium">Licence Validity:</span>
-                <span className="font-bold text-emerald-700 flex items-center gap-1">
-                  <Check className="w-3 h-3 stroke-[2.5]" /> 20 Nov 2028 (Valid)
+                <span className={`font-bold flex items-center gap-1 ${dlValid ? 'text-emerald-700' : 'text-slate-600'}`}>
+                  {dlValid && <Check className="w-3 h-3 stroke-[2.5]" />} {dlValidity}
                 </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-slate-500 font-medium">Fleet Insurance:</span>
-                <span className="font-bold text-emerald-700 flex items-center gap-1">
-                  <Check className="w-3 h-3 stroke-[2.5]" /> 15 Oct 2027 (Active)
+                <span className={`font-bold flex items-center gap-1 ${insuranceValid ? 'text-emerald-700' : 'text-slate-600'}`}>
+                  {insuranceValid && <Check className="w-3 h-3 stroke-[2.5]" />} {insuranceValidity}
                 </span>
               </div>
             </div>
@@ -561,7 +634,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
               </h3>
             </div>
             <span className="bg-slate-100 text-slate-600 text-[10px] font-semibold px-2 py-0.5 rounded-full">
-              4 of 5 Verified
+              {kycSummary}
             </span>
           </div>
 
@@ -578,8 +651,12 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                  Verified
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  docStatuses.aadhaar === 'Verified'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-100 text-slate-600'
+                }`}>
+                  {docStatuses.aadhaar}
                 </span>
                 <button
                   type="button"
@@ -599,12 +676,16 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-900 leading-tight">Commercial Driving License</p>
-                  <p className="text-[10px] text-slate-400">LMV/HMV • Exp 2028</p>
+                  <p className="text-[10px] text-slate-400">{dlNumber}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                  Verified
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  docStatuses.dl === 'Verified'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-100 text-slate-600'
+                }`}>
+                  {docStatuses.dl}
                 </span>
                 <button
                   type="button"
@@ -628,8 +709,12 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                  Verified
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  docStatuses.rc === 'Verified'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-100 text-slate-600'
+                }`}>
+                  {docStatuses.rc}
                 </span>
                 <button
                   type="button"
@@ -649,12 +734,16 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-900 leading-tight">Fleet Insurance Policy</p>
-                  <p className="text-[10px] text-slate-400">HDFC ERGO 0821</p>
+                  <p className="text-[10px] text-slate-400">{insuranceNumber}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                  Verified
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  docStatuses.insurance === 'Verified'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-100 text-slate-600'
+                }`}>
+                  {docStatuses.insurance}
                 </span>
                 <button
                   type="button"
@@ -683,7 +772,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           <div className="bg-[#F0F3FF] rounded-xl p-3 flex items-center justify-between">
             <div>
               <span className="text-[10px] text-slate-400 font-medium block">Registered Login Mail / Id</span>
-              <p className="text-xs font-bold text-slate-900 mt-0.5">sureshbabu@gmail.com</p>
+              <p className="text-xs font-bold text-slate-900 mt-0.5">{loginEmail}</p>
             </div>
             <Smartphone className="w-4 h-4 text-slate-400" />
           </div>
@@ -710,11 +799,11 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           <div className="pt-1 space-y-1.5 text-xs">
             <div className="flex justify-between items-center text-slate-500">
               <span>Active Session Login:</span>
-              <span className="font-bold text-slate-900">Today, 07:15 AM</span>
+              <span className="font-bold text-slate-900">Active Session</span>
             </div>
             <div className="flex justify-between items-center text-slate-500">
               <span>Depot Terminal:</span>
-              <span className="font-bold text-slate-900">Madurai Hub Node 04</span>
+              <span className="font-bold text-slate-900">{hubName}</span>
             </div>
             <div className="flex justify-between items-center text-slate-500">
               <span>Security Token:</span>

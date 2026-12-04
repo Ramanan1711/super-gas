@@ -74,12 +74,14 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     prisma.deliveryTask.count({
       where: {
         status: 'PENDING',
+        createdAt: { gte: todayStart },
         ...(taskWhere || {}),
       },
     }),
     prisma.deliveryTask.count({
       where: {
         status: 'COMPLETED',
+        deliveredAt: { gte: todayStart },
         ...(taskWhere || {}),
       },
     }),
@@ -149,6 +151,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     prisma.paymentTransaction.aggregate({
       where: {
         paymentMethod: { in: ['UPI_QR', 'BANK_TRANSFER'] },
+        createdAt: { gte: todayStart },
         ...(paymentWhere || {}),
       },
       _sum: { amount: true },

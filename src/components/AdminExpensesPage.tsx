@@ -405,6 +405,8 @@ export default function AdminExpensesPage() {
             : r
         )
       );
+      setPendingClaims((prev) => prev.filter((c) => c.id !== rec.id && c.claimId !== rec.expenseId));
+      setSelectedClaimIds((prev) => prev.filter((id) => id !== rec.id));
       setInspectedExpenseRecord((prev) =>
         prev && (prev.id === rec.id || prev.expenseId === rec.expenseId)
           ? { ...prev, approvalStatus: 'Approved', paymentStatus: 'Reimbursed (Bank)' }

@@ -444,6 +444,24 @@ export default function DeliveryScreen({
         // Update custody stock
         setFilledStock((prev) => Math.max(0, prev - totalDelivered));
         setEmptyStock((prev) => prev + finalEmptyCount);
+        fetch('/api/inventory/vehicle')
+          .then((r) => r.json())
+          .then((invData) => {
+            if (invData?.success && invData?.data?.summary) {
+              setFilledStock(invData.data.summary.totalFilled);
+              setEmptyStock(invData.data.summary.totalEmpty);
+              if (Array.isArray(invData.data.stocks)) {
+                setVehicleStocks(
+                  invData.data.stocks.map((s: { label?: string; productCode?: string; filled?: number; empty?: number }) => ({
+                    label: s.label || s.productCode || 'LPG Cylinder',
+                    filled: Number(s.filled || 0),
+                    empty: Number(s.empty || 0),
+                  }))
+                );
+              }
+            }
+          })
+          .catch(() => {});
 
         setStep('COMPLETED');
       } else {
