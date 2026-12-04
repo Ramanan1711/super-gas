@@ -89,7 +89,7 @@ export default function AdminDeliveryPartnersPage({
   initialViewMode = 'list',
 }: AdminDeliveryPartnersPageProps) {
   const { can } = useAdminPermissions();
-  const { selectedBranch, activeBranchLabel } = useAdminBranch();
+  const { selectedBranch, activeBranchInfo, activeBranchLabel } = useAdminBranch();
   const [viewMode, setViewMode] = useState<'list' | 'add'>(initialViewMode);
   const [partners, setPartners] = useState<PartnerRecord[]>(initialPartners);
   const [selectedPartnerId, setSelectedPartnerId] = useState<string>('');
@@ -881,10 +881,10 @@ export default function AdminDeliveryPartnersPage({
                       </div>
                       <div>
                         <span className="text-xs font-extrabold text-slate-900 block">
-                          Madurai Central Depot
+                          {activeBranchInfo ? activeBranchInfo.name : 'All Branches (HQ)'}
                         </span>
                         <span className="text-[11px] text-slate-400 font-medium block">
-                          Primary Dock Bay 01 (LPG Pressurized)
+                          {onboardHandoverDock || 'Primary Dock Bay'}
                         </span>
                       </div>
                     </div>
