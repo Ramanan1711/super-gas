@@ -17,6 +17,7 @@ export const DEFAULT_BRANCHES: BranchOption[] = [
 
 const STORAGE_KEY = 'sg_admin_branch';
 const BRANCH_EVENT = 'sg-admin-branch-change';
+const BRANCHES_LIST_EVENT = 'sg-admin-branches-updated';
 
 let cachedBranches: BranchOption[] | null = null;
 
@@ -53,25 +54,38 @@ export function useAdminBranch() {
   const [branches, setBranches] = useState<BranchOption[]>(cachedBranches || DEFAULT_BRANCHES);
 
   useEffect(() => {
-    if (cachedBranches) return;
-    let ignore = false;
-    async function loadBranches() {
-      try {
-        const res = await fetch('/api/admin/metrics');
-        if (!res.ok) return;
-        const json = await res.json();
-        const list = json?.data?.branches;
-        if (!ignore && Array.isArray(list) && list.length > 0) {
-          cachedBranches = list;
-          setBranches(list);
-        }
-      } catch {
-        // fallback to DEFAULT_BRANCHES
+    const onBranchesUpdated = () => {
+      if (cachedBranches) {
+        setBranches(cachedBranches);
       }
+    };
+    window.addEventListener(BRANCHES_LIST_EVENT, onBranchesUpdated);
+
+    if (!cachedBranches) {
+      let ignore = false;
+      async function loadBranches() {
+        try {
+          const res = await fetch('/api/admin/branches');
+          if (!res.ok) return;
+          const json = await res.json();
+          const list = json?.data?.branches;
+          if (!ignore && Array.isArray(list) && list.length > 0) {
+            cachedBranches = list;
+            setBranches(list);
+          }
+        } catch {
+          // fallback to DEFAULT_BRANCHES
+        }
+      }
+      loadBranches();
+      return () => {
+        ignore = true;
+        window.removeEventListener(BRANCHES_LIST_EVENT, onBranchesUpdated);
+      };
     }
-    loadBranches();
+
     return () => {
-      ignore = true;
+      window.removeEventListener(BRANCHES_LIST_EVENT, onBranchesUpdated);
     };
   }, []);
 
@@ -88,6 +102,7 @@ export function useAdminBranch() {
     if (next.length > 0) {
       cachedBranches = next;
       setBranches(next);
+      window.dispatchEvent(new CustomEvent(BRANCHES_LIST_EVENT));
     }
   }, []);
 

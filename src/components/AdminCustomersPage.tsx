@@ -123,7 +123,7 @@ function mapDbCustomerToRecord(dbCust: any): CustomerRecord {
 
 export default function AdminCustomersPage() {
   const { can } = useAdminPermissions();
-  const { selectedBranch } = useAdminBranch();
+  const { selectedBranch, branches } = useAdminBranch();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [partnerFilter, setPartnerFilter] = useState('All');
@@ -401,12 +401,10 @@ export default function AdminCustomersPage() {
       ? newCustomerPartner.split(' · ')
       : ['', ''];
 
-    const branchCityMap: Record<string, string> = {
-      'MDU-HQ': 'Madurai',
-      'TVL-01': 'Tirunelveli',
-      'TKS-01': 'Tenkasi',
-    };
-    const branchCity = selectedBranch !== 'ALL' ? branchCityMap[selectedBranch] : undefined;
+    const branchCity =
+      selectedBranch !== 'ALL'
+        ? branches.find((b) => b.code.toLowerCase() === selectedBranch.toLowerCase())?.city
+        : undefined;
     const rawAddress = newCustomerAddress.trim();
     const scopedAddress =
       branchCity && !rawAddress.toLowerCase().includes(branchCity.toLowerCase())

@@ -259,6 +259,9 @@ export function getApiPermissionForRequest(pathname: string, method: string): st
   if (pathname.startsWith('/api/admin/settings')) {
     return upperMethod === 'GET' ? 'settings' : 'settings.agency';
   }
+  if (pathname.startsWith('/api/admin/branches')) {
+    return upperMethod === 'GET' ? null : 'settings.agency';
+  }
   if (pathname.startsWith('/api/admin/users')) {
     return upperMethod === 'GET' ? 'settings.users' : null; // POST/PATCH/DELETE already enforce requireSuperAdmin or self/superadmin
   }
