@@ -678,6 +678,43 @@ export default function AdminExpensesPage() {
         receiptUrl: saved?.receiptUrl || uploadedReceiptUrl,
       };
       setExpenseRecords((prev) => [newRecord, ...prev]);
+      if (newRecord.paymentStatus === 'Unpaid' && newRecord.approvalStatus === 'Pending Approval') {
+        const mappedClaimCategory: PendingClaim['category'] =
+          newRecord.category === 'Fuel' ||
+          newRecord.category === 'Vehicle Repair' ||
+          newRecord.category === 'Parking' ||
+          newRecord.category === 'Maintenance'
+            ? newRecord.category
+            : 'Maintenance';
+        const initials = newRecord.partnerName
+          .split(' ')
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() || '')
+          .join('') || 'EX';
+        setPendingClaims((prev) => [
+          {
+            id: newRecord.id,
+            claimId: newRecord.expenseId,
+            partnerName: newRecord.partnerName,
+            partnerCode: newRecord.partnerCode,
+            initials,
+            avatarBg: 'bg-red-100 text-red-700',
+            category: mappedClaimCategory,
+            description: newRecord.description,
+            subDescription: newRecord.source,
+            amount: newRecord.amount,
+            time: 'Just now',
+            status: 'Pending Approval',
+            stationName: newRecord.partnerName,
+            stationOutlet: newRecord.expenseDate,
+            terminalTimestamp: newRecord.expenseDate,
+            receiptType: newRecord.receiptUrl ? 'Receipt Attached' : 'No Receipt',
+            receiptUrl: newRecord.receiptUrl,
+          },
+          ...prev,
+        ]);
+      }
       setUploadedReceiptFileName(null);
       setUploadedReceiptUrl(null);
       setAddExpenseAmount('');
@@ -1229,7 +1266,10 @@ export default function AdminExpensesPage() {
               <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-bold">
                 <button
                   type="button"
-                  onClick={() => setActiveSubTab('delivery')}
+                  onClick={() => {
+                    setActiveSubTab('delivery');
+                    setCurrentPage(1);
+                  }}
                   className={`px-4 py-2 rounded-xl transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                     activeSubTab === 'delivery'
                       ? 'bg-red-50 text-[#BC0118] border border-red-200 font-black shadow-2xs'
@@ -1245,7 +1285,10 @@ export default function AdminExpensesPage() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveSubTab('agency')}
+                  onClick={() => {
+                    setActiveSubTab('agency');
+                    setCurrentPage(1);
+                  }}
                   className={`px-4 py-2 rounded-xl transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                     activeSubTab === 'agency'
                       ? 'bg-red-50 text-[#BC0118] border border-red-200 font-black shadow-2xs'
@@ -1261,7 +1304,10 @@ export default function AdminExpensesPage() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveSubTab('other')}
+                  onClick={() => {
+                    setActiveSubTab('other');
+                    setCurrentPage(1);
+                  }}
                   className={`px-4 py-2 rounded-xl transition cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                     activeSubTab === 'other'
                       ? 'bg-red-50 text-[#BC0118] border border-red-200 font-black shadow-2xs'
@@ -1332,6 +1378,9 @@ export default function AdminExpensesPage() {
                       <option value="Vehicle Repair">Vehicle Repair</option>
                       <option value="Maintenance">Maintenance</option>
                       <option value="Parking">Parking</option>
+                      <option value="Utilities">Utilities</option>
+                      <option value="Rent">Rent</option>
+                      <option value="Supplies">Supplies</option>
                       <option value="Other">Other</option>
                     </select>
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

@@ -65,6 +65,7 @@ interface VehicleItem {
   regNumber: string;
   model: string;
   capacity: number;
+  depotId?: string | null;
 }
 
 interface UnlinkedPartnerItem {
@@ -2040,11 +2041,13 @@ export default function AdminSettingsPage() {
                           onChange={(e) => setSelectedVehicleId(e.target.value)}
                           className="w-full bg-white border border-blue-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800"
                         >
-                          {vehiclesList.map((veh) => (
-                            <option key={veh.id} value={veh.id}>
-                              {veh.regNumber}
-                            </option>
-                          ))}
+                          {vehiclesList
+                            .filter((veh) => !selectedDepotId || !veh.depotId || veh.depotId === selectedDepotId)
+                            .map((veh) => (
+                              <option key={veh.id} value={veh.id}>
+                                {veh.regNumber}
+                              </option>
+                            ))}
                         </select>
                       </div>
                     </div>

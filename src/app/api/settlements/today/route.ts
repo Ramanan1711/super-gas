@@ -51,7 +51,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   if (!settlement) {
     return successResponse({
-      businessDate: new Date().toISOString().slice(0, 10),
+      businessDate: istDateStr,
       cashExpected: 0,
       cashHandedOver: 0,
       remainingBalance: 0,

@@ -856,6 +856,8 @@ export default function AdminInvoicesPage({
       }
 
       setShowCreateInvoiceModal(false);
+      setNewQuantity('1');
+      setNewRate('');
       triggerToast(data.data?.message || `Invoice generated successfully!`);
       await reloadInvoicesData();
     } catch (err) {
@@ -892,6 +894,8 @@ export default function AdminInvoicesPage({
       }
 
       setShowRecordPaymentModal(false);
+      setPaymentAmount('');
+      setPaymentRef('');
       triggerToast(
         data.data?.message ||
           `Payment of ₹${paymentAmount} recorded successfully with FIFO allocation!`
@@ -2130,7 +2134,10 @@ export default function AdminInvoicesPage({
                           </span>
                           <button
                             type="button"
-                            onClick={() => triggerToast(`Opening ledger for ${inspectedInvoice.customerName}`)}
+                            onClick={() => {
+                              setActiveCustomerLedgerId(inspectedInvoice.customerCode);
+                              setActiveTab('Customer Ledger');
+                            }}
                             className="text-[11px] font-bold text-[#BC0118] hover:underline flex items-center gap-0.5 cursor-pointer"
                           >
                             <span>Ledger</span>

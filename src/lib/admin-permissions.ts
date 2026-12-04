@@ -301,6 +301,11 @@ export function getApiPermissionForRequest(pathname: string, method: string): st
     return upperMethod === 'GET' ? 'expenses' : 'expenses.review';
   }
 
+  if (pathname.startsWith('/uploads/receipts')) return 'expenses';
+  if (pathname.startsWith('/uploads/kyc') || pathname.startsWith('/uploads/documents')) {
+    return 'delivery-partners';
+  }
+
   return null;
 }
 
@@ -320,5 +325,6 @@ export function getFirstAllowedAdminPath(
       return page.href;
     }
   }
+
   return null;
 }

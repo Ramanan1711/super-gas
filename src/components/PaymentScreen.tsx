@@ -498,14 +498,22 @@ export default function PaymentScreen({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="bg-slate-50 rounded-xl p-3.5 space-y-2 text-xs">
+            <div className="bg-slate-50 rounded-xl p-3.5 space-y-2 text-xs max-h-60 overflow-y-auto">
+              {pastInvoices.map((inv) => (
+                <div key={inv.id} className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">
+                    {inv.invoiceNo} ({inv.dateStr})
+                  </span>
+                  <span className="font-bold text-slate-900">₹{inv.amount.toLocaleString('en-IN')}</span>
+                </div>
+              ))}
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Current Dispatch ({currentInvoiceNo})</span>
                 <span className="font-bold text-slate-900">₹{currentInvoice.toLocaleString('en-IN')}</span>
               </div>
               <div className="flex items-center justify-between border-t border-slate-200 pt-2">
-                <span className="text-slate-700 font-bold">Status</span>
-                <span className="font-black text-amber-700">Pending Collection</span>
+                <span className="text-slate-700 font-bold">Total Balance Due</span>
+                <span className="font-black text-[#BC0118]">₹{totalBalanceDue.toLocaleString('en-IN')}</span>
               </div>
             </div>
             <button

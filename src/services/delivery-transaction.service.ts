@@ -401,12 +401,22 @@ export class DeliveryTransactionService {
       const newRemaining = Math.max(0, Number(settlement.cashExpected) - newHandedOver);
       const isCleared = newRemaining === 0;
 
+      const pendingHandoversCount = isCleared && isAdminRecorded
+        ? await tx.cashHandoverEvent.count({
+            where: {
+              settlementId: settlement.id,
+              status: 'Pending Verification',
+            },
+          })
+        : 0;
+      const canVerifySettlement = isCleared && isAdminRecorded && pendingHandoversCount === 0;
+
       const nextStatus = isCleared
-        ? (isAdminRecorded ? 'VERIFIED' : 'PENDING_VERIFICATION')
+        ? (canVerifySettlement ? 'VERIFIED' : 'PENDING_VERIFICATION')
         : 'PARTIALLY_HANDED_OVER';
 
       const nextRemarks = isCleared
-        ? (isAdminRecorded ? 'Fully Cleared' : 'Awaiting Admin Verification')
+        ? (canVerifySettlement ? 'Fully Cleared' : 'Awaiting Admin Verification')
         : settlement.auditRemarks;
 
       const updatedSettlement = await tx.dailySettlement.update({

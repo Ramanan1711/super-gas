@@ -106,6 +106,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         regNumber: true,
         model: true,
         capacity: true,
+        depotId: true,
       },
       orderBy: { regNumber: 'asc' },
     }),
@@ -146,21 +147,33 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     assignedVehicleId,
   } = body;
 
-  const cleanPhone = phone.trim();
+  const compactPhone = phone.trim().replace(/[\s\-()]/g, '');
+  const phoneDigits = compactPhone.replace(/\D/g, '');
+  const normalizedPhone =
+    phoneDigits.length === 10
+      ? `+91${phoneDigits}`
+      : phoneDigits.length === 11 && phoneDigits.startsWith('0')
+        ? `+91${phoneDigits.slice(1)}`
+        : phoneDigits.length === 12 && phoneDigits.startsWith('91')
+          ? `+${phoneDigits}`
+          : compactPhone.startsWith('+91')
+            ? compactPhone
+            : `+91${compactPhone.replace(/^0+/, '')}`;
   const cleanEmail = email ? email.trim().toLowerCase() : null;
 
   // Check unique phone
   const existingPhone = await prisma.user.findFirst({
     where: {
       OR: [
-        { phone: cleanPhone },
-        { phone: cleanPhone.startsWith('+91') ? cleanPhone.replace('+91', '').trim() : `+91${cleanPhone}` },
+        { phone: compactPhone },
+        { phone: normalizedPhone },
+        ...(phoneDigits.length >= 10 ? [{ phone: phoneDigits.slice(-10) }] : []),
       ],
     },
   });
 
   if (existingPhone) {
-    return conflictResponse(`User with phone/ID "${cleanPhone}" already exists.`);
+    return conflictResponse(`User with phone/ID "${normalizedPhone}" already exists.`);
   }
 
   // Check unique email if provided
@@ -185,7 +198,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     const createdUser = await tx.user.create({
       data: {
         name: name.trim(),
-        phone: cleanPhone.startsWith('+91') ? cleanPhone : `+91${cleanPhone.replace(/^0+/, '')}`,
+        phone: normalizedPhone,
         email: cleanEmail,
         passwordHash,
         role: role as UserRole,

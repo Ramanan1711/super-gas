@@ -916,7 +916,7 @@ export default function AdminInventoryPage() {
     const partnersInField = movements.filter((m) => m.status === 'In Field').length;
 
     const lowStockCount = stockItems.filter(
-      (s) => s.state === 'FILLED' && s.availableQuantity <= 10 && s.availableQuantity > 0
+      (s) => s.state === 'FILLED' && s.availableQuantity < 20
     ).length;
 
     let safetyStatus = 'No Stock (Awaiting Inward Entry)';
@@ -1724,7 +1724,7 @@ export default function AdminInventoryPage() {
                       </td>
                       <td className="py-4 text-center text-slate-600 font-medium">{m.lastDispatch}</td>
                       <td className="py-4 text-center pr-6">
-                        {m.status === 'Not Started' ? (
+                        {m.status === 'Not Started' && can('inventory.handover') ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -2510,7 +2510,7 @@ export default function AdminInventoryPage() {
                         ? 'Zero discrepancy. Stock reconciled to warehouse floor.'
                         : 'Physical count differs from computed depot balance.'}
                     </span>
-                    {variance !== 0 && (auditProductId || depotProducts[0]?.productId) && (
+                    {variance !== 0 && can('inventory.movements') && (auditProductId || depotProducts[0]?.productId) && (
                       <button
                         type="button"
                         disabled={isSavingAudit}

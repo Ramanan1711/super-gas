@@ -389,7 +389,9 @@ export default function DeliveryExpensesScreen() {
           referenceUtr: selectedClaimForDetail.referenceNumber,
           receiptUrl: selectedClaimForDetail.receiptUrl,
           fileName: selectedClaimForDetail.receiptUrl
-            ? selectedClaimForDetail.receiptUrl.split('/').pop()?.split('?')[0] || 'Receipt Attached'
+            ? selectedClaimForDetail.receiptUrl.startsWith('data:')
+              ? 'Receipt Attachment'
+              : selectedClaimForDetail.receiptUrl.split('/').pop()?.split('?')[0] || 'Receipt Attached'
             : undefined,
         }}
         onBack={() => setSelectedClaimForDetail(null)}
@@ -923,7 +925,7 @@ export default function DeliveryExpensesScreen() {
                       Take Photo or Upload Slip
                     </p>
                     <p className="text-[10px] text-slate-500 font-medium mt-0.5">
-                      PNG, JPG, PDF upto 10 MB
+                      PNG, JPG, PDF up to 4 MB
                     </p>
                     <input
                       type="file"

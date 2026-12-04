@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
-import { successResponse, notFoundResponse } from '@/lib/api-response';
+import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
   const auth = await requireAuth(req);
@@ -13,7 +13,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     if (!ownPartner) return notFoundResponse('Delivery partner');
     partnerId = ownPartner.id;
   } else {
-    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode');
+    if (!partnerCode) {
+      return badRequestResponse('partnerCode query parameter is required');
+    }
     const partner = await prisma.deliveryPartner.findUnique({
       where: { partnerCode },
       select: { id: true },

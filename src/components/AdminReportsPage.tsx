@@ -1737,7 +1737,7 @@ export default function AdminReportsPage() {
                 </div>
 
                 <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">TODAY&apos;S CASH COLLECTED</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">PERIOD REALIZED COLLECTION</span>
                   <div className="text-2xl font-black text-slate-900 mt-2">
                     ₹{(reportMetrics.revenue).toLocaleString('en-IN')}
                   </div>

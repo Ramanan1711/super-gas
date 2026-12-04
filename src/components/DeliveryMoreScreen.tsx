@@ -468,7 +468,7 @@ export default function DeliveryMoreScreen({ onNavigateTab }: DeliveryMoreScreen
                     // ignore
                   }
                   setActiveModal(null);
-                  showToast('Preferred app language set to தமிழ் (Tamil)');
+                  showToast('Tamil preference saved (UI translation coming soon — displaying English)');
                 }}
                 className={`w-full p-3 rounded-xl border flex items-center justify-between transition cursor-pointer ${
                   selectedLanguage === 'ta'

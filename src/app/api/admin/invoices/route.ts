@@ -137,7 +137,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
     const itemsSummary = inv.task?.items?.length
       ? inv.task.items.map((it: TaskItemWithProduct) => `${it.filledDelivered}x ${it.product?.code || '19kg'}`)
-      : ['1x Commercial LPG'];
+      : ['Manual / Ad-hoc Invoice'];
 
     const formattedDate = new Intl.DateTimeFormat('en-GB', {
       day: '2-digit',
@@ -287,12 +287,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       }
     }
 
+    const istPayDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date(p.createdAt));
     const isCashVerified =
       p.paymentMethod !== 'CASH' ||
       !p.partnerId ||
-      verifiedSettlementKeys.has(
-        `${p.partnerId}:${new Date(p.createdAt).toISOString().slice(0, 10)}`
-      );
+      verifiedSettlementKeys.has(`${p.partnerId}:${istPayDate}`);
 
     return {
       id: p.id,
@@ -587,7 +588,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           newBalanceDue: newBalance,
         });
 
-        remainingPayment -= payForThis;
+        remainingPayment = Math.round((remainingPayment - payForThis) * 100) / 100;
       }
 
       // Create PaymentTransaction
@@ -685,10 +686,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const cylinderType = validatedInvoice.cylinderType;
   const quantity = validatedInvoice.quantity;
   const rate =
-    validatedInvoice.rate !== undefined && validatedInvoice.rate > 0
+    validatedInvoice.rate !== undefined && validatedInvoice.rate >= 0
       ? validatedInvoice.rate
       : getDefaultCylinderPrice(cylinderType, settings.commercialPricing);
-  const subtotal = quantity * rate;
+  const subtotal = Math.round(quantity * rate * 100) / 100;
 
   const result = await prisma.$transaction(async (tx) => {
     const customer = await resolveCustomer(customerInput, tx);
@@ -701,7 +702,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       validatedInvoice.taxAmount !== undefined
         ? validatedInvoice.taxAmount
         : Math.round(subtotal * (gstPercent / 100) * 100) / 100;
-    const totalAmount = subtotal + taxAmount;
+    const totalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
 
     // Generate unique invoice number
     const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');

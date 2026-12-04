@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import path from 'path';
 import fs from 'fs/promises';
 import crypto from 'crypto';
-import { withApiHandler, requireAuth } from '@/lib/api-middleware';
+import { withApiHandler, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
 import { successResponse, badRequestResponse, errorResponse } from '@/lib/api-response';
 import {
   isObjectStorageConfigured,
@@ -99,7 +99,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     .basename(originalName, extFromName)
     .replace(/[^a-zA-Z0-9-_]/g, '_')
     .slice(0, 30);
-  const uniqueFilename = `${safeBaseName}_${timestamp}_${randomSuffix}${finalExt}`;
+  const partner =
+    auth.user.role === 'DELIVERY_PARTNER' ? await getPartnerForUser(auth.user.id) : null;
+  const ownerPrefix = partner?.partnerCode ? `${partner.partnerCode}_` : '';
+  const uniqueFilename = `${ownerPrefix}${safeBaseName}_${timestamp}_${randomSuffix}${finalExt}`;
 
   // 5. Read file buffer and verify magic bytes match declared MIME type
   const buffer = Buffer.from(await file.arrayBuffer());

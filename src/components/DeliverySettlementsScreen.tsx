@@ -44,7 +44,7 @@ interface DeliverySettlementsScreenProps {
 }
 
 export default function DeliverySettlementsScreen({ onBack }: DeliverySettlementsScreenProps) {
-  const [activeFilter, setActiveFilter] = useState<'All' | 'Verified' | 'Partially Handed Over' | 'Pending Verification'>('All');
+  const [activeFilter, setActiveFilter] = useState<'All' | 'Verified' | 'Partially Handed Over' | 'Pending Verification' | 'Difference Found'>('All');
   const [selectedSettlement, setSelectedSettlement] = useState<SettlementDay | null>(null);
   const [showAllHandoversModal, setShowAllHandoversModal] = useState(false);
 
@@ -391,9 +391,19 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
               <span className="text-xs font-bold text-slate-600">
                 Remaining Cash to Hand Over
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#FFE4E6] text-[#E11D48] text-[10px] font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48]" />
-                Pending Handover
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 ${
+                  todayStatus === 'Verified' || remainingBalance <= 0
+                    ? 'bg-[#DCFCE7] text-[#15803D]'
+                    : 'bg-[#FFE4E6] text-[#E11D48]'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    todayStatus === 'Verified' || remainingBalance <= 0 ? 'bg-[#15803D]' : 'bg-[#E11D48]'
+                  }`}
+                />
+                {remainingBalance <= 0 && todayStatus === 'Pending Verification' ? 'Verified' : todayStatus}
               </span>
             </div>
             <p className="text-3xl font-black text-[#BC0118] tracking-tight">
@@ -531,7 +541,7 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
 
           {/* Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
-            {(['All', 'Verified', 'Partially Handed Over', 'Pending Verification'] as const).map((filter) => {
+            {(['All', 'Verified', 'Partially Handed Over', 'Pending Verification', 'Difference Found'] as const).map((filter) => {
               const isActive = activeFilter === filter;
               return (
                 <button
@@ -613,7 +623,9 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
                           : 'text-slate-900'
                       }`}
                     >
-                      {item.shortfall ? `₹${item.shortfall} Short` : `₹${item.remainingAmount}`}
+                      {item.shortfall
+                        ? `₹${item.shortfall.toLocaleString('en-IN')} Short`
+                        : `₹${item.remainingAmount.toLocaleString('en-IN')}`}
                     </span>
                   </div>
                 </div>

@@ -973,17 +973,24 @@ export default function AdminCustomersPage() {
                         {/* 7. Actions Column with Exact Action Pop up */}
                         <td className="py-4 text-center pr-6 relative">
                           {cust.deliveryPartner.isUnassigned ? (
-                            can('customers.manage') ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              {can('customers.manage') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenAssignModal(cust)}
+                                  className="bg-[#A61017] hover:bg-red-800 active:scale-95 text-white font-bold text-xs px-3 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
+                                >
+                                  Assign Now
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => handleOpenAssignModal(cust)}
-                                className="bg-[#A61017] hover:bg-red-800 active:scale-95 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
+                                onClick={() => setViewDetailsCustomer(cust)}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
                               >
-                                Assign Now
+                                View
                               </button>
-                            ) : (
-                              <span className="text-xs text-slate-400 font-medium">—</span>
-                            )
+                            </div>
                           ) : (
                             <div className="relative inline-block text-left">
                               <button
@@ -1635,30 +1642,36 @@ export default function AdminCustomersPage() {
             </div>
 
             <div className="flex items-center justify-between p-4 px-6 bg-slate-50 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = viewDetailsCustomer;
-                  setViewDetailsCustomer(null);
-                  handleOpenEditModal(target);
-                }}
-                className="text-xs font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                <span>Edit Profile</span>
-              </button>
-              <div className="flex items-center gap-2">
+              {can('customers.manage') ? (
                 <button
                   type="button"
                   onClick={() => {
                     const target = viewDetailsCustomer;
                     setViewDetailsCustomer(null);
-                    setViewLedgerCustomer(target);
+                    handleOpenEditModal(target);
                   }}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition cursor-pointer"
+                  className="text-xs font-bold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 cursor-pointer"
                 >
-                  View Ledger
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Profile</span>
                 </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                {can('customers.ledger') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = viewDetailsCustomer;
+                      setViewDetailsCustomer(null);
+                      setViewLedgerCustomer(target);
+                    }}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    View Ledger
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setViewDetailsCustomer(null)}

@@ -300,33 +300,41 @@ export default function ExpenseDetailsScreen({
           </div>
 
           {/* File Card */}
-          <div className="bg-[#F0F3FF] rounded-xl p-3 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-slate-500 shadow-2xs">
-                <Receipt className="w-4 h-4 stroke-[2]" />
+          {expense.receiptUrl ? (
+            <div className="bg-[#F0F3FF] rounded-xl p-3 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-slate-500 shadow-2xs">
+                  <Receipt className="w-4 h-4 stroke-[2]" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-900 leading-tight">
+                    {expense.fileName || 'Receipt Attachment'}
+                  </p>
+                  {expense.fileMeta && (
+                    <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                      {expense.fileMeta}
+                    </p>
+                  )}
+                  <p className="text-[10px] text-slate-400 font-medium">
+                    {expense.fileTime || expense.dateStr}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-bold text-slate-900 leading-tight">
-                  {expense.fileName || 'file name.jpg'}
-                </p>
-                <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                  {expense.fileMeta || '2.8 MB • JPG Image'}
-                </p>
-                <p className="text-[10px] text-slate-400 font-medium">
-                  {expense.fileTime || '20 Oct 2026, 04:14 PM'}
-                </p>
-              </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => setShowImageModal(true)}
-              className="p-1.5 text-slate-600 hover:text-black cursor-pointer transition"
-              title="View receipt"
-            >
-              <Eye className="w-4 h-4 stroke-[2]" />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setShowImageModal(true)}
+                className="p-1.5 text-slate-600 hover:text-black cursor-pointer transition"
+                title="View receipt"
+              >
+                <Eye className="w-4 h-4 stroke-[2]" />
+              </button>
+            </div>
+          ) : (
+            <div className="bg-[#F0F3FF] rounded-xl p-3 text-xs text-slate-500 font-medium">
+              No digital receipt attachment uploaded for this claim.
+            </div>
+          )}
 
           {/* Note Banner */}
           <div className="bg-[#F0F3FF] rounded-xl p-2.5 flex items-center gap-2 text-[11px] text-slate-600 font-medium">
@@ -363,14 +371,14 @@ export default function ExpenseDetailsScreen({
               <div className="flex justify-between items-center py-1 border-b border-slate-50">
                 <span className="text-slate-400 font-medium">Reviewed By</span>
                 <span className="font-semibold text-slate-900">
-                  {expense.reviewedBy || 'S. Raman (Depot Logistics Admin)'}
+                  {expense.reviewedBy || 'Auto-Approved (Policy)'}
                 </span>
               </div>
 
               <div className="flex justify-between items-center py-1 border-b border-slate-50">
                 <span className="text-slate-400 font-medium">Review Timestamp</span>
                 <span className="font-semibold text-slate-900">
-                  {expense.reviewTimestamp || '21 Oct 2026, 10:30 AM'}
+                  {expense.reviewTimestamp || expense.dateStr || '—'}
                 </span>
               </div>
 

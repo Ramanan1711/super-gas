@@ -57,8 +57,17 @@ export const PATCH = withApiHandler(
     }
 
     if (phone && typeof phone === 'string' && phone.trim().length >= 8) {
-      const cleanPhone = phone.trim();
-      dataToUpdate.phone = cleanPhone.startsWith('+91') ? cleanPhone : `+91${cleanPhone.replace(/^0+/, '')}`;
+      const compact = phone.trim().replace(/[\s\-()]/g, '');
+      const digits = compact.replace(/\D/g, '');
+      if (digits.length === 10) {
+        dataToUpdate.phone = `+91${digits}`;
+      } else if (digits.length === 11 && digits.startsWith('0')) {
+        dataToUpdate.phone = `+91${digits.slice(1)}`;
+      } else if (digits.length === 12 && digits.startsWith('91')) {
+        dataToUpdate.phone = `+${digits}`;
+      } else {
+        dataToUpdate.phone = compact.startsWith('+91') ? compact : `+91${compact.replace(/^0+/, '')}`;
+      }
     }
 
     if (email !== undefined) {
@@ -105,37 +114,41 @@ export const PATCH = withApiHandler(
       dataToUpdate.allowedPages = normalizedPages === null ? Prisma.DbNull : normalizedPages;
     }
 
-    const updatedUser = await prisma.user.update({
-      where: { id },
-      data: dataToUpdate,
-      include: {
-        partnerProfile: {
-          include: {
-            depot: true,
-            assignedVehicle: true,
+    const updatedUser = await prisma.$transaction(async (tx) => {
+      const savedUser = await tx.user.update({
+        where: { id },
+        data: dataToUpdate,
+        include: {
+          partnerProfile: {
+            include: {
+              depot: true,
+              assignedVehicle: true,
+            },
           },
         },
-      },
-    });
-
-    // Update partner profile if linked and depot/vehicle/phone/name passed
-    if (
-      updatedUser.partnerProfile &&
-      (depotId !== undefined ||
-        assignedVehicleId !== undefined ||
-        dataToUpdate.phone !== undefined ||
-        dataToUpdate.name !== undefined)
-    ) {
-      await prisma.deliveryPartner.update({
-        where: { id: updatedUser.partnerProfile.id },
-        data: {
-          ...(depotId !== undefined ? { depotId: depotId || null } : {}),
-          ...(assignedVehicleId !== undefined ? { assignedVehicleId: assignedVehicleId || null } : {}),
-          ...(dataToUpdate.phone !== undefined ? { phone: String(dataToUpdate.phone) } : {}),
-          ...(dataToUpdate.name !== undefined ? { name: String(dataToUpdate.name) } : {}),
-        },
       });
-    }
+
+      // Update partner profile if linked and depot/vehicle/phone/name passed
+      if (
+        savedUser.partnerProfile &&
+        (depotId !== undefined ||
+          assignedVehicleId !== undefined ||
+          dataToUpdate.phone !== undefined ||
+          dataToUpdate.name !== undefined)
+      ) {
+        await tx.deliveryPartner.update({
+          where: { id: savedUser.partnerProfile.id },
+          data: {
+            ...(depotId !== undefined ? { depotId: depotId || null } : {}),
+            ...(assignedVehicleId !== undefined ? { assignedVehicleId: assignedVehicleId || null } : {}),
+            ...(dataToUpdate.phone !== undefined ? { phone: String(dataToUpdate.phone) } : {}),
+            ...(dataToUpdate.name !== undefined ? { name: String(dataToUpdate.name) } : {}),
+          },
+        });
+      }
+
+      return savedUser;
+    });
 
     return successResponse({
       message: `User ${updatedUser.name} updated successfully.`,

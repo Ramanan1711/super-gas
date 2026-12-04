@@ -79,7 +79,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return unauthorizedResponse('Invalid credentials.');
   }
 
-  await clearRateLimit(rateKey);
+  await Promise.all([clearRateLimit(rateKey), clearRateLimit(ipRateKey)]);
 
   // Upgrade legacy sha256$ hashes to scrypt$ on successful login
   let currentHash = user.passwordHash;

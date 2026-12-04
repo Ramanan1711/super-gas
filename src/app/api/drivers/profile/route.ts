@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { withApiHandler, validateBody, requireAuth, getPartnerForUser } from '@/lib/api-middleware';
-import { successResponse, notFoundResponse } from '@/lib/api-response';
+import { successResponse, notFoundResponse, badRequestResponse } from '@/lib/api-response';
 import { updateProfileSchema } from '@/lib/validations/auth.schema';
 
 export const GET = withApiHandler(async (req: NextRequest) => {
@@ -14,7 +14,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     if (!ownPartner) return notFoundResponse('Delivery partner');
     partnerWhere = { id: ownPartner.id };
   } else {
-    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode');
+    if (!partnerCode) {
+      return badRequestResponse('partnerCode query parameter is required');
+    }
     partnerWhere = { partnerCode };
   }
 
@@ -60,7 +63,10 @@ export const PATCH = withApiHandler(async (req: NextRequest) => {
     if (!ownPartner) return notFoundResponse('Delivery partner');
     partnerWhere = { id: ownPartner.id };
   } else {
-    const partnerCode = req.nextUrl.searchParams.get('partnerCode') || 'DP-003';
+    const partnerCode = req.nextUrl.searchParams.get('partnerCode');
+    if (!partnerCode) {
+      return badRequestResponse('partnerCode query parameter is required');
+    }
     partnerWhere = { partnerCode };
   }
 

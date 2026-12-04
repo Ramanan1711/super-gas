@@ -684,7 +684,7 @@ export default function AdminDeliveryPartnersPage({
 
                   <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold text-xs">
                     <CreditCard className="w-3.5 h-3.5 text-slate-500" />
-                    <span>ID: DP-006 (Auto-assigned)</span>
+                    <span>ID: Auto-assigned</span>
                   </div>
 
                   <div className="flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 text-slate-600 font-semibold text-xs">
@@ -1260,11 +1260,11 @@ export default function AdminDeliveryPartnersPage({
                               onChange={(e) => setOnboardHandoverDock(e.target.value)}
                               className="w-full bg-[#F1F4FA] rounded-2xl pl-11 pr-10 py-3.5 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                             >
-                              <option value="Madurai Central Depot - Bay A (Three-wheeler)">
-                                Madurai Central Depot - Bay A (Three-wheeler)
+                              <option value="Bay A (Three-wheeler)">
+                                Bay A (Three-wheeler)
                               </option>
-                              <option value="Madurai Central Depot - Bay B (Heavy Truck)">
-                                Madurai Central Depot - Bay B (Heavy Truck)
+                              <option value="Bay B (Heavy Truck)">
+                                Bay B (Heavy Truck)
                               </option>
                             </select>
                             <ChevronDown className="w-4 h-4 text-slate-500 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1351,7 +1351,7 @@ export default function AdminDeliveryPartnersPage({
                               Send One-Time Activation PIN via SMS
                             </span>
                             <span className="text-[11px] text-slate-500 font-medium block mt-0.5 leading-snug">
-                              Sends setup code to +91 98401 54321 immediately upon onboarding authorization
+                              Sends setup code to the registered mobile number upon onboarding authorization
                             </span>
                           </div>
                         </div>
@@ -1422,7 +1422,7 @@ export default function AdminDeliveryPartnersPage({
                       Onboarding initiated by Agency Admin
                     </span>
                     <span className="text-[11px] text-slate-400 font-medium block">
-                      Session ID: REG-MDU-2026-0518 · Madurai Central Operations Desk
+                      Operations Onboarding Desk · {selectedBranch === 'ALL' ? 'HQ Central' : selectedBranch}
                     </span>
                   </div>
                 </div>

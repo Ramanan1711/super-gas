@@ -161,7 +161,8 @@ describe('DeliveryTransactionService', () => {
         },
       },
       cashHandoverEvent: {
-        count: async () => 1,
+        count: async (args?: { where?: { status?: string } }) =>
+          args?.where?.status === 'Pending Verification' ? 0 : 1,
         create: async ({ data }: { data: Record<string, unknown> }) => ({ id: 'hnd_2', ...data }),
       },
       deliveryPartner: {

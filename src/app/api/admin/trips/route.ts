@@ -424,6 +424,57 @@ export const PATCH = withApiHandler(async (req: NextRequest) => {
         data: { status: 'CANCELLED' },
       });
 
+      const loadLogs = await tx.stockTransferLog.findMany({
+        where: {
+          partnerId: existing.partnerId,
+          vehicleId: existing.vehicleId,
+          transferType: 'LOAD_VEHICLE',
+          notes: { contains: existing.tripNumber },
+        },
+        include: { items: true },
+      });
+      const depotId = loadLogs[0]?.depotId;
+      if (depotId) {
+        const vehicleStocks = await tx.vehicleInventory.findMany({
+          where: { vehicleId: existing.vehicleId, filledCount: { gt: 0 } },
+        });
+        const unloadItems: Array<{ productId: string; quantity: number }> = [];
+        for (const vs of vehicleStocks) {
+          if (vs.filledCount > 0) {
+            await tx.vehicleInventory.update({
+              where: { id: vs.id },
+              data: { filledCount: 0 },
+            });
+            await tx.depotInventory.upsert({
+              where: { depotId_productId: { depotId, productId: vs.productId } },
+              update: { filledCount: { increment: vs.filledCount } },
+              create: { depotId, productId: vs.productId, filledCount: vs.filledCount, emptyCount: 0, damagedCount: 0 },
+            });
+            unloadItems.push({ productId: vs.productId, quantity: vs.filledCount });
+          }
+        }
+        if (unloadItems.length > 0) {
+          await tx.stockTransferLog.create({
+            data: {
+              transferCode: generateDailyCode('TRN', new Date()),
+              depotId,
+              vehicleId: existing.vehicleId,
+              partnerId: existing.partnerId,
+              transferType: 'UNLOAD_VEHICLE',
+              notes: `Auto-unload remaining filled stock on completion of trip ${existing.tripNumber}`,
+              items: {
+                create: unloadItems.map((it) => ({
+                  productId: it.productId,
+                  filledQuantity: it.quantity,
+                  emptyQuantity: 0,
+                  damagedQuantity: 0,
+                })),
+              },
+            },
+          });
+        }
+      }
+
       const otherActiveTrips = await tx.deliveryTrip.count({
         where: {
           partnerId: existing.partnerId,
