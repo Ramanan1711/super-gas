@@ -66,6 +66,8 @@ export default function CustomerDetailScreen({
   const customerAddress =
     customer?.address || customer?.matchedDelivery?.customer?.address || 'Address not available';
 
+  const [customerOutstandingBalance, setCustomerOutstandingBalance] = useState<number>(0);
+
   useEffect(() => {
     const targetId = customer?.id || customer?.matchedDelivery?.customerId;
     if (!targetId) return;
@@ -78,6 +80,9 @@ export default function CustomerDetailScreen({
         const json = await res.json();
         if (!ignore && json?.success && Array.isArray(json?.data?.records)) {
           setHistoryRecords(json.data.records);
+          if (json?.data?.customerOutstandingBalance !== undefined) {
+            setCustomerOutstandingBalance(Number(json.data.customerOutstandingBalance || 0));
+          }
         }
       } catch {
         // ignore network error
@@ -93,12 +98,13 @@ export default function CustomerDetailScreen({
 
   const matchedAmount = customer?.matchedDelivery?.amount ?? 0;
   const isMatchedPaid = customer?.matchedDelivery?.paymentStatus === 'PAID';
-  const outstandingAmount =
+  const historyDueSum =
     historyRecords.length > 0
       ? historyRecords.reduce((sum, r) => sum + Number(r.dueAmount || 0), 0)
       : customer?.matchedDelivery && !isMatchedPaid
         ? matchedAmount
         : 0;
+  const outstandingAmount = Math.max(customerOutstandingBalance, historyDueSum);
   const paidAmount =
     historyRecords.length > 0
       ? historyRecords.reduce((sum, r) => sum + Number(r.paidAmount || 0), 0)

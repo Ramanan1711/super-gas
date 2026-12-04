@@ -67,9 +67,9 @@ export async function getAuthenticatedUser(req: NextRequest): Promise<AuthUser |
       },
     });
     if (dbUser && dbUser.isActive && session.role === dbUser.role) {
-      if (session.pwdVer && dbUser.passwordHash) {
+      if (dbUser.passwordHash) {
         const expectedPwdVer = await computePasswordVersion(dbUser.passwordHash);
-        if (session.pwdVer !== expectedPwdVer) {
+        if (!session.pwdVer || session.pwdVer !== expectedPwdVer) {
           return null;
         }
       }

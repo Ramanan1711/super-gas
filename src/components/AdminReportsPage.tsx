@@ -364,6 +364,9 @@ export default function AdminReportsPage() {
     setShowExportDropdown(false);
     triggerToast('Generating CSV report download...');
 
+    const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csvRow = (cells: unknown[]) => cells.map(csvCell).join(',');
+
     let csvContent = '';
     const dateStr = new Date().toISOString().slice(0, 10);
     const filename = `SuperGas_${activeTab.replace(/\s+/g, '_')}_${dateStr}.csv`;
@@ -372,52 +375,52 @@ export default function AdminReportsPage() {
       csvContent += 'Customer Code,Name,Business Name,Phone,Type,Total Invoiced (INR),Total Paid (INR),Balance Due (INR),Credit Limit (INR),Security Deposit (INR),Holding Cylinders,Aging Category,Over Credit Limit\n';
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       reportsData.customerReports.customersList.forEach((c: any) => {
-        csvContent += `"${c.customerCode}","${c.name}","${c.businessName}","${c.phone}","${c.type}",${c.totalInvoiced},${c.totalPaid},${c.outstandingBalance},${c.creditLimit},${c.securityDeposit},${c.holdingCylinders},"${c.agingCategory}",${c.isOverCreditLimit ? 'YES' : 'NO'}\n`;
+        csvContent += csvRow([c.customerCode, c.name, c.businessName, c.phone, c.type, c.totalInvoiced, c.totalPaid, c.outstandingBalance, c.creditLimit, c.securityDeposit, c.holdingCylinders, c.agingCategory, c.isOverCreditLimit ? 'YES' : 'NO']) + '\n';
       });
     } else if (activeTab === 'Delivery Reports' && reportsData?.deliveryReports?.recentDeliveries) {
       csvContent += 'Delivery ID,Date,Customer Code,Customer Name,Cylinder Type,Quantity,Empties Collected,Amount (INR),Payment Method,Payment Status,Status\n';
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       reportsData.deliveryReports.recentDeliveries.forEach((d: any) => {
-        csvContent += `"${d.id}","${d.date}","${d.customerCode}","${d.customerName}","${d.cylinderType}",${d.quantity},${d.emptyCollected},${d.amount},"${d.paymentMethod}","${d.paymentStatus}","${d.status}"\n`;
+        csvContent += csvRow([d.id, d.date, d.customerCode, d.customerName, d.cylinderType, d.quantity, d.emptyCollected, d.amount, d.paymentMethod, d.paymentStatus, d.status]) + '\n';
       });
     } else if (activeTab === 'Invoice & Payment Reports' && reportsData?.invoiceReports) {
       csvContent += 'Invoice Number,Date,Customer Name,Total Amount (INR),Paid Amount (INR),Balance Due (INR),Payment Status\n';
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (reportsData.invoiceReports.invoicesList || []).forEach((inv: any) => {
-        csvContent += `"${inv.invoiceNumber}","${inv.date}","${inv.customerName}",${inv.totalAmount},${inv.paidAmount},${inv.balanceDue},"${inv.status}"\n`;
+        csvContent += csvRow([inv.invoiceNumber, inv.date, inv.customerName, inv.totalAmount, inv.paidAmount, inv.balanceDue, inv.status]) + '\n';
       });
     } else if (activeTab === 'Inventory Reports' && reportsData?.inventoryReports) {
       csvContent += 'Product Specification,Filled Available,Empty Stock,Damaged/Quarantine,Reorder Threshold\n';
       const spec = reportsData.inventoryReports.inventoryBySpec || {};
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       Object.entries(spec).forEach(([, item]: [string, any]) => {
-        csvContent += `"${item.label}",${item.filled},${item.empty},${item.damaged},${item.reorderLevel}\n`;
+        csvContent += csvRow([item.label, item.filled, item.empty, item.damaged, item.reorderLevel]) + '\n';
       });
     } else if (activeTab === 'Delivery Partner Reports' && reportsData?.partnerReports?.partnerPerformance) {
       csvContent += 'Partner Code,Name,Phone,Assigned Vehicle,Depot,Deliveries Completed,Cash Expected (INR),Cash Handed Over (INR),Shortage Discrepancy (INR),Settlement Status\n';
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       reportsData.partnerReports.partnerPerformance.forEach((p: any) => {
-        csvContent += `"${p.partnerCode}","${p.name}","${p.phone}","${p.assignedVehicle}","${p.depotName}",${p.deliveriesCompleted},${p.cashExpected},${p.cashHandedOver},${p.shortage},"${p.handoverStatus}"\n`;
+        csvContent += csvRow([p.partnerCode, p.name, p.phone, p.assignedVehicle, p.depotName, p.deliveriesCompleted, p.cashExpected, p.cashHandedOver, p.shortage, p.handoverStatus]) + '\n';
       });
     } else if (activeTab === 'Expenses Reports' && reportsData?.expensesReports) {
       csvContent += 'Claim Number,Date,Delivery Partner,Vehicle Reg,Category,Amount (INR),Review Status\n';
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (reportsData.expensesReports.claims || []).forEach((exp: any) => {
-        csvContent += `"${exp.claimNumber}","${exp.date}","${exp.partnerName}","${exp.vehicleReg}","${exp.category}",${exp.amount},"${exp.status}"\n`;
+        csvContent += csvRow([exp.claimNumber, exp.date, exp.partnerName, exp.vehicleReg, exp.category, exp.amount, exp.status]) + '\n';
       });
     } else {
       // Overall Branch Report
       csvContent += 'Metric,Value\n';
-      csvContent += `Reporting Period,"${selectedPeriod}"\n`;
-      csvContent += `Total Customers,${reportMetrics.customers}\n`;
-      csvContent += `Completed Deliveries,${reportMetrics.deliveries}\n`;
-      csvContent += `Realized Revenue (INR),${reportMetrics.revenue}\n`;
-      csvContent += `Pending Receivables (INR),${reportMetrics.receivables}\n`;
-      csvContent += `Approved OpEx (INR),${reportMetrics.expenses}\n\n`;
+      csvContent += csvRow(['Reporting Period', selectedPeriod]) + '\n';
+      csvContent += csvRow(['Total Customers', reportMetrics.customers]) + '\n';
+      csvContent += csvRow(['Completed Deliveries', reportMetrics.deliveries]) + '\n';
+      csvContent += csvRow(['Realized Revenue (INR)', reportMetrics.revenue]) + '\n';
+      csvContent += csvRow(['Pending Receivables (INR)', reportMetrics.receivables]) + '\n';
+      csvContent += csvRow(['Approved OpEx (INR)', reportMetrics.expenses]) + '\n\n';
       if (activitiesState.items.length > 0) {
         csvContent += 'Date & Time,Activity Type,Reference ID,Related Entity,Subtitle,Amount/Volume,Status\n';
         activitiesState.items.forEach((act) => {
-          csvContent += `"${act.dateTime}","${act.activityLabel}","${act.referenceId}","${act.entityName}","${act.entitySubtitle}","${act.amountVolume}","${act.status}"\n`;
+          csvContent += csvRow([act.dateTime, act.activityLabel, act.referenceId, act.entityName, act.entitySubtitle, act.amountVolume, act.status]) + '\n';
         });
       }
     }

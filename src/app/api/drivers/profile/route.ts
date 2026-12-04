@@ -67,19 +67,33 @@ export const PATCH = withApiHandler(async (req: NextRequest) => {
     return notFoundResponse('Delivery partner');
   }
 
-  const updatedPartner = await prisma.deliveryPartner.update({
-    where: { id: partner.id },
-    data: {
-      ...(body.name ? { name: body.name } : {}),
-      ...(body.phone ? { phone: body.phone } : {}),
-      ...(body.altPhone !== undefined ? { altPhone: body.altPhone } : {}),
-      ...(body.address ? { address: body.address } : {}),
-      ...(body.bloodGroup ? { bloodGroup: body.bloodGroup } : {}),
-    },
-    include: {
-      depot: true,
-      assignedVehicle: true,
-    },
+  const updatedPartner = await prisma.$transaction(async (tx) => {
+    const updated = await tx.deliveryPartner.update({
+      where: { id: partner.id },
+      data: {
+        ...(body.name ? { name: body.name } : {}),
+        ...(body.phone ? { phone: body.phone } : {}),
+        ...(body.altPhone !== undefined ? { altPhone: body.altPhone } : {}),
+        ...(body.address ? { address: body.address } : {}),
+        ...(body.bloodGroup ? { bloodGroup: body.bloodGroup } : {}),
+      },
+      include: {
+        depot: true,
+        assignedVehicle: true,
+      },
+    });
+
+    if (partner.userId && (body.phone || body.name)) {
+      await tx.user.update({
+        where: { id: partner.userId },
+        data: {
+          ...(body.name ? { name: body.name } : {}),
+          ...(body.phone ? { phone: body.phone } : {}),
+        },
+      });
+    }
+
+    return updated;
   });
 
   return successResponse(updatedPartner);

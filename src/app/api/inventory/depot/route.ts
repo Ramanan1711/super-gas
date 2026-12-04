@@ -80,6 +80,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         entry.filled.returned += fq;
         entry.empty.returned += eq;
       } else if (log.transferType === 'PLANT_DISPATCH') {
+        entry.filled.issued += fq;
         entry.empty.issued += eq;
       } else if (log.transferType === 'STOCK_ADJUSTMENT') {
         entry.filled.adjustments += fq;

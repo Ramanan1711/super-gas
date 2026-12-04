@@ -424,7 +424,7 @@ export default function AdminCustomersPage() {
           customerType: newCustomerCategory,
           deliveryPartnerName: !isUnassigned ? partnerName : undefined,
           deliveryPartnerCode: !isUnassigned ? partnerCode : undefined,
-          route: !isUnassigned ? newCustomerPartner : branchCity || 'Unassigned',
+          route: !isUnassigned ? newCustomerPartner : 'Unassigned',
         }),
       });
 

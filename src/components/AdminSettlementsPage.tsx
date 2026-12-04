@@ -7,6 +7,7 @@ import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
+import { downloadCsv } from '@/lib/export-utils';
 import {
   Search,
   Bell,
@@ -84,6 +85,7 @@ export default function AdminSettlementsPage() {
 
   // Review & Approve Modal State
   const [reviewModalRecord, setReviewModalRecord] = useState<SettlementLedgerRecord | null>(null);
+  const [reviewAuditRemarks, setReviewAuditRemarks] = useState('');
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -156,6 +158,9 @@ export default function AdminSettlementsPage() {
   const growthChartData = useMemo(() => {
     const bucketMap = new Map<string, { label: string; opex: number; capex: number }>();
     for (const rec of ledgerRecords) {
+      if (rec.recordId.startsWith('#HND')) continue;
+      const isDailySettlement = rec.recordId.startsWith('SET-');
+      if (rec.classification !== 'Investment' && isDailySettlement) continue;
       const dateLabel = (rec.dateTime || '').split(',')[0].trim() || 'Recent';
       const existing = bucketMap.get(dateLabel) || { label: dateLabel, opex: 0, capex: 0 };
       if (rec.classification === 'Investment') {
@@ -220,11 +225,13 @@ export default function AdminSettlementsPage() {
   // Dynamic Donut Allocation Data derived from live ledgerRecords
   const donutChartData = useMemo(() => {
     const palette = ['#BC0118', '#1E293B', '#0EA5E9', '#F97316', '#CBD5E1', '#2563EB'];
-    const filtered = ledgerRecords.filter((rec) =>
-      categoryAllocationTab === 'OpEx'
-        ? rec.classification !== 'Investment'
-        : rec.classification === 'Investment'
-    );
+    const filtered = ledgerRecords.filter((rec) => {
+      if (rec.recordId.startsWith('#HND')) return false;
+      const isDailySettlement = rec.recordId.startsWith('SET-');
+      return categoryAllocationTab === 'OpEx'
+        ? rec.classification !== 'Investment' && !isDailySettlement
+        : rec.classification === 'Investment';
+    });
     const catMap = new Map<string, number>();
     for (const rec of filtered) {
       const cat = rec.category || 'Other';
@@ -282,24 +289,19 @@ export default function AdminSettlementsPage() {
       r.dateTime,
       r.classification,
       r.category,
-      `"${r.assetPayee}"`,
-      `"${r.narrative}"`,
+      r.assetPayee,
+      r.narrative,
       r.depotHub,
       r.amount.toString(),
       r.paymentStatus,
       r.auditStatus,
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `super_gas_settlements_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(
+      `super_gas_settlements_${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows
+    );
     triggerToast('Settlements CSV exported successfully');
   };
 
@@ -523,7 +525,7 @@ export default function AdminSettlementsPage() {
           body: JSON.stringify({
             settlementId: id.startsWith('rec') ? undefined : id,
             handoverCode: target?.recordId?.startsWith('#HND') ? target.recordId : undefined,
-            auditRemarks: 'Verified by Agency Admin',
+            auditRemarks: reviewAuditRemarks.trim() || 'Verified by Agency Admin',
           }),
         });
 
@@ -1465,7 +1467,20 @@ export default function AdminSettlementsPage() {
 
             {/* Modal Actions */}
             {can('settlements.verify') && (
-              <div className="flex items-center gap-3 pt-1">
+              <div className="space-y-3 pt-1">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                    Verification / Shortfall Remarks (required if balance remains)
+                  </label>
+                  <input
+                    type="text"
+                    value={reviewAuditRemarks}
+                    onChange={(e) => setReviewAuditRemarks(e.target.value)}
+                    placeholder="e.g. Verified with ₹200 shortfall noted..."
+                    className="w-full bg-[#F8FAFC] border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:border-red-500"
+                  />
+                </div>
+                <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={async () => {
@@ -1532,6 +1547,7 @@ export default function AdminSettlementsPage() {
                 >
                   Approve &amp; Reconcile
                 </button>
+                </div>
               </div>
             )}
           </div>

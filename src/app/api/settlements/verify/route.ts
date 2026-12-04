@@ -106,13 +106,14 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         return null;
       }
 
+      const parsedCounted =
+        cashCounted !== undefined && cashCounted !== null && cashCounted !== ''
+          ? Number(cashCounted)
+          : null;
+
       if (!isFlagging) {
         const remaining = Number(settlement.remainingBalance);
         const reportedHandedOver = Number(settlement.cashHandedOver);
-        const parsedCounted =
-          cashCounted !== undefined && cashCounted !== null && cashCounted !== ''
-            ? Number(cashCounted)
-            : null;
         const hasSpecificRemarks =
           trimmedRemarks.length > 0 && trimmedRemarks !== 'Verified by Agency Admin';
 
@@ -134,9 +135,19 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         }
       }
 
+      const countedFields =
+        parsedCounted !== null
+          ? {
+              cashHandedOver: parsedCounted,
+              remainingBalance: Math.max(0, Number(settlement.cashExpected) - parsedCounted),
+              shortfallAmount: Math.max(0, Number(settlement.cashExpected) - parsedCounted),
+            }
+          : {};
+
       const updated = await tx.dailySettlement.update({
         where: { id: settlement.id },
         data: {
+          ...countedFields,
           status: isFlagging ? 'DIFFERENCE_FOUND' : 'VERIFIED',
           auditRemarks:
             trimmedRemarks ||

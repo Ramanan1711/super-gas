@@ -155,6 +155,16 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     );
   });
 
+  const customerOutstandingBalance = customerId
+    ? await prisma.customer
+        .findUnique({
+          where: { id: customerId },
+          select: { currentBalance: true },
+        })
+        .then((c) => Math.max(0, Number(c?.currentBalance || 0)))
+        .catch(() => 0)
+    : undefined;
+
   return successResponse({
     metrics: {
       totalDeliveries: tasks.length,
@@ -162,6 +172,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       emptyReturned: totalEmptyReturned,
       filterPeriod: filter,
     },
+    ...(customerOutstandingBalance !== undefined ? { customerOutstandingBalance } : {}),
     records: filtered,
   });
 });

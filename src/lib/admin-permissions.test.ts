@@ -15,6 +15,6 @@ describe('getApiPermissionForRequest', () => {
     assert.equal(getApiPermissionForRequest('/api/realtime/alerts', 'POST'), 'dispatch');
     assert.equal(getApiPermissionForRequest('/api/deliveries/del_1', 'PATCH'), 'dispatch.create');
 
-    assert.equal(getApiPermissionForRequest('/api/admin/reports/activities', 'GET'), 'reports');
+    assert.equal(getApiPermissionForRequest('/api/admin/reports/activities', 'GET'), 'reports.export');
   });
 });

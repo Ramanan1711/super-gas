@@ -51,6 +51,14 @@ export async function GET(req: NextRequest) {
       const nextDay = new Date(d);
       nextDay.setDate(nextDay.getDate() + 1);
       taskWhere.createdAt = { gte: d, lt: nextDay };
+    } else if (!statusParam) {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      taskWhere.OR = [
+        { status: 'PENDING' },
+        { createdAt: { gte: startOfToday } },
+        { deliveredAt: { gte: startOfToday } },
+      ];
     }
 
     const tasks = await prisma.deliveryTask.findMany({

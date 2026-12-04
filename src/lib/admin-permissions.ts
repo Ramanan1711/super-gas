@@ -254,6 +254,7 @@ export function getApiPermissionForRequest(pathname: string, method: string): st
   if (pathname.startsWith('/api/admin/invoices')) {
     return upperMethod === 'GET' ? 'invoices' : 'invoices.payments';
   }
+  if (pathname.startsWith('/api/admin/reports/activities')) return 'reports.export';
   if (pathname.startsWith('/api/admin/reports')) return 'reports';
   if (pathname.startsWith('/api/admin/settings')) {
     return upperMethod === 'GET' ? 'settings' : 'settings.agency';
@@ -273,11 +274,8 @@ export function getApiPermissionForRequest(pathname: string, method: string): st
   if (pathname.startsWith('/api/drivers')) {
     return upperMethod === 'GET' ? null : 'delivery-partners.add';
   }
-  if (
-    pathname.startsWith('/api/deliveries/') &&
-    (upperMethod === 'PATCH' || upperMethod === 'POST')
-  ) {
-    return 'dispatch.create';
+  if (pathname.startsWith('/api/deliveries')) {
+    return upperMethod === 'GET' ? 'dispatch' : 'dispatch.create';
   }
   if (pathname.startsWith('/api/realtime/alerts')) {
     return upperMethod === 'GET' ? null : 'dispatch';

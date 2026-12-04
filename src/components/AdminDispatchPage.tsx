@@ -227,7 +227,12 @@ export default function AdminDispatchPage() {
     const matched = partners.find((p) => p.id === newPartnerId);
     if (matched?.assignedVehicle?.id) {
       setVehicleId(matched.assignedVehicle.id);
+      return;
     }
+    const eligible = matched?.depotId
+      ? vehicles.filter((v) => !v.depotId || v.depotId === matched.depotId)
+      : vehicles;
+    setVehicleId(eligible[0]?.id || '');
   };
 
   const addStop = () => {

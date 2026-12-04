@@ -7,6 +7,7 @@ import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminBranch } from '@/hooks/useAdminBranch';
 import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { paginateItems, getVisiblePageNumbers } from '@/lib/pagination';
+import { downloadCsv } from '@/lib/export-utils';
 import {
   Search,
   Bell,
@@ -700,7 +701,7 @@ export default function AdminExpensesPage() {
       r.partnerName,
       r.partnerCode,
       r.category,
-      `"${r.description}"`,
+      r.description,
       r.amount.toString(),
       r.expenseDate,
       r.source,
@@ -708,16 +709,11 @@ export default function AdminExpensesPage() {
       r.paymentStatus,
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `supergas_expenses_${activeSubTab}_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(
+      `supergas_expenses_${activeSubTab}_${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows
+    );
     triggerToast('Expenses CSV exported successfully');
   };
 

@@ -6,7 +6,7 @@ import {
   notFoundResponse,
   badRequestResponse,
 } from '@/lib/api-response';
-import { UserRole } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 import { hashPassword } from '@/lib/password';
 import { normalizeAllowedPages } from '@/lib/admin-permissions';
 
@@ -101,7 +101,8 @@ export const PATCH = withApiHandler(
     }
 
     if (allowedPages !== undefined) {
-      dataToUpdate.allowedPages = normalizeAllowedPages(allowedPages);
+      const normalizedPages = normalizeAllowedPages(allowedPages);
+      dataToUpdate.allowedPages = normalizedPages === null ? Prisma.DbNull : normalizedPages;
     }
 
     const updatedUser = await prisma.user.update({

@@ -336,6 +336,11 @@ export default function AdminInventoryPage() {
         .filter(Boolean)
         .join(' · ');
 
+      if (activeDepotCode === 'ALL') {
+        triggerToast('Select a specific branch depot (top right) to record depot stock movements.');
+        return;
+      }
+
       const res = await fetch('/api/inventory/depot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2491,11 +2496,20 @@ export default function AdminInventoryPage() {
                         type="button"
                         disabled={isSavingAudit}
                         onClick={async () => {
+                          if (activeDepotCode === 'ALL') {
+                            triggerToast('Select a specific branch depot (top right) to reconcile physical audit.');
+                            return;
+                          }
                           const targetProductId = auditProductId || depotProducts[0]?.productId;
                           if (!targetProductId) return;
                           setIsSavingAudit(true);
                           try {
-                            const res = await fetch('/api/inventory/depot', {
+                            if (activeDepotCode === 'ALL') {
+        triggerToast('Select a specific branch depot (top right) to record depot stock movements.');
+        return;
+      }
+
+      const res = await fetch('/api/inventory/depot', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({
@@ -2567,6 +2581,10 @@ export default function AdminInventoryPage() {
                   triggerToast('Please specify a valid refill quantity.');
                   return;
                 }
+                if (activeDepotCode === 'ALL') {
+                  triggerToast('Select a specific branch depot (top right) to record stock refills.');
+                  return;
+                }
                 const targetProduct =
                   depotProducts.find((p) => p.productId === refillProductId) || depotProducts[0];
                 if (!targetProduct) {
@@ -2575,7 +2593,12 @@ export default function AdminInventoryPage() {
                 }
                 setSubmittingRefill(true);
                 try {
-                  const res = await fetch('/api/inventory/depot', {
+                  if (activeDepotCode === 'ALL') {
+        triggerToast('Select a specific branch depot (top right) to record depot stock movements.');
+        return;
+      }
+
+      const res = await fetch('/api/inventory/depot', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -2712,7 +2735,15 @@ export default function AdminInventoryPage() {
                 <div className="relative">
                   <select
                     value={movementCategory}
-                    onChange={(e) => setMovementCategory(e.target.value)}
+                    onChange={(e) => {
+                      const nextCat = e.target.value;
+                      setMovementCategory(nextCat);
+                      if (nextCat === 'Dispatch Empty Cylinders to Plant') {
+                        setCylinderItems((prev) =>
+                          prev.map((ci) => ({ ...ci, state: 'Empty (Awaiting Refill)' }))
+                        );
+                      }
+                    }}
                     className="w-full bg-[#F1F4FA] rounded-2xl px-5 py-3.5 pr-10 text-sm sm:text-base font-bold text-slate-900 appearance-none focus:outline-none focus:ring-2 focus:ring-red-500/20 cursor-pointer"
                   >
                     <option value="Receive Filled Cylinders">Receive Filled Cylinders</option>

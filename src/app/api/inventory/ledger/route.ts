@@ -118,9 +118,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       destination = 'Depot Yard Empties';
     } else if (log.transferType === 'PLANT_DISPATCH') {
       uiType = 'Dispatch to Plant';
-      condition = 'EMPTY';
+      condition = filledQty > 0 ? 'FILLED' : 'EMPTY';
       quantityText = `-${totalQty} units`;
-      source = 'Depot Yard Empties';
+      source = filledQty > 0 ? 'Depot Yard Filled' : 'Depot Yard Empties';
       destination = 'Bottling Plant';
     } else if (log.transferType === 'STOCK_ADJUSTMENT') {
       uiType = 'Refill Arrival';

@@ -168,6 +168,7 @@ export default function CustomerDeliveryScreen({
               {[
                 { name: '14.2 kg Domestic', type: 'Domestic' },
                 { name: '19 kg Commercial', type: 'Commercial' },
+                { name: '25 kg Commercial', type: 'Commercial' },
                 { name: '47.5 kg Industrial', type: 'Industrial' },
                 { name: '5 kg Domestic', type: 'Domestic' },
               ].map((rawItem) => {

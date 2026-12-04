@@ -321,6 +321,19 @@ async function main() {
     },
   });
 
+  await prisma.cylinderProduct.upsert({
+    where: { code: "5KG_DOM" },
+    update: { unitPrice: 620 },
+    create: {
+      code: "5KG_DOM",
+      label: "5kg Domestic",
+      weightKg: 5.0,
+      tareWeightKg: 6.5,
+      unitPrice: 620.0,
+      isActive: true,
+    },
+  });
+
   // 7. INVENTORY (DEPOT & VEHICLE)
   console.log("Seeding Inventory...");
   // Depot Inventory

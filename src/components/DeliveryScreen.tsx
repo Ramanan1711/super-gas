@@ -168,7 +168,7 @@ export default function DeliveryScreen({
           const invData = await invRes.json();
           if (!ignore && invData.success && invData.data?.summary) {
             setFilledStock(invData.data.summary.totalFilled);
-            setEmptyStock(Math.max(invData.data.summary.totalEmpty, deliveriesEmptyCount));
+            setEmptyStock(invData.data.summary.totalEmpty);
             if (Array.isArray(invData.data.stocks)) {
               setVehicleStocks(
                 invData.data.stocks.map((s: { label?: string; productCode?: string; filled?: number; empty?: number }) => ({
@@ -242,6 +242,7 @@ export default function DeliveryScreen({
     const mapCategoryLabel = (label: string) => {
       const desc = label.toLowerCase();
       if (desc.includes('47.5')) return '47.5 kg Industrial';
+      if (desc.includes('25')) return '25 kg Commercial';
       if (desc.includes('5 kg') || desc.includes('5kg')) return '5 kg Domestic';
       if (desc.includes('19')) return '19 kg Commercial';
       return '14.2 kg Domestic';
@@ -250,12 +251,14 @@ export default function DeliveryScreen({
     const nextQuantities: Record<string, number> = {
       '14.2 kg Domestic': 1,
       '19 kg Commercial': 1,
+      '25 kg Commercial': 1,
       '47.5 kg Industrial': 1,
       '5 kg Domestic': 1,
     };
     const nextEmpties: Record<string, number> = {
       '14.2 kg Domestic': 0,
       '19 kg Commercial': 0,
+      '25 kg Commercial': 0,
       '47.5 kg Industrial': 0,
       '5 kg Domestic': 0,
     };

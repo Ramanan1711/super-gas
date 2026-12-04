@@ -492,7 +492,7 @@ export default function AdminInvoicesPage({
       return;
     }
     const hasShortfall =
-      inspectedCashRecord.shortfall < 0 ||
+      inspectedCashRecord.shortfall > 0 ||
       (parsedCounted !== undefined && parsedCounted < inspectedCashRecord.cashReported);
     if (hasShortfall && !discrepancyMemoInput.trim()) {
       triggerToast('Discrepancy notes are required when verifying a shortfall.');
@@ -513,15 +513,37 @@ export default function AdminInvoicesPage({
         throw new Error(result.error?.message || 'Verification failed');
       }
 
+      const updatedCounted = parsedCounted ?? inspectedCashRecord.cashCounted;
+      const updatedShortfall = Math.max(0, inspectedCashRecord.totalReportedCash - updatedCounted);
+      const updatedDiff = updatedCounted - inspectedCashRecord.totalReportedCash;
+
       setCashReconciliationsList((prev) =>
         prev.map((r) =>
           r.id === inspectedCashRecord.id
-            ? { ...r, status: 'Verified', statusBadgeText: 'Audit Clearance Passed' }
+            ? {
+                ...r,
+                cashCounted: updatedCounted,
+                cashReceived: updatedCounted,
+                difference: updatedDiff,
+                shortfall: updatedShortfall,
+                status: 'Verified',
+                statusBadgeText: 'Audit Clearance Passed',
+              }
             : r
         )
       );
       setInspectedCashRecord((prev) =>
-        prev ? { ...prev, status: 'Verified', statusBadgeText: 'Audit Clearance Passed' } : null
+        prev
+          ? {
+              ...prev,
+              cashCounted: updatedCounted,
+              cashReceived: updatedCounted,
+              difference: updatedDiff,
+              shortfall: updatedShortfall,
+              status: 'Verified',
+              statusBadgeText: 'Audit Clearance Passed',
+            }
+          : null
       );
       triggerToast(`Vault cash for ${inspectedCashRecord.reconciliationId} signed off & verified!`);
     } catch (err) {
