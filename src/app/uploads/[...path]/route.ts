@@ -20,6 +20,8 @@ const SAFE_DATA_MIMES = new Set([
   'application/pdf',
 ]);
 
+const ALLOWED_FOLDERS = new Set(['receipts', 'documents', 'kyc', 'general']);
+
 export async function GET(
   req: NextRequest,
   context: { params: Promise<{ path: string[] }> }
@@ -28,28 +30,41 @@ export async function GET(
   if (!auth.authorized) return auth.response;
 
   const { path: segments } = await context.params;
-  if (!segments || segments.length === 0) {
+  if (!segments || segments.length < 2) {
     return new NextResponse('Not found', { status: 404 });
   }
 
+  const hasUnsafeSegment = segments.some(
+    (seg) => !seg || seg === '.' || seg === '..' || seg.includes('/') || seg.includes('\\') || seg.includes('\0')
+  );
+  if (hasUnsafeSegment || !ALLOWED_FOLDERS.has(segments[0])) {
+    return new NextResponse('Forbidden', { status: 403 });
+  }
+
   const objectKey = segments.join('/');
+  const filename = segments[segments.length - 1];
+  let partnerIdForDriver: string | null = null;
 
   if (auth.user.role === 'DELIVERY_PARTNER') {
     const partner = await getPartnerForUser(auth.user.id);
     if (!partner) {
       return new NextResponse('Forbidden', { status: 403 });
     }
+    partnerIdForDriver = partner.id;
     const [ownedDoc, ownedExpense] = await Promise.all([
       prisma.partnerDocument.findFirst({
-        where: { partnerId: partner.id, fileUrl: { endsWith: objectKey } },
+        where: { partnerId: partner.id, fileUrl: { endsWith: `/${objectKey}` } },
         select: { id: true },
       }),
       prisma.expenseClaim.findFirst({
-        where: { partnerId: partner.id, receiptUrl: { endsWith: objectKey } },
+        where: { partnerId: partner.id, receiptUrl: { endsWith: `/${objectKey}` } },
         select: { id: true },
       }),
     ]);
-    const isOwnNamedFile = objectKey.includes(partner.partnerCode);
+    const isOwnNamedFile =
+      segments.includes(partner.partnerCode) ||
+      filename.startsWith(`${partner.partnerCode}-`) ||
+      filename.startsWith(`${partner.partnerCode}_`);
     if (!ownedDoc && !ownedExpense && !isOwnNamedFile) {
       return new NextResponse('Forbidden', { status: 403 });
     }
@@ -66,7 +81,6 @@ export async function GET(
     });
   }
 
-  const filename = segments[segments.length - 1];
   const ext = path.extname(filename).toLowerCase();
   const contentType = MIME_MAP[ext] || 'application/octet-stream';
 
@@ -95,16 +109,22 @@ export async function GET(
     }
   }
 
-  // 3. Try looking up in database by claim receiptUrl or partnerDocument fileUrl containing this filename
+  // 3. Try looking up in database by claim receiptUrl or partnerDocument fileUrl matching this objectKey
   try {
     const [claim, partnerDoc] = await Promise.all([
       prisma.expenseClaim.findFirst({
-        where: { receiptUrl: { contains: filename } },
+        where: {
+          ...(partnerIdForDriver ? { partnerId: partnerIdForDriver } : {}),
+          receiptUrl: { endsWith: `/${objectKey}` },
+        },
         orderBy: { createdAt: 'desc' },
         select: { receiptUrl: true },
       }),
       prisma.partnerDocument.findFirst({
-        where: { fileUrl: { contains: filename } },
+        where: {
+          ...(partnerIdForDriver ? { partnerId: partnerIdForDriver } : {}),
+          fileUrl: { endsWith: `/${objectKey}` },
+        },
         orderBy: { createdAt: 'desc' },
         select: { fileUrl: true },
       }),

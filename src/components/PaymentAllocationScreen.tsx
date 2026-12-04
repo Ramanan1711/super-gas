@@ -61,8 +61,7 @@ export default function PaymentAllocationScreen({
 
   // Only treat as first-time single-invoice when domestic with no outstanding balance and no past deliveries
   const isFirstTimeBuyer =
-    (isDomestic && dbBalance <= 0 && customerPastDeliveries.length === 0) ||
-    Boolean(selectedDelivery.notes?.toLowerCase().includes('first'));
+    isDomestic && dbBalance <= 0 && customerPastDeliveries.length === 0;
 
   // Current invoice number
   const now = new Date();
@@ -101,14 +100,15 @@ export default function PaymentAllocationScreen({
         }).format(dDate);
 
         const seqStr = String(i + 18).padStart(3, '0');
+        const remainingDue = Math.max(0, Number(d.amount || 0) - Number(d.paidAmount || 0));
         return {
           id: d.id,
-          invoiceNo: `INV-${d.createdAt.slice(0, 10).replace(/-/g, '')}-${seqStr}`,
+          invoiceNo: d.invoiceNumber || `INV-${d.createdAt.slice(0, 10).replace(/-/g, '')}-${seqStr}`,
           invoiceShort: `INV-${seqStr}`,
           shortLabel: `Inv ${i + 1}`,
           dateStr: formatted,
           role: i === 0 ? 'Oldest Pending' : 'Intermediate',
-          amount: d.amount,
+          amount: remainingDue,
           isToday: false,
         };
       });

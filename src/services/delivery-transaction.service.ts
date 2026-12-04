@@ -83,12 +83,7 @@ export class DeliveryTransactionService {
           )
         : 0;
       const taxAmount = Math.round(subtotal * (gstPercent / 100) * 100) / 100;
-      const totalAmount = subtotal + taxAmount;
-      const paidAmount = Math.min(input.amountCollected, totalAmount);
-      const balanceDue = Math.max(0, totalAmount - paidAmount);
-
-      const paymentStatus =
-        balanceDue === 0 ? 'PAID' : paidAmount > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
+      const totalAmount = Math.round((subtotal + taxAmount) * 100) / 100;
 
       // 3. Task status already atomically claimed above
 
@@ -157,7 +152,59 @@ export class DeliveryTransactionService {
         }
       }
 
-      // 6. Generate collision-proof Invoice Number
+      // 6. Allocate collected amount FIFO: oldest prior unpaid invoices first, then the new invoice
+      let remainingCollection = Math.max(0, Math.round(input.amountCollected * 100) / 100);
+      const baseRef = input.paymentReference || `REC-${Date.now().toString().slice(-6)}`;
+      let settledPriorCount = 0;
+
+      if (remainingCollection > 0 && typeof tx.invoice.findMany === 'function') {
+        const priorUnpaidInvoices = await tx.invoice.findMany({
+          where: {
+            customerId: task.customerId,
+            paymentStatus: { in: ['UNPAID', 'PARTIALLY_PAID'] },
+            balanceDue: { gt: 0 },
+          },
+          orderBy: { createdAt: 'asc' },
+        });
+        for (const oldInv of priorUnpaidInvoices) {
+          if (remainingCollection <= 0) break;
+          const oldDue = Number(oldInv.balanceDue || 0);
+          if (oldDue <= 0) continue;
+          const applyAmt = Math.min(remainingCollection, oldDue);
+          const nextPaid = Math.round((Number(oldInv.paidAmount || 0) + applyAmt) * 100) / 100;
+          const nextDue = Math.max(0, Math.round((oldDue - applyAmt) * 100) / 100);
+          await tx.invoice.update({
+            where: { id: oldInv.id },
+            data: {
+              paidAmount: nextPaid,
+              balanceDue: nextDue,
+              paymentStatus: nextDue === 0 ? 'PAID' : 'PARTIALLY_PAID',
+            },
+          });
+          await tx.paymentTransaction.create({
+            data: {
+              invoiceId: oldInv.id,
+              customerId: task.customerId,
+              partnerId: task.trip.partnerId,
+              amount: applyAmt,
+              paymentMethod: input.paymentMethod,
+              paymentStatus: nextDue === 0 ? 'PAID' : 'PARTIALLY_PAID',
+              referenceNumber: `${baseRef}-F${settledPriorCount + 1}`,
+              transactionDate: now,
+              notes: `FIFO settlement toward prior invoice ${oldInv.invoiceNumber}`,
+            },
+          });
+          settledPriorCount += 1;
+          remainingCollection = Math.round((remainingCollection - applyAmt) * 100) / 100;
+        }
+      }
+
+      const paidAmount = Math.min(remainingCollection, totalAmount);
+      const balanceDue = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
+      const paymentStatus =
+        balanceDue === 0 ? 'PAID' : paidAmount > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
+
+      // 7. Generate collision-proof Invoice Number
       const invoiceNumber = generateDailyCode('INV', now);
 
       const invoice = await tx.invoice.create({
@@ -178,53 +225,22 @@ export class DeliveryTransactionService {
         },
       });
 
-      // 7. Record Payment Transaction if amount collected
+      // 7b. Record Payment Transaction for the remaining amount applied to this invoice (or advance surplus)
       let paymentTx = null;
-      if (input.amountCollected > 0) {
+      if (remainingCollection > 0) {
         paymentTx = await tx.paymentTransaction.create({
           data: {
             invoiceId: invoice.id,
             customerId: task.customerId,
             partnerId: task.trip.partnerId,
-            amount: input.amountCollected,
+            amount: remainingCollection,
             paymentMethod: input.paymentMethod,
             paymentStatus: paidAmount >= totalAmount ? 'PAID' : 'PARTIALLY_PAID',
-            referenceNumber: input.paymentReference || `REC-${Date.now().toString().slice(-6)}`,
+            referenceNumber: baseRef,
             transactionDate: now,
             notes: `Delivery payment for invoice ${invoice.invoiceNumber}`,
           },
         });
-      }
-
-      // 7b. If driver collected excess cash toward prior unpaid invoices, settle oldest unpaid invoices FIFO
-      let remainingExcess = Math.max(0, input.amountCollected - totalAmount);
-      if (remainingExcess > 0 && typeof tx.invoice.findMany === 'function') {
-        const priorUnpaidInvoices = await tx.invoice.findMany({
-          where: {
-            customerId: task.customerId,
-            id: { not: invoice.id },
-            paymentStatus: { in: ['UNPAID', 'PARTIALLY_PAID'] },
-            balanceDue: { gt: 0 },
-          },
-          orderBy: { createdAt: 'asc' },
-        });
-        for (const oldInv of priorUnpaidInvoices) {
-          if (remainingExcess <= 0) break;
-          const oldDue = Number(oldInv.balanceDue || 0);
-          if (oldDue <= 0) continue;
-          const applyAmt = Math.min(remainingExcess, oldDue);
-          const nextPaid = Number(oldInv.paidAmount || 0) + applyAmt;
-          const nextDue = Math.max(0, oldDue - applyAmt);
-          await tx.invoice.update({
-            where: { id: oldInv.id },
-            data: {
-              paidAmount: nextPaid,
-              balanceDue: nextDue,
-              paymentStatus: nextDue === 0 ? 'PAID' : 'PARTIALLY_PAID',
-            },
-          });
-          remainingExcess -= applyAmt;
-        }
       }
 
       // 8. Update Customer Ledger & Outstanding Balance

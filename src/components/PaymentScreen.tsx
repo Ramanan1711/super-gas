@@ -65,8 +65,7 @@ export default function PaymentScreen({
   );
 
   const isFirstTimeBuyer =
-    (isDomestic && dbBalance <= 0 && customerPastDeliveries.length === 0) ||
-    Boolean(selectedDelivery.notes?.toLowerCase().includes('first'));
+    isDomestic && dbBalance <= 0 && customerPastDeliveries.length === 0;
 
   // Derive recent billing history records from real DB customer deliveries or current ledger balance
   const pastInvoices = useMemo(() => {
@@ -80,15 +79,18 @@ export default function PaymentScreen({
           year: 'numeric',
         }).format(dDate);
 
+        const remainingDue = isPaid
+          ? 0
+          : Math.max(0, Number(d.amount || 0) - Number(d.paidAmount || 0));
         return {
           id: d.id,
-          invoiceNo: `INV-${d.createdAt.slice(0, 10).replace(/-/g, '')}-${String(i + 18).padStart(3, '0')}`,
-          dateStr: `${formatted} · ${isPaid ? 'Delivered' : `₹${d.amount.toLocaleString('en-IN')} Total`}`,
-          amount: d.amount,
+          invoiceNo: d.invoiceNumber || `INV-${d.createdAt.slice(0, 10).replace(/-/g, '')}-${String(i + 18).padStart(3, '0')}`,
+          dateStr: `${formatted} · ${isPaid ? 'Delivered' : `₹${remainingDue.toLocaleString('en-IN')} Due`}`,
+          amount: isPaid ? d.amount : remainingDue,
           isPaid,
           statusText: isPaid
             ? `₹${d.amount.toLocaleString('en-IN')} · Paid`
-            : `₹${d.amount.toLocaleString('en-IN')} Pending`,
+            : `₹${remainingDue.toLocaleString('en-IN')} Pending`,
         };
       });
     }
