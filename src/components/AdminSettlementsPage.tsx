@@ -59,6 +59,7 @@ export interface SettlementLedgerRecord {
     | 'Paid (RTGS)';
   auditStatus: 'Approved' | 'Pending Audit' | 'Rejected';
   hasActionReview?: boolean;
+  parentSettlementId?: string;
 }
 
 
@@ -439,6 +440,7 @@ export default function AdminSettlementsPage() {
                   paymentStatus: eventVerified ? 'Paid (Bank)' : 'Unpaid',
                   auditStatus: eventVerified ? 'Approved' : eventDiscrepancy ? 'Rejected' : 'Pending Audit',
                   hasActionReview: !eventVerified,
+                  parentSettlementId: s.id,
                 });
               });
             }
@@ -538,19 +540,20 @@ export default function AdminSettlementsPage() {
 
       setLedgerRecords((prev) =>
         prev.map((rec) =>
-          rec.id === id
+          rec.id === id || rec.parentSettlementId === id
             ? {
                 ...rec,
                 auditStatus: 'Approved',
                 hasActionReview: false,
                 paymentStatus: 'Paid (Bank)',
-                amountNote: 'Verified & Reconciled',
+                amountNote: rec.recordId?.startsWith('#HND') ? 'Verified Vault Drop' : 'Verified & Reconciled',
                 amountNoteType: 'success',
               }
             : rec
         )
       );
       setReviewModalRecord(null);
+      setReviewAuditRemarks('');
       triggerToast(`Verified record ${target?.recordId || id} successfully`);
     } catch (err) {
       triggerToast(err instanceof Error ? err.message : 'Error verifying record');
@@ -1429,7 +1432,10 @@ export default function AdminSettlementsPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setReviewModalRecord(null)}
+                onClick={() => {
+                  setReviewModalRecord(null);
+                  setReviewAuditRemarks('');
+                }}
                 className="p-1 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1486,6 +1492,7 @@ export default function AdminSettlementsPage() {
                   type="button"
                   onClick={async () => {
                     const targetRecord = reviewModalRecord;
+                    const remarkText = reviewAuditRemarks.trim() || 'Flagged for supervisor discrepancy inquiry';
                     try {
                       if (targetRecord.recordId?.startsWith('EXP-')) {
                         const res = await fetch(`/api/expenses/${targetRecord.id}/review`, {
@@ -1493,7 +1500,7 @@ export default function AdminSettlementsPage() {
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
                             status: 'REJECTED',
-                            adminRemark: 'Flagged for supervisor discrepancy inquiry',
+                            adminRemark: remarkText,
                           }),
                         });
                         if (!res.ok) {
@@ -1510,7 +1517,7 @@ export default function AdminSettlementsPage() {
                               ? targetRecord.recordId
                               : undefined,
                             action: 'FLAG_DISCREPANCY',
-                            auditRemarks: 'Flagged for supervisor discrepancy inquiry',
+                            auditRemarks: remarkText,
                           }),
                         });
                         if (!res.ok) {
@@ -1524,7 +1531,7 @@ export default function AdminSettlementsPage() {
                             ? {
                                 ...rec,
                                 auditStatus: 'Rejected',
-                                hasActionReview: false,
+                                hasActionReview: !targetRecord.recordId?.startsWith('EXP-'),
                                 amountNote: 'Discrepancy Flagged',
                                 amountNoteType: 'danger',
                               }
@@ -1532,6 +1539,7 @@ export default function AdminSettlementsPage() {
                         )
                       );
                       setReviewModalRecord(null);
+                      setReviewAuditRemarks('');
                       triggerToast(`Flagged ${targetRecord.recordId} for supervisor discrepancy inquiry`);
                     } catch (err) {
                       triggerToast(err instanceof Error ? err.message : 'Error flagging discrepancy');

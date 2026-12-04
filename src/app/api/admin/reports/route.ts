@@ -687,7 +687,14 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const finalCursor = new Date(rangeEnd.getFullYear(), rangeEnd.getMonth(), rangeEnd.getDate());
 
   const dayMs = 24 * 60 * 60 * 1000;
-  const dayCount = Math.min(31, Math.max(7, Math.round((finalCursor.getTime() - currentCursor.getTime()) / dayMs) + 1));
+  const dayCount = Math.max(7, Math.round((finalCursor.getTime() - currentCursor.getTime()) / dayMs) + 1);
+  const toIstDateKey = (dt: Date) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(dt);
 
   const trendDays: {
     key: string;
@@ -761,8 +768,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     const startOffset = Math.max(0, dayCount - 1);
     for (let i = startOffset; i >= 0; i--) {
       const d = new Date(finalCursor.getTime() - i * dayMs);
-      const key = d.toISOString().slice(0, 10);
-      const dateLabel = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      const key = toIstDateKey(d);
+      const dateLabel = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' });
       trendDays.push({
         key,
         date: dateLabel,
@@ -776,7 +783,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
     if (deliveryTasks.length > 0) {
       deliveryTasks.forEach((t: DeliveryTaskRow) => {
-        const key = new Date(t.createdAt).toISOString().slice(0, 10);
+        const key = toIstDateKey(new Date(t.createdAt));
         const slot = trendDays.find((td) => td.key === key);
         if (slot) {
           slot.deliveries += 1;
@@ -786,7 +793,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       });
     } else {
       deliveries.forEach((d: DeliveryRow) => {
-        const key = new Date(d.createdAt).toISOString().slice(0, 10);
+        const key = toIstDateKey(new Date(d.createdAt));
         const slot = trendDays.find((t) => t.key === key);
         if (slot) {
           const amt = Number(d.amount);
@@ -802,7 +809,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
 
     invoices.forEach((inv: InvoiceRow) => {
-      const key = new Date(inv.createdAt).toISOString().slice(0, 10);
+      const key = toIstDateKey(new Date(inv.createdAt));
       const slot = trendDays.find((t) => t.key === key);
       if (slot) {
         slot.invoiced += Number(inv.totalAmount);
@@ -837,7 +844,11 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
   });
 
-  const realReceivables = totalBalanceDue > 0 ? totalBalanceDue : totalCustomerReceivables;
+  const realReceivables = dateFilter
+    ? totalBalanceDue
+    : totalBalanceDue > 0
+      ? totalBalanceDue
+      : totalCustomerReceivables;
 
   // Combined Operational Activity Feed with database-level cross-domain pagination
   const activitiesResult = await OperationalActivityService.getPaginatedActivities({
@@ -914,7 +925,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       metrics: {
         totalCustomers,
         totalSecurityDeposits,
-        totalReceivables: Math.max(totalBalanceDue, totalCustomerReceivables),
+        totalReceivables: realReceivables,
         commercialCount: customers.filter((c: CustomerRow) => (c.type || c.customerType || '').toLowerCase().includes('com')).length,
         domesticCount: customers.filter((c: CustomerRow) => (c.type || c.customerType || '').toLowerCase().includes('dom')).length,
       },
@@ -969,7 +980,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       metrics: {
         totalInvoicedAmount,
         totalPaidAmount,
-        totalBalanceDue: Math.max(totalBalanceDue, totalCustomerReceivables),
+        totalBalanceDue: realReceivables,
         totalGstEstimate,
         invoicesCount: invoices.length || deliveries.length,
       },

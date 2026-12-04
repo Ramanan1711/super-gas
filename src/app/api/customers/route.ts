@@ -18,8 +18,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   const search = req.nextUrl.searchParams.get('search')?.trim() || '';
   const route = req.nextUrl.searchParams.get('route') || '';
+  const maxLimit = isDriver ? 100 : 500;
   const page = Math.max(1, parseInt(req.nextUrl.searchParams.get('page') || '1', 10));
-  const limit = Math.max(1, Math.min(100, parseInt(req.nextUrl.searchParams.get('limit') || '50', 10)));
+  const limit = Math.max(1, Math.min(maxLimit, parseInt(req.nextUrl.searchParams.get('limit') || '50', 10)));
   const skip = (page - 1) * limit;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

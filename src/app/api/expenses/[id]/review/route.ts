@@ -34,16 +34,31 @@ export const PATCH = withApiHandler(async (
     return notFoundResponse('Expense claim');
   }
 
+  const nextDisbursed =
+    validated.status === 'REJECTED'
+      ? 0
+      : validated.disbursedAmount !== undefined
+        ? validated.disbursedAmount
+        : claim.disbursedAmount;
+
+  const nextPaymentStatus =
+    validated.status === 'REJECTED'
+      ? 'N/A'
+      : Number(nextDisbursed) > 0
+        ? Number(nextDisbursed) >= Number(claim.amount)
+          ? 'Paid in Full'
+          : 'Partially Paid'
+        : claim.paymentStatus === 'Paid in Full'
+          ? 'Paid in Full'
+          : 'Unpaid';
+
   const updatedClaim = await prisma.expenseClaim.update({
     where: { id: claim.id },
     data: {
       status: validated.status,
       adminRemark: validated.adminRemark || claim.adminRemark,
-      paymentStatus:
-        validated.status === 'APPROVED'
-          ? (validated.disbursedAmount ? 'Paid in Full' : 'Unpaid')
-          : 'N/A',
-      disbursedAmount: validated.disbursedAmount || claim.disbursedAmount,
+      paymentStatus: nextPaymentStatus,
+      disbursedAmount: nextDisbursed,
       referenceNumber: validated.referenceNumber || claim.referenceNumber,
       reviewedById: auth.user.id,
       reviewedAt: new Date(),

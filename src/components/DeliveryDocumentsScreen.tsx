@@ -348,7 +348,10 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
               Identity Documents
             </h2>
             <span className="text-[10px] font-medium text-slate-400">
-              2 Records Verified
+              {`${[
+                documents.find((d) => d.type === 'AADHAAR')?.status === 'VERIFIED',
+                documents.find((d) => d.type === 'PAN')?.status === 'VERIFIED',
+              ].filter(Boolean).length} of 2 Records Verified`}
             </span>
           </div>
 
@@ -484,14 +487,22 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                     Commercial DL (LMV / HMV)
                   </h3>
                   <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                    {dlDoc?.docNumber || 'TN-58-2015-0046019'}
+                    {dlDoc?.docNumber || 'Not on file'}
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Verified</span>
-              </span>
+              {(() => {
+                const dlVerified = dlDoc?.status === 'VERIFIED';
+                const dlLabel = dlVerified ? 'Verified' : dlDoc?.status === 'PENDING_VERIFICATION' ? 'Pending' : dlDoc?.status === 'REJECTED' ? 'Rejected' : 'Not Uploaded';
+                return (
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                    dlVerified ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-slate-100 text-slate-600 border-slate-200/80'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${dlVerified ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    <span>{dlLabel}</span>
+                  </span>
+                );
+              })()}
             </div>
 
             {/* Parivahan Status & RTO Office Box */}
@@ -615,6 +626,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
 
               <button
                 type="button"
+                disabled={hazRenewed}
                 onClick={async () => {
                   try {
                     const res = await fetch('/api/drivers/requests', {
@@ -633,7 +645,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                     showToast('Could not submit refresher training request.');
                   }
                 }}
-                className="flex-1 bg-[#BC0118] hover:bg-red-800 text-white text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                className="flex-1 bg-[#BC0118] hover:bg-red-800 disabled:bg-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5 stroke-[2.2]" />
                 <span>{hazRenewed ? 'Registered' : 'Renew Registration'}</span>
@@ -672,14 +684,22 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                     RC - Tata Ace Gold Diesel
                   </h3>
                   <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                    {rcDoc?.docNumber || 'VAHAN-RC-••••4821'}
+                    {rcDoc?.docNumber || 'Not on file'}
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Verified</span>
-              </span>
+              {(() => {
+                const rcVerified = rcDoc?.status === 'VERIFIED';
+                const rcLabel = rcVerified ? 'Verified' : rcDoc?.status === 'PENDING_VERIFICATION' ? 'Pending' : rcDoc?.status === 'REJECTED' ? 'Rejected' : 'Not Uploaded';
+                return (
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                    rcVerified ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-slate-100 text-slate-600 border-slate-200/80'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${rcVerified ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    <span>{rcLabel}</span>
+                  </span>
+                );
+              })()}
             </div>
 
             <div className="flex items-center justify-between text-[11px] pt-0.5">
@@ -714,14 +734,22 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                     Commercial Fleet Insurance
                   </h3>
                   <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                    {insDoc?.docNumber || 'HDFC ERGO •••• 0821'}
+                    {insDoc?.docNumber || 'Not on file'}
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Verified</span>
-              </span>
+              {(() => {
+                const insVerified = insDoc?.status === 'VERIFIED';
+                const insLabel = insVerified ? 'Verified' : insDoc?.status === 'PENDING_VERIFICATION' ? 'Pending' : insDoc?.status === 'REJECTED' ? 'Rejected' : 'Not Uploaded';
+                return (
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${
+                    insVerified ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-slate-100 text-slate-600 border-slate-200/80'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${insVerified ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    <span>{insLabel}</span>
+                  </span>
+                );
+              })()}
             </div>
 
             <div className="flex items-center justify-between text-[11px] pt-0.5">
@@ -822,7 +850,10 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
             ) : (
               <button
                 type="button"
-                onClick={() => setShowPucModal(true)}
+                onClick={() => {
+                  setPucInput(pucNumber === 'Not on file' ? '' : pucNumber);
+                  setShowPucModal(true);
+                }}
                 className="w-full bg-[#F0F3FF] hover:bg-[#E4EAFF] text-slate-800 font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5 stroke-[2.2]" />

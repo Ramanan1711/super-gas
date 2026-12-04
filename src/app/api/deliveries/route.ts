@@ -123,6 +123,10 @@ export async function GET(req: NextRequest) {
           : '19kg Commercial';
         const inv = t.invoice;
         const payment = inv?.payments?.[0];
+        const totalInvoicePayments = Array.isArray(inv?.payments)
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ? inv.payments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0)
+          : 0;
         const amount =
           inv?.totalAmount !== undefined
             ? Number(inv.totalAmount)
@@ -155,10 +159,10 @@ export async function GET(req: NextRequest) {
           emptyCollected: totalEmpty,
           amount,
           paidAmount:
-            payment?.amount !== undefined
-              ? Number(payment.amount)
-              : inv?.paidAmount !== undefined
-                ? Number(inv.paidAmount)
+            inv?.paidAmount !== undefined
+              ? Number(inv.paidAmount)
+              : Array.isArray(inv?.payments) && inv.payments.length > 0
+                ? totalInvoicePayments
                 : deliveryStatus === 'DELIVERED'
                   ? amount
                   : 0,
@@ -190,17 +194,46 @@ export async function GET(req: NextRequest) {
         .filter((d) => d.status === 'DELIVERED')
         .reduce((sum, d) => sum + (d.emptyCollected || 0), 0);
 
-      const totalCollected = mappedDeliveries
-        .filter((d) => d.status === 'DELIVERED')
-        .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
+      const scopePartnerId = tasks[0]?.trip?.partnerId;
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const todayPayments = scopePartnerId
+        ? await prisma.paymentTransaction.findMany({
+            where: {
+              partnerId: scopePartnerId,
+              createdAt: { gte: todayStart },
+            },
+            select: {
+              amount: true,
+              paymentMethod: true,
+            },
+          })
+        : [];
 
-      const cashInHand = mappedDeliveries
-        .filter((d) => d.status === 'DELIVERED' && d.paymentMethod === 'CASH')
-        .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
+      const totalCollected =
+        todayPayments.length > 0
+          ? todayPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0)
+          : mappedDeliveries
+              .filter((d) => d.status === 'DELIVERED')
+              .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
 
-      const onlineCollected = mappedDeliveries
-        .filter((d) => d.status === 'DELIVERED' && (d.paymentMethod === 'UPI' || d.paymentMethod === 'ONLINE'))
-        .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
+      const cashInHand =
+        todayPayments.length > 0
+          ? todayPayments
+              .filter((p) => p.paymentMethod === 'CASH')
+              .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+          : mappedDeliveries
+              .filter((d) => d.status === 'DELIVERED' && d.paymentMethod === 'CASH')
+              .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
+
+      const onlineCollected =
+        todayPayments.length > 0
+          ? todayPayments
+              .filter((p) => p.paymentMethod === 'UPI_QR' || p.paymentMethod === 'BANK_TRANSFER')
+              .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+          : mappedDeliveries
+              .filter((d) => d.status === 'DELIVERED' && (d.paymentMethod === 'UPI' || d.paymentMethod === 'ONLINE'))
+              .reduce((sum, d) => sum + ((d as Delivery & { paidAmount?: number }).paidAmount ?? d.amount), 0);
 
       const settings = await getAgencySettings();
       return NextResponse.json({
@@ -221,6 +254,7 @@ export async function GET(req: NextRequest) {
         },
         commercialPricing: {
           cylinder19kgCommercial: settings.commercialPricing.cylinder19kgCommercial,
+          cylinder25kgCommercial: settings.commercialPricing.cylinder25kgCommercial ?? 2450.0,
           cylinder47kgIndustrial: settings.commercialPricing.cylinder47kgIndustrial,
           cylinder14kgDomestic: settings.commercialPricing.cylinder14kgDomestic,
           cylinder5kgMiniCommercial: settings.commercialPricing.cylinder5kgMiniCommercial,

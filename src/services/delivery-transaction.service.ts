@@ -562,22 +562,21 @@ export class DeliveryTransactionService {
           // Vehicle -> Depot: validate sufficient vehicle stock, then deduct and add to depot
           const availableEmpty = vehicleInv?.emptyCount ?? 0;
           const availableDamaged = vehicleInv?.damagedCount ?? 0;
-          if (item.emptyQuantity > 0 && availableEmpty < item.emptyQuantity) {
+          const damagedFromDamaged = Math.min(availableDamaged, item.damagedQuantity);
+          const damagedFromEmpty = item.damagedQuantity - damagedFromDamaged;
+          const totalEmptyNeeded = item.emptyQuantity + damagedFromEmpty;
+
+          if (totalEmptyNeeded > 0 && availableEmpty < totalEmptyNeeded) {
             throw new InsufficientStockError(
-              `Insufficient empty cylinders on vehicle (available: ${availableEmpty}, requested: ${item.emptyQuantity}).`
-            );
-          }
-          if (item.damagedQuantity > 0 && availableDamaged < item.damagedQuantity) {
-            throw new InsufficientStockError(
-              `Insufficient damaged cylinders on vehicle (available: ${availableDamaged}, requested: ${item.damagedQuantity}).`
+              `Insufficient empty/defective cylinders on vehicle (available: ${availableEmpty}, requested: ${totalEmptyNeeded}).`
             );
           }
           if (vehicleInv) {
             await tx.vehicleInventory.update({
               where: { id: vehicleInv.id },
               data: {
-                emptyCount: availableEmpty - item.emptyQuantity,
-                damagedCount: availableDamaged - item.damagedQuantity,
+                emptyCount: availableEmpty - totalEmptyNeeded,
+                damagedCount: availableDamaged - damagedFromDamaged,
               },
             });
           }

@@ -57,7 +57,10 @@ export default function CustomersTabScreen({
             type: c.type || c.customerType || 'Commercial',
             customerType: c.customerType || undefined,
             currentBalance: Number(c.currentBalance || 0),
-            cylinderType: '19kg Commercial',
+            cylinderType:
+              c.customerType === 'DOMESTIC' || c.type === 'Domestic'
+                ? '14.2 kg Domestic'
+                : '19kg Commercial',
             quantity: 1,
             amount: 0,
           })));

@@ -15,6 +15,7 @@ export interface AgencyProfileSettings {
 
 export interface CommercialPricingSettings {
   cylinder19kgCommercial: number;
+  cylinder25kgCommercial?: number;
   cylinder47kgIndustrial: number;
   cylinder14kgDomestic: number;
   cylinder5kgMiniCommercial: number;
@@ -64,6 +65,7 @@ export const DEFAULT_AGENCY_SETTINGS: Omit<AgencySettingsPayload, 'systemInfo'> 
   },
   commercialPricing: {
     cylinder19kgCommercial: 1850.0,
+    cylinder25kgCommercial: 2450.0,
     cylinder47kgIndustrial: 4200.0,
     cylinder14kgDomestic: 850.0,
     cylinder5kgMiniCommercial: 620.0,
@@ -161,6 +163,10 @@ export async function saveAgencySettings(input: {
           {
             codes: ['19KG_COMM', 'COMM_19KG', '19.5KG_COMM'],
             unitPrice: Number(nextPricing.cylinder19kgCommercial),
+          },
+          {
+            codes: ['25KG_COMM', 'COMM_25KG'],
+            unitPrice: Number(nextPricing.cylinder25kgCommercial ?? 2450.0),
           },
           {
             codes: ['47.5KG_IND', '47KG_IND', 'IND_47KG'],

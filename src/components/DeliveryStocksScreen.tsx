@@ -589,10 +589,11 @@ export default function DeliveryStocksScreen() {
                   onChange={(e) => setSelectedProductCode(e.target.value)}
                   className="w-full bg-[#F1F4FA] border-0 rounded-xl px-3.5 py-2.5 font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
                 >
-                  <option value="19KG_COMM">19.5 KG Commercial LPG (Red)</option>
+                  <option value="19KG_COMM">19 KG Commercial LPG (Red)</option>
                   <option value="47.5KG_IND">47.5 KG Bulk Jumbo Cylinder</option>
                   <option value="25KG_COMM">25.0 KG Commercial / Industrial LPG</option>
                   <option value="14.2KG_DOM">14.2 KG Domestic LPG</option>
+                  <option value="5KG_DOM">5 KG Domestic / Mini Commercial LPG</option>
                 </select>
               </div>
 
@@ -656,7 +657,7 @@ export default function DeliveryStocksScreen() {
                   {isSubmitting && (
                     <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                   )}
-                  <span>{isSubmitting ? 'Syncing...' : 'Confirm Transfer'}</span>
+                  <span>{isSubmitting ? 'Sending...' : 'Send Transfer Request'}</span>
                 </button>
               </div>
             </form>

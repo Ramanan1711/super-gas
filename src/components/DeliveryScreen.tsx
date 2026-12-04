@@ -211,13 +211,23 @@ export default function DeliveryScreen({
 
   // Toggle category checkbox
   const toggleCategory = (category: string) => {
+    const isCurrentlySelected = selectedCategories.includes(category);
     setSelectedCategories((prev) =>
-      prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category]
+      isCurrentlySelected ? prev.filter((c) => c !== category) : [...prev, category]
     );
-    setCategoryQuantities((prev) => ({
-      ...prev,
-      [category]: prev[category] ?? 1,
-    }));
+    if (isCurrentlySelected) {
+      setEmptyCollectedCounts((prev) => {
+        if (!(category in prev)) return prev;
+        const next = { ...prev };
+        delete next[category];
+        return next;
+      });
+    } else {
+      setCategoryQuantities((prev) => ({
+        ...prev,
+        [category]: prev[category] ?? 1,
+      }));
+    }
   };
 
   // Update category quantity

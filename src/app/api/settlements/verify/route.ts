@@ -184,19 +184,30 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     });
 
     if (claim) {
+      const isFlaggingClaim = action === 'FLAG_DISCREPANCY';
       const updatedClaim = await prisma.expenseClaim.update({
         where: { id: claim.id },
-        data: {
-          status: 'APPROVED',
-          adminRemark: auditRemarks || 'Verified by Admin',
-          paymentStatus: 'Paid in Full',
-          disbursedAmount: claim.amount,
-          reviewedAt: new Date(),
-        },
+        data: isFlaggingClaim
+          ? {
+              status: 'REJECTED',
+              adminRemark: auditRemarks || 'Flagged for supervisor discrepancy inquiry',
+              paymentStatus: 'N/A',
+              disbursedAmount: 0,
+              reviewedAt: new Date(),
+            }
+          : {
+              status: 'APPROVED',
+              adminRemark: auditRemarks || 'Verified by Admin',
+              paymentStatus: 'Paid in Full',
+              disbursedAmount: claim.amount,
+              reviewedAt: new Date(),
+            },
       });
 
       return successResponse({
-        message: `Expense claim ${claim.claimNumber} verified & approved.`,
+        message: isFlaggingClaim
+          ? `Expense claim ${claim.claimNumber} flagged for discrepancy.`
+          : `Expense claim ${claim.claimNumber} verified & approved.`,
         claim: updatedClaim,
       });
     }

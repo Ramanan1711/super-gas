@@ -1626,6 +1626,10 @@ export default function AdminDashboard() {
                           Reject
                         </button>
                       </>
+                    ) : fuelClaimStatus === 'PENDING' ? (
+                      <span className="bg-amber-50 text-amber-700 font-bold text-xs px-2.5 py-1 rounded-md">
+                        Pending Review
+                      </span>
                     ) : fuelClaimStatus === 'APPROVED' ? (
                       <span className="bg-[#DCFCE7] text-[#16A34A] font-bold text-xs px-2.5 py-1 rounded-md flex items-center gap-1">
                         <Check className="w-3.5 h-3.5 stroke-[2.5]" />

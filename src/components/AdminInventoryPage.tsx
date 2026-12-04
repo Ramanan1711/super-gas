@@ -44,7 +44,7 @@ interface StockItem {
   id: string;
   type: string;
   category: 'Domestic' | 'Commercial' | 'Industrial';
-  state: 'FILLED' | 'EMPTY';
+  state: 'FILLED' | 'EMPTY' | 'DAMAGED';
   openingBalance: number;
   stockReceived: number;
   issuedToPartners: number;
@@ -52,7 +52,7 @@ interface StockItem {
   adjustments: number;
   availableQuantity: number;
   minReserveLevel: string;
-  status: 'Low Stock' | 'Available' | 'Healthy' | 'Adequate';
+  status: 'Low Stock' | 'Available' | 'Healthy' | 'Adequate' | 'Damaged';
 }
 
 interface AuditRecord {
@@ -77,7 +77,7 @@ export default function AdminInventoryPage() {
   const [showAlertBanner, setShowAlertBanner] = useState(true);
   const [actionToast, setActionToast] = useState<string | null>(null);
   const [depotProducts, setDepotProducts] = useState<
-    Array<{ productId: string; code: string; label: string; filled: number; empty: number }>
+    Array<{ productId: string; code: string; label: string; filled: number; empty: number; damaged?: number }>
   >([]);
   const [issuingQuick, setIssuingQuick] = useState(false);
   const [issuingModal, setIssuingModal] = useState(false);
@@ -579,6 +579,7 @@ export default function AdminInventoryPage() {
             label: string;
             filled: number;
             empty: number;
+            damaged?: number;
           }> = [];
 
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -597,6 +598,7 @@ export default function AdminInventoryPage() {
               label: inv.label,
               filled: inv.filled,
               empty: inv.empty,
+              damaged: inv.damaged ?? 0,
             });
 
             const fd = inv.filledDaily || {};
@@ -631,6 +633,23 @@ export default function AdminInventoryPage() {
               minReserveLevel: 'Max 250',
               status: 'Available',
             });
+
+            if (Number(inv.damaged || 0) > 0) {
+              mappedStock.push({
+                id: `stock-d-${idx}`,
+                type: inv.label,
+                category,
+                state: 'DAMAGED',
+                openingBalance: inv.damaged ?? 0,
+                stockReceived: 0,
+                issuedToPartners: 0,
+                returnedByPartners: 0,
+                adjustments: 0,
+                availableQuantity: inv.damaged ?? 0,
+                minReserveLevel: '0',
+                status: 'Damaged',
+              });
+            }
           });
 
           setStockItems(mappedStock);

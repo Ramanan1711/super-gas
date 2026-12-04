@@ -144,7 +144,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             const dl = docs.find((d) => d.type === 'DRIVING_LICENSE');
             const aadhaar = docs.find((d) => d.type === 'AADHAAR');
             const rc = docs.find((d) => d.type === 'VEHICLE_RC' || d.type === 'RC');
-            const ins = docs.find((d) => d.type === 'INSURANCE' || d.type === 'VEHICLE_INSURANCE');
+            const ins = docs.find((d) => d.type === 'FLEET_INSURANCE' || d.type === 'INSURANCE' || d.type === 'VEHICLE_INSURANCE');
 
             if (dl?.docNumber) setDlNumber(dl.docNumber);
             if (aadhaar?.docNumber) setAadhaarNumber(aadhaar.docNumber);
@@ -153,7 +153,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             const formatDocStatus = (doc?: DriverDoc) => {
               if (!doc?.status) return 'Not Uploaded';
               if (doc.status === 'VERIFIED') return 'Verified';
-              if (doc.status === 'PENDING') return 'Pending';
+              if (doc.status === 'PENDING' || doc.status === 'PENDING_VERIFICATION') return 'Pending';
               if (doc.status === 'REJECTED') return 'Rejected';
               return doc.status;
             };
@@ -359,7 +359,7 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
           <div className="flex items-center justify-between w-full">
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Active Duty</span>
+              <span>{dutyStatusLabel}</span>
             </span>
             <span className="bg-[#EEF2FF] text-slate-700 font-bold px-2.5 py-1 rounded-lg text-xs">
               ID: {partnerCode}
@@ -917,16 +917,30 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
               </button>
             </div>
 
-            <div className="w-full h-56 bg-slate-100 rounded-xl flex items-center justify-center border border-slate-200 p-4 text-center">
-              <div>
-                <ShieldCheck className="w-12 h-12 text-emerald-600 mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-800">Verified Document Copy</p>
-                <p className="text-[11px] text-slate-400 mt-1">{partnerCode} {driverName} • {hubName}</p>
-                <span className="inline-block mt-3 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                  Government Validated
-                </span>
-              </div>
-            </div>
+            {(() => {
+              const docMap: Record<string, { status: string; number: string }> = {
+                'Identity Proof (Aadhaar)': { status: docStatuses.aadhaar, number: aadhaarNumber },
+                'Commercial Driving License': { status: docStatuses.dl, number: dlNumber },
+                'Vehicle RC Certificate': { status: docStatuses.rc, number: vehicleReg },
+                'Fleet Insurance Policy': { status: docStatuses.insurance, number: insuranceNumber },
+              };
+              const info = docMap[showDocPreviewModal] || { status: 'Not Uploaded', number: 'On File' };
+              const isVerified = info.status === 'Verified';
+              return (
+                <div className="w-full h-56 bg-slate-100 rounded-xl flex items-center justify-center border border-slate-200 p-4 text-center">
+                  <div>
+                    <ShieldCheck className={`w-12 h-12 mx-auto mb-2 ${isVerified ? 'text-emerald-600' : 'text-slate-400'}`} />
+                    <p className="text-xs font-bold text-slate-800">{info.number}</p>
+                    <p className="text-[11px] text-slate-400 mt-1">{partnerCode} {driverName} • {hubName}</p>
+                    <span className={`inline-block mt-3 px-3 py-1 rounded-full text-[10px] font-bold ${
+                      isVerified ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                    }`}>
+                      {info.status}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             <button
               type="button"

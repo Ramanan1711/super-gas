@@ -464,7 +464,10 @@ export default function AdminInvoicesPage({
         if (json?.success) {
           const mapped: CashReconciliationRecord[] = rawList.map(mapSettlementToCashRecord);
           setCashReconciliationsList(mapped);
-          setInspectedCashRecord(mapped.length > 0 ? mapped[0] : null);
+          const first = mapped.length > 0 ? mapped[0] : null;
+          setInspectedCashRecord(first);
+          setCashCountedInput(first?.cashCounted !== undefined ? first.cashCounted.toLocaleString('en-IN') : '');
+          setDiscrepancyMemoInput(first?.discrepancyNotes || '');
         }
       })
       .catch((err) => {
@@ -3047,12 +3050,10 @@ export default function AdminInvoicesPage({
                               key={rec.id}
                               onClick={() => {
                                 setInspectedCashRecord(rec);
-                                if (rec.cashCounted !== undefined) {
-                                  setCashCountedInput(rec.cashCounted.toLocaleString('en-IN'));
-                                }
-                                if (rec.discrepancyNotes) {
-                                  setDiscrepancyMemoInput(rec.discrepancyNotes);
-                                }
+                                setCashCountedInput(
+                                  rec.cashCounted !== undefined ? rec.cashCounted.toLocaleString('en-IN') : ''
+                                );
+                                setDiscrepancyMemoInput(rec.discrepancyNotes || '');
                               }}
                               className={`transition cursor-pointer ${
                                 isInspected
@@ -3170,7 +3171,13 @@ export default function AdminInvoicesPage({
                                 <div className="flex items-center justify-center gap-1 text-slate-400">
                                   <button
                                     type="button"
-                                    onClick={() => setInspectedCashRecord(rec)}
+                                    onClick={() => {
+                                      setInspectedCashRecord(rec);
+                                      setCashCountedInput(
+                                        rec.cashCounted !== undefined ? rec.cashCounted.toLocaleString('en-IN') : ''
+                                      );
+                                      setDiscrepancyMemoInput(rec.discrepancyNotes || '');
+                                    }}
                                     title="View Record"
                                     className="p-1 hover:text-slate-800 transition cursor-pointer"
                                   >
