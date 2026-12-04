@@ -119,7 +119,9 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
               ? 'last-7'
               : isSameMonth
               ? 'this-month'
-              : 'last-30';
+              : diffDays <= 30
+              ? 'last-30'
+              : ('older' as LedgerExpense['period']);
 
             return {
               id: c.id,
@@ -136,9 +138,11 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
               settledAmount: Number(c.disbursedAmount || 0),
               balanceDue: Number(c.amount || 0) - Number(c.disbursedAmount || 0),
               adminRemark: c.adminRemark || undefined,
-              paidVia: c.paymentStatus === 'Paid in Full' ? `Paid via UPI · ${dateStr}` : undefined,
-              referenceNumber: c.referenceNumber || (c.paymentStatus === 'Paid in Full' ? 'Ref: UPI-992104' : undefined),
+              paidVia: c.paymentStatus === 'Paid in Full' ? `Paid · ${dateStr}` : undefined,
+              referenceNumber: c.referenceNumber || undefined,
               period: computedPeriod,
+              isSameMonth,
+              isWithin30Days: diffDays <= 30,
               receiptUrl: c.receiptUrl || undefined,
             };
           });
@@ -184,9 +188,9 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
 
     // Filter by period
     if (activeFilter === 'This Month') {
-      list = list.filter((e) => e.period === 'today' || e.period === 'last-7' || e.period === 'this-month');
+      list = list.filter((e) => (e as LedgerExpense & { isSameMonth?: boolean }).isSameMonth !== false);
     } else if (activeFilter === 'Last 30 Days') {
-      list = list.filter((e) => e.period === 'today' || e.period === 'last-7' || e.period === 'this-month' || e.period === 'last-30');
+      list = list.filter((e) => (e as LedgerExpense & { isWithin30Days?: boolean }).isWithin30Days !== false);
     } else if (activeFilter === 'Last 7 Days') {
       list = list.filter((e) => e.period === 'today' || e.period === 'last-7');
     } else if (activeFilter === 'Today') {
@@ -526,7 +530,12 @@ export default function DeliveryMyExpensesScreen({ onBack }: DeliveryMyExpensesS
                       <span>Balance due: ₹{expense.balanceDue}</span>
                     </div>
                     <div className="h-1.5 w-full bg-[#CBD5E1] rounded-full overflow-hidden">
-                      <div className="h-full bg-[#15803D] rounded-full w-[57%]" />
+                      <div
+                        className="h-full bg-[#15803D] rounded-full"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, Math.round(((expense.settledAmount || 0) / Math.max(1, expense.amount)) * 100)))}%`,
+                        }}
+                      />
                     </div>
                   </div>
                 )}

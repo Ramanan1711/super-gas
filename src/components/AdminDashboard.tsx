@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import AdminSidebar from './AdminSidebar';
 import AdminProfileBranchMenu from './AdminProfileBranchMenu';
 import { useAdminBranch } from '@/hooks/useAdminBranch';
+import { useAdminPermissions } from '@/hooks/useAdminPermissions';
 import { getCanonicalProductCode } from '@/lib/product-codes';
 import {
   Search,
@@ -113,6 +114,7 @@ export default function AdminDashboard() {
     latestPendingClaim: null,
   });
   const [isSyncing, setIsSyncing] = useState(false);
+  const { can } = useAdminPermissions();
 
   type MovementPoint = { label: string; filled: number; empty: number };
   type CollectionPoint = { label: string; expected: number; actual: number };
@@ -134,7 +136,7 @@ export default function AdminDashboard() {
   >([]);
   const [dispatchPartner, setDispatchPartner] = useState('');
   const [dispatchRows, setDispatchRows] = useState([
-    { id: '1', type: '15 kg Domestic', qty: 1 },
+    { id: '1', type: '14.2 kg Domestic', qty: 1 },
   ]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -595,14 +597,16 @@ export default function AdminDashboard() {
                 <span>Force Sync</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setShowNewDispatchModal(true)}
-                className="bg-[#E81B24] hover:bg-red-700 active:scale-95 text-white rounded-xl px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-red-600/30 cursor-pointer transition"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>New Dispatch</span>
-              </button>
+              {can('inventory.handover') && (
+                <button
+                  type="button"
+                  onClick={() => setShowNewDispatchModal(true)}
+                  className="bg-[#E81B24] hover:bg-red-700 active:scale-95 text-white rounded-xl px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-red-600/30 cursor-pointer transition"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>New Dispatch</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -1557,7 +1561,7 @@ export default function AdminDashboard() {
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-auto">
-                    {fuelClaimStatus === 'PENDING' ? (
+                    {fuelClaimStatus === 'PENDING' && can('expenses.review') ? (
                       <>
                         <button
                           type="button"

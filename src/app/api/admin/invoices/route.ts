@@ -131,9 +131,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     totalPaid += Number(inv.paidAmount);
     totalBalanceDue += Number(inv.balanceDue);
 
-    const partnerName = inv.task?.trip?.partner?.name || 'Assigned Driver';
-    const partnerCode = inv.task?.trip?.partner?.partnerCode || 'DP-003';
-    const vehicleReg = inv.task?.trip?.vehicle?.regNumber || 'TN 58 AX 4821';
+    const partnerName = inv.task?.trip?.partner?.name || 'Depot Admin';
+    const partnerCode = inv.task?.trip?.partner?.partnerCode || 'ADMIN';
+    const vehicleReg = inv.task?.trip?.vehicle?.regNumber || '—';
 
     const itemsSummary = inv.task?.items?.length
       ? inv.task.items.map((it: TaskItemWithProduct) => `${it.filledDelivered}x ${it.product?.code || '19kg'}`)
@@ -219,7 +219,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
     const partnerLabel = p.partner
       ? `${p.partner.partnerCode} ${p.partner.name}`
-      : 'DP-003 Suresh';
+      : 'Depot Admin Counter';
 
     const methodMap: Record<string, string> = {
       CASH: 'Cash',

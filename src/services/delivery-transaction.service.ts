@@ -279,9 +279,10 @@ export class DeliveryTransactionService {
         });
       }
 
-      // 9. Update Driver Cash Settlement if cash was received
+      // 9. Update Driver Cash Settlement if cash was received (IST businessDate)
       if (input.paymentMethod === 'CASH' && input.amountCollected > 0) {
-        const todayDate = new Date(now.toISOString().slice(0, 10));
+        const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+        const todayDate = new Date(istDateStr);
 
         const settlement = await tx.dailySettlement.findUnique({
           where: {
@@ -350,7 +351,8 @@ export class DeliveryTransactionService {
 
     return await prisma.$transaction(async (tx) => {
       const now = new Date();
-      const todayDate = new Date(now.toISOString().slice(0, 10));
+      const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+      const todayDate = new Date(istDateStr);
 
       // 1. Get or create daily settlement
       let settlement = await tx.dailySettlement.findUnique({

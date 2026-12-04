@@ -18,7 +18,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
-  const [partners, todayTransfers, unresolvedSettlements] = await Promise.all([
+  const [partners, allPartnerTasks, todayTransfers, unresolvedSettlements] = await Promise.all([
     prisma.deliveryPartner.findMany({
       where:
         auth.user.role === 'DELIVERY_PARTNER'
@@ -54,6 +54,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
             },
           },
         },
+        _count: {
+          select: { trips: true },
+        },
+      },
+    }),
+    prisma.deliveryTask.findMany({
+      select: {
+        customerId: true,
+        trip: { select: { partnerId: true } },
       },
     }),
     prisma.stockTransferLog.findMany({
@@ -75,6 +84,17 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   ]);
 
   const warningPartnerIds = new Set(unresolvedSettlements.map((s) => s.partnerId));
+  const customerIdsByPartner = new Map<string, Set<string>>();
+  for (const t of allPartnerTasks) {
+    const pid = t.trip?.partnerId;
+    if (!pid || !t.customerId) continue;
+    let set = customerIdsByPartner.get(pid);
+    if (!set) {
+      set = new Set<string>();
+      customerIdsByPartner.set(pid, set);
+    }
+    set.add(t.customerId);
+  }
   const transfersByPartner = new Map<string, typeof todayTransfers>();
   for (const log of todayTransfers) {
     if (!log.partnerId) continue;
@@ -164,13 +184,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         })
       : 'No Dispatch';
 
-    // Calculate unique customers count assigned/served by this partner
-    const customerIdSet = new Set<string>();
-    for (const trip of p.trips || []) {
-      for (const task of trip.tasks || []) {
-        if (task.customerId) customerIdSet.add(task.customerId);
-      }
-    }
+    // Calculate unique customers count assigned/served by this partner (across all trips)
+    const customerIdSet = customerIdsByPartner.get(p.id) ?? new Set<string>();
 
     const partnerTransfers = transfersByPartner.get(p.id) ?? [];
     const photoDoc = p.documents?.find((d) => d.title === 'Partner Profile Photo');

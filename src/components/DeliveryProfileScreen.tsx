@@ -52,6 +52,8 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
   const [driverName, setDriverName] = useState('');
   const [partnerCode, setPartnerCode] = useState('...');
   const [hubName, setHubName] = useState('—');
+  const [joiningDateStr, setJoiningDateStr] = useState('—');
+  const [dutyStatusLabel, setDutyStatusLabel] = useState('Active Duty');
   const [assignedVan, setAssignedVan] = useState('Assigned Van');
   const [vehicleReg, setVehicleReg] = useState('—');
   const [bloodGroup, setBloodGroup] = useState('—');
@@ -98,6 +100,17 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             }
           }
           if (p.depot?.name) setHubName(p.depot.name);
+          if (p.joiningDate) {
+            const jd = new Date(p.joiningDate);
+            if (!isNaN(jd.getTime())) {
+              setJoiningDateStr(
+                jd.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+              );
+            }
+          }
+          if (p.status) {
+            setDutyStatusLabel(String(p.status).replace(/_/g, ' '));
+          }
           if (p.assignedVehicle?.regNumber) {
             setVehicleReg(p.assignedVehicle.regNumber);
             if (p.assignedVehicle.model) setVehicleModel(p.assignedVehicle.model);
@@ -105,8 +118,8 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
             setAssignedVan(`${p.assignedVehicle.model || 'Fleet Van'} (${p.assignedVehicle.regNumber})`);
           }
           if (Array.isArray(p.documents)) {
-            const dl = p.documents.find((d: { docType?: string; docNumber?: string }) => d.docType === 'DRIVING_LICENSE');
-            const aadhaar = p.documents.find((d: { docType?: string; docNumber?: string }) => d.docType === 'AADHAAR');
+            const dl = p.documents.find((d: { type?: string; docNumber?: string }) => d.type === 'DRIVING_LICENSE');
+            const aadhaar = p.documents.find((d: { type?: string; docNumber?: string }) => d.type === 'AADHAAR');
             if (dl?.docNumber) setDlNumber(dl.docNumber);
             if (aadhaar?.docNumber) setAadhaarNumber(aadhaar.docNumber);
           }
@@ -454,24 +467,24 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
 
             <div className="flex justify-between items-center py-1 border-b border-slate-50">
               <span className="text-slate-400 font-medium">Joining Date</span>
-              <span className="font-bold text-slate-900">12 March 2023 (3+ Years)</span>
+              <span className="font-bold text-slate-900">{joiningDateStr}</span>
             </div>
 
             <div className="flex justify-between items-center py-1 border-b border-slate-50">
               <span className="text-slate-400 font-medium">Assigned Depot</span>
-              <span className="font-bold text-slate-900">Madurai Logistics Node (HQ)</span>
+              <span className="font-bold text-slate-900">{hubName}</span>
             </div>
 
             <div className="flex justify-between items-center py-1 border-b border-slate-50">
               <span className="text-slate-400 font-medium">Primary Beat</span>
-              <span className="font-bold text-slate-900">Commercial Hub & Madurai North</span>
+              <span className="font-bold text-slate-900">{addressLine1 || 'Assigned Beat'}</span>
             </div>
 
             <div className="flex justify-between items-center py-1">
-              <span className="text-slate-400 font-medium">Employment Type</span>
+              <span className="text-slate-400 font-medium">Duty Status</span>
               <span className="font-bold text-emerald-700 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Permanent On-Duty</span>
+                <span>{dutyStatusLabel}</span>
               </span>
             </div>
           </div>

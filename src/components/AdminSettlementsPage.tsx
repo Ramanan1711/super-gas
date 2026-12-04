@@ -136,6 +136,7 @@ export default function AdminSettlementsPage() {
       if (statusFilter !== 'Status: All' && statusFilter !== 'All Statuses') {
         if (statusFilter === 'Approved' && rec.auditStatus !== 'Approved') return false;
         if (statusFilter === 'Pending Audit' && rec.auditStatus !== 'Pending Audit') return false;
+        if (statusFilter === 'Rejected' && rec.auditStatus !== 'Rejected') return false;
         if (statusFilter === 'Paid' && !rec.paymentStatus.startsWith('Paid')) return false;
         if (statusFilter === 'Unpaid' && rec.paymentStatus !== 'Unpaid') return false;
       }

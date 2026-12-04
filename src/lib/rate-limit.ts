@@ -63,6 +63,7 @@ export async function clearRateLimit(key: string): Promise<void> {
       await fetch(`${redisUrl.replace(/\/$/, '')}/del/${encodeURIComponent(`rl:${key}`)}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${redisToken}` },
+        signal: AbortSignal.timeout(2500),
       });
     } catch {
       // ignore Redis cleanup failure
@@ -91,6 +92,7 @@ export async function checkRateLimitDistributed(
           Authorization: `Bearer ${redisToken}`,
           'Content-Type': 'application/json',
         },
+        signal: AbortSignal.timeout(2500),
         body: JSON.stringify([
           ['INCR', `rl:${key}`],
           ['EXPIRE', `rl:${key}`, ttlSeconds, 'NX'],

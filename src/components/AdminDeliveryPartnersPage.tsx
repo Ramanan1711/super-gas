@@ -1635,14 +1635,16 @@ export default function AdminDeliveryPartnersPage({
                     <span>Clear Filters</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowIssueModal(true)}
-                    className="px-3.5 py-2.5 bg-white border border-red-200 text-[#BC0118] hover:bg-red-50/50 active:scale-98 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                  >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>+ Issue Cylinders</span>
-                  </button>
+                  {can('inventory.handover') && (
+                    <button
+                      type="button"
+                      onClick={() => setShowIssueModal(true)}
+                      className="px-3.5 py-2.5 bg-white border border-red-200 text-[#BC0118] hover:bg-red-50/50 active:scale-98 text-xs font-bold rounded-xl transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <span>+ Issue Cylinders</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -1950,6 +1952,7 @@ export default function AdminDeliveryPartnersPage({
                             <select
                               aria-label="Partner status"
                               value={selectedPartner.status}
+                              disabled={!can('delivery-partners.add')}
                               onChange={async (e) => {
                                 const nextUiStatus = e.target.value as PartnerRecord['status'];
                                 const nextDbStatus =
@@ -2244,14 +2247,16 @@ export default function AdminDeliveryPartnersPage({
                     )}
 
                     {/* Bottom Issue New Gate Pass Button */}
-                    <button
-                      type="button"
-                      onClick={() => setShowIssueModal(true)}
-                      className="w-full bg-[#101828] hover:bg-slate-800 active:scale-98 text-white font-bold text-sm py-3.5 rounded-2xl shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Printer className="w-4 h-4 stroke-[2.2]" />
-                      <span>Issue New Gate Pass</span>
-                    </button>
+                    {can('inventory.handover') && (
+                      <button
+                        type="button"
+                        onClick={() => setShowIssueModal(true)}
+                        className="w-full bg-[#101828] hover:bg-slate-800 active:scale-98 text-white font-bold text-sm py-3.5 rounded-2xl shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Printer className="w-4 h-4 stroke-[2.2]" />
+                        <span>Issue New Gate Pass</span>
+                      </button>
+                    )}
                   </>
                 ) : (
                   <div className="py-16 text-center space-y-2">

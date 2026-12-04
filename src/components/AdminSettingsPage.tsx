@@ -368,8 +368,14 @@ export default function AdminSettingsPage() {
         createPartnerProfile:
           createRole === 'DELIVERY_PARTNER' && partnerMode === 'new',
         partnerCode: customPartnerCode.trim() || undefined,
-        depotId: selectedDepotId || undefined,
-        assignedVehicleId: selectedVehicleId || undefined,
+        depotId:
+          createRole === 'DELIVERY_PARTNER' && partnerMode === 'new'
+            ? selectedDepotId || undefined
+            : undefined,
+        assignedVehicleId:
+          createRole === 'DELIVERY_PARTNER' && partnerMode === 'new'
+            ? selectedVehicleId || undefined
+            : undefined,
         allowedPages: createRole === 'ADMIN' ? createAllowedPages : undefined,
       };
 

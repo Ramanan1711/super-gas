@@ -355,11 +355,17 @@ export default function AdminExpensesPage() {
                   : 'App Submission',
               approvalStatus,
               paymentStatus:
-                c.paymentStatus === 'Paid' || c.paymentStatus === 'Paid in Full'
-                  ? typeof c.referenceNumber === 'string' && c.referenceNumber.trim()
-                    ? `Paid (${c.referenceNumber})`
-                    : 'Paid (Cash)'
-                  : 'Unpaid',
+                c.status === 'REJECTED' || c.paymentStatus === 'N/A'
+                  ? 'Disallowed'
+                  : c.paymentStatus === 'Paid' || c.paymentStatus === 'Paid in Full'
+                    ? typeof c.referenceNumber === 'string' && c.referenceNumber.toLowerCase().includes('upi')
+                      ? 'Reimbursed (UPI)'
+                      : typeof c.referenceNumber === 'string' && c.referenceNumber.toLowerCase().includes('bank')
+                        ? 'Reimbursed (Bank)'
+                        : typeof c.referenceNumber === 'string' && c.referenceNumber.trim()
+                          ? `Paid (${c.referenceNumber})`
+                          : 'Paid (Cash)'
+                    : 'Unpaid',
               type: expenseType,
               receiptUrl: c.receiptUrl || null,
             };

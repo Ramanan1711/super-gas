@@ -1572,7 +1572,7 @@ export default function AdminInventoryPage() {
                             <label className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                               Filled Cylinders Issued
                             </label>
-                            {quickIssueRows.length > 2 && (
+                            {quickIssueRows.length > 1 && (
                               <button
                                 type="button"
                                 onClick={() => handleRemoveQuickIssueRow(row.id)}

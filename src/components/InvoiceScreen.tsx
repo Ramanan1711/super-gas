@@ -122,7 +122,9 @@ export default function InvoiceScreen({
     : '0 Empty Cylinders Returned';
 
   const isPersistedReceipt =
-    selectedDelivery.status === 'DELIVERED' && Number(selectedDelivery.amount) > 0;
+    selectedDelivery.status === 'DELIVERED' &&
+    selectedDelivery.amount !== undefined &&
+    selectedDelivery.amount !== null;
 
   const computedSubtotal = selectedCategories.length > 0
     ? selectedCategories.reduce((sum, cat) => {

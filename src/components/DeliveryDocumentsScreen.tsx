@@ -356,7 +356,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
           {(() => {
             const aadhaarDoc = documents.find((d) => d.type === 'AADHAAR');
             const aadhaarNumber = aadhaarDoc?.docNumber || 'Not on file';
-            const aadhaarVerified = !aadhaarDoc || aadhaarDoc.status === 'VERIFIED';
+            const aadhaarVerified = aadhaarDoc?.status === 'VERIFIED';
             return (
               <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs space-y-3">
                 <div className="flex items-start justify-between">
@@ -373,9 +373,9 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>{aadhaarVerified ? 'Verified' : aadhaarDoc?.status}</span>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${aadhaarVerified ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-amber-50 text-amber-700 border-amber-200/80'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${aadhaarVerified ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                    <span>{aadhaarVerified ? 'Verified' : aadhaarDoc ? aadhaarDoc.status : 'Not Uploaded'}</span>
                   </span>
                 </div>
 
@@ -412,7 +412,7 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
           {(() => {
             const panDoc = documents.find((d) => d.type === 'PAN');
             const panNumber = panDoc?.docNumber || 'Not on file';
-            const panVerified = !panDoc || panDoc.status === 'VERIFIED';
+            const panVerified = panDoc?.status === 'VERIFIED';
             return (
               <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-2xs space-y-3">
                 <div className="flex items-start justify-between">
@@ -429,9 +429,9 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span>{panVerified ? 'Verified' : panDoc?.status}</span>
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold ${panVerified ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${panVerified ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                    <span>{panVerified ? 'Verified' : panDoc ? panDoc.status : 'Not Uploaded'}</span>
                   </span>
                 </div>
 
@@ -649,7 +649,11 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
               Vehicle Documents
             </h2>
             <span className="text-[10px] font-bold text-rose-600">
-              {pucUpdated ? 'All Cleared' : 'Action Required'}
+              {pucDoc?.status === 'VERIFIED'
+                ? 'All Cleared'
+                : pucUpdated || pucDoc?.status === 'PENDING_VERIFICATION'
+                  ? 'Pending Verification'
+                  : 'Action Required'}
             </span>
           </div>
 

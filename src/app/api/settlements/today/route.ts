@@ -32,8 +32,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     return notFoundResponse('Delivery partner');
   }
 
-  // Get today's settlement strictly by businessDate (UTC day)
-  const todayDate = new Date(new Date().toISOString().slice(0, 10));
+  // Get today's settlement strictly by IST businessDate
+  const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const todayDate = new Date(istDateStr);
   const settlement = await prisma.dailySettlement.findUnique({
     where: {
       businessDate_partnerId: {

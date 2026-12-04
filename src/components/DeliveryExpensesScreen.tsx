@@ -103,6 +103,15 @@ export default function DeliveryExpensesScreen() {
             hasReceipt: Boolean(c.receiptUrl),
             receiptUrl: c.receiptUrl || undefined,
             reviewedBy: c.reviewedBy?.name || undefined,
+            reviewTimestamp: c.reviewedAt
+              ? new Date(c.reviewedAt).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : undefined,
             adminRemarks: c.adminRemark || undefined,
             disbursedAmount: c.disbursedAmount !== undefined ? Number(c.disbursedAmount) : undefined,
             referenceNumber: c.referenceNumber || undefined,
@@ -177,6 +186,15 @@ export default function DeliveryExpensesScreen() {
               hasReceipt: Boolean(c.receiptUrl),
               receiptUrl: c.receiptUrl || undefined,
               reviewedBy: c.reviewedBy?.name || undefined,
+            reviewTimestamp: c.reviewedAt
+              ? new Date(c.reviewedAt).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : undefined,
               adminRemarks: c.adminRemark || undefined,
               disbursedAmount: c.disbursedAmount !== undefined ? Number(c.disbursedAmount) : undefined,
               referenceNumber: c.referenceNumber || undefined,
@@ -365,6 +383,7 @@ export default function DeliveryExpensesScreen() {
           vehicle: selectedClaimForDetail.vanInfo || assignedVehicle,
           description: selectedClaimForDetail.description || `${selectedClaimForDetail.category} expense claim`,
           reviewedBy: selectedClaimForDetail.reviewedBy,
+          reviewTimestamp: (selectedClaimForDetail as ExpenseClaim & { reviewTimestamp?: string }).reviewTimestamp,
           adminRemarks: selectedClaimForDetail.adminRemarks,
           disbursedAmount: selectedClaimForDetail.disbursedAmount,
           referenceUtr: selectedClaimForDetail.referenceNumber,

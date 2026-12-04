@@ -278,10 +278,61 @@ export default function AdminInvoicesPage({
         selectedBranch && selectedBranch !== 'ALL'
           ? `?branch=${encodeURIComponent(selectedBranch)}`
           : '';
-      const [res, driversRes] = await Promise.all([
+      const branchParam =
+        selectedBranch && selectedBranch !== 'ALL'
+          ? `&branch=${encodeURIComponent(selectedBranch)}`
+          : '';
+      const [res, driversRes, settleRes] = await Promise.all([
         fetch(`/api/admin/invoices${branchQuery}`),
         fetch(`/api/drivers${branchQuery}`),
+        fetch(`/api/settlements/history?partnerCode=ALL${branchParam}`),
       ]);
+      const settleJson = await settleRes.json().catch(() => null);
+      if (settleJson?.success && Array.isArray(settleJson.data?.settlements)) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const mapped: CashReconciliationRecord[] = settleJson.data.settlements.map((s: any) => ({
+          id: s.id,
+          reconciliationId: `REC-${s.id.slice(-6).toUpperCase()}`,
+          date: s.date,
+          partnerName: s.partnerName || 'Assigned Driver',
+          partnerCode: s.partnerCode || 'DP-003',
+          cashExpected: s.expectedAmount ?? s.cashExpected ?? 0,
+          cashReported: s.handedOverAmount ?? s.cashHandedOver ?? 0,
+          cashReceived: s.handedOverAmount ?? s.cashHandedOver ?? 0,
+          difference: (s.handedOverAmount ?? s.cashHandedOver ?? 0) - (s.expectedAmount ?? s.cashExpected ?? 0),
+          status:
+            s.rawStatus === 'VERIFIED' || s.status === 'Verified'
+              ? ('Verified' as const)
+              : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
+                ? ('Discrepancy Found' as const)
+                : ('Pending Verification' as const),
+          settlementRef: `#SET-${s.id.slice(-6).toUpperCase()}`,
+          vehicle: s.vehicleReg || 'Assigned Vehicle',
+          route: 'Madurai Route Beat',
+          timestamp: s.date,
+          depot: 'HQ Central Vault',
+          invoicesBatchText: `${s.deliveriesCount || 1} Deliveries`,
+          breakdown: [],
+          totalReportedCash: s.expectedAmount ?? s.cashExpected ?? 0,
+          cashCounted: s.handedOverAmount ?? s.cashHandedOver ?? 0,
+          shortfall: (s.expectedAmount ?? s.cashExpected ?? 0) - (s.handedOverAmount ?? s.cashHandedOver ?? 0),
+          discrepancyNotes: 'Handover record from live delivery cycle.',
+          cashierName: 'Admin S. Raman (Staff ID #8841)',
+          investigationSteps: [
+            {
+              title: 'Field Cash Dropped',
+              subtitle: `${s.date} • Gate Handover Point`,
+            },
+          ],
+          statusBadgeText:
+            s.rawStatus === 'VERIFIED' || s.status === 'Verified'
+              ? 'Audit Clearance Passed'
+              : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
+                ? 'Discrepancy Flagged'
+                : 'Pending Verification',
+        }));
+        setCashReconciliationsList(mapped);
+      }
       const driversJson = await driversRes.json().catch(() => null);
       if (driversJson?.success && Array.isArray(driversJson.data?.partners)) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -349,23 +400,13 @@ export default function AdminInvoicesPage({
         if (json?.success && json?.data) {
           if (Array.isArray(json.data.invoices)) {
             setInvoicesList(json.data.invoices);
-            if (json.data.invoices.length > 0) {
-              setInspectedInvoice(json.data.invoices[0]);
-              setSelectedInvoiceIds([json.data.invoices[0].id]);
-            } else {
-              setInspectedInvoice(null);
-              setSelectedInvoiceIds([]);
-            }
+            setInspectedInvoice(json.data.invoices[0] || null);
+            setSelectedInvoiceIds([]);
           }
           if (Array.isArray(json.data.payments)) {
             setPaymentsList(json.data.payments);
-            if (json.data.payments.length > 0) {
-              setInspectedPayment(json.data.payments[0]);
-              setSelectedPaymentIds([json.data.payments[0].id]);
-            } else {
-              setInspectedPayment(null);
-              setSelectedPaymentIds([]);
-            }
+            setInspectedPayment(json.data.payments[0] || null);
+            setSelectedPaymentIds([]);
           }
           if (Array.isArray(json.data.customerLedgers)) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -736,6 +777,7 @@ export default function AdminInvoicesPage({
       if (customerFilter !== 'All Customers') {
         if (customerFilter === 'Commercial' && !inv.category.includes('Commercial')) return false;
         if (customerFilter === 'Domestic' && inv.category !== 'Domestic') return false;
+        if (customerFilter === 'Industrial' && !inv.category.includes('Industrial')) return false;
       }
       return true;
     });

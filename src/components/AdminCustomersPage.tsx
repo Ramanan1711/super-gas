@@ -186,7 +186,7 @@ export default function AdminCustomersPage() {
         : '';
     async function loadCustomers() {
       try {
-        const res = await fetch(`/api/customers?limit=100${branchParam}`);
+        const res = await fetch(`/api/customers?limit=500${branchParam}`);
         if (!res.ok) return;
         const result = await res.json();
         if (!ignore && result.success && Array.isArray(result.data)) {
@@ -973,13 +973,17 @@ export default function AdminCustomersPage() {
                         {/* 7. Actions Column with Exact Action Pop up */}
                         <td className="py-4 text-center pr-6 relative">
                           {cust.deliveryPartner.isUnassigned ? (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenAssignModal(cust)}
-                              className="bg-[#A61017] hover:bg-red-800 active:scale-95 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
-                            >
-                              Assign Now
-                            </button>
+                            can('customers.manage') ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenAssignModal(cust)}
+                                className="bg-[#A61017] hover:bg-red-800 active:scale-95 text-white font-bold text-xs px-3.5 py-1.5 rounded-lg shadow-2xs transition cursor-pointer"
+                              >
+                                Assign Now
+                              </button>
+                            ) : (
+                              <span className="text-xs text-slate-400 font-medium">—</span>
+                            )
                           ) : (
                             <div className="relative inline-block text-left">
                               <button
@@ -1479,77 +1483,87 @@ export default function AdminCustomersPage() {
               </button>
 
               {/* 2. Edit Customer */}
-              <button
-                type="button"
-                onClick={() => {
-                  handleOpenEditModal(activeCustomer);
-                  setActiveActionMenuId(null);
-                  setActiveCustomer(null);
-                  setActionMenuPos(null);
-                }}
-                className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 transition cursor-pointer text-left group"
-              >
-                <Pencil className="w-5 h-5 text-slate-900 stroke-[1.8] shrink-0" />
-                <span className="text-[13.5px] font-medium text-slate-900">
-                  Edit Customer
-                </span>
-              </button>
+              {can('customers.manage') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleOpenEditModal(activeCustomer);
+                    setActiveActionMenuId(null);
+                    setActiveCustomer(null);
+                    setActionMenuPos(null);
+                  }}
+                  className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 transition cursor-pointer text-left group"
+                >
+                  <Pencil className="w-5 h-5 text-slate-900 stroke-[1.8] shrink-0" />
+                  <span className="text-[13.5px] font-medium text-slate-900">
+                    Edit Customer
+                  </span>
+                </button>
+              )}
 
               {/* 3. Reassign Partner */}
-              <button
-                type="button"
-                onClick={() => {
-                  handleOpenAssignModal(activeCustomer);
-                  setActiveActionMenuId(null);
-                  setActiveCustomer(null);
-                  setActionMenuPos(null);
-                }}
-                className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 transition cursor-pointer text-left group"
-              >
-                <ArrowLeftRight className="w-5 h-5 text-slate-900 stroke-[1.8] shrink-0" />
-                <span className="text-[13.5px] font-medium text-slate-900">
-                  Reassign Partner
-                </span>
-              </button>
+              {can('customers.manage') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleOpenAssignModal(activeCustomer);
+                    setActiveActionMenuId(null);
+                    setActiveCustomer(null);
+                    setActionMenuPos(null);
+                  }}
+                  className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 transition cursor-pointer text-left group"
+                >
+                  <ArrowLeftRight className="w-5 h-5 text-slate-900 stroke-[1.8] shrink-0" />
+                  <span className="text-[13.5px] font-medium text-slate-900">
+                    Reassign Partner
+                  </span>
+                </button>
+              )}
 
               {/* 4. View Customer Ledger */}
-              <button
-                type="button"
-                onClick={() => {
-                  setViewLedgerCustomer(activeCustomer);
-                  setActiveActionMenuId(null);
-                  setActiveCustomer(null);
-                  setActionMenuPos(null);
-                }}
-                className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 transition cursor-pointer text-left group"
-              >
-                <FileText className="w-5 h-5 text-slate-900 stroke-[1.8] shrink-0" />
-                <span className="text-[13.5px] font-medium text-slate-900">
-                  View Customer Ledger
-                </span>
-              </button>
+              {can('customers.ledger') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewLedgerCustomer(activeCustomer);
+                    setActiveActionMenuId(null);
+                    setActiveCustomer(null);
+                    setActionMenuPos(null);
+                  }}
+                  className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-slate-50 transition cursor-pointer text-left group"
+                >
+                  <FileText className="w-5 h-5 text-slate-900 stroke-[1.8] shrink-0" />
+                  <span className="text-[13.5px] font-medium text-slate-900">
+                    View Customer Ledger
+                  </span>
+                </button>
+              )}
 
               {/* Horizontal Divider */}
-              <div className="border-b border-slate-100 my-1.5 mx-1" />
+              {can('customers.manage') && (
+                <>
+                  <div className="border-b border-slate-100 my-1.5 mx-1" />
 
-              {/* 5. Deactivate Customer */}
-              <button
-                type="button"
-                onClick={() => {
-                  handleToggleCustomerStatus(activeCustomer.id);
-                  setActiveActionMenuId(null);
-                  setActiveCustomer(null);
-                  setActionMenuPos(null);
-                }}
-                className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-red-50/60 transition cursor-pointer text-left group"
-              >
-                <Ban className="w-5 h-5 text-[#E81B24] stroke-[1.8] shrink-0" />
-                <span className="text-[13.5px] font-medium text-[#E81B24]">
-                  {activeCustomer.statusDot === 'green'
-                    ? 'Deactivate Customer'
-                    : 'Activate Customer'}
-                </span>
-              </button>
+                  {/* 5. Deactivate Customer */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleToggleCustomerStatus(activeCustomer.id);
+                      setActiveActionMenuId(null);
+                      setActiveCustomer(null);
+                      setActionMenuPos(null);
+                    }}
+                    className="w-full flex items-center gap-3.5 px-3 py-2.5 rounded-xl hover:bg-red-50/60 transition cursor-pointer text-left group"
+                  >
+                    <Ban className="w-5 h-5 text-[#E81B24] stroke-[1.8] shrink-0" />
+                    <span className="text-[13.5px] font-medium text-[#E81B24]">
+                      {activeCustomer.statusDot === 'green'
+                        ? 'Deactivate Customer'
+                        : 'Activate Customer'}
+                    </span>
+                  </button>
+                </>
+              )}
             </div>
           </>,
           document.body

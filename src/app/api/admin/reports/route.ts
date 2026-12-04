@@ -359,9 +359,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       ? custInvoices.reduce((sum: number, inv) => sum + Number(inv.paidAmount), 0)
       : custDeliveries.filter((d) => d.status === 'DELIVERED').reduce((sum: number, d) => sum + Number(d.amount), 0);
 
-    const balance = custInvoices.length
-      ? custInvoices.reduce((sum: number, inv) => sum + Number(inv.balanceDue), 0)
-      : Number(c.currentBalance || 0) || Math.max(0, invoiced - paid);
+    const balance = Math.max(0, Number(c.currentBalance || 0));
 
     const holdingCylinders = custDeliveries
       .filter((d: { status: string }) => d.status === 'DELIVERED')

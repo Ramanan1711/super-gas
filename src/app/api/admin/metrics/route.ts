@@ -190,7 +190,6 @@ export const GET = withApiHandler(async (req: NextRequest) => {
           take: 1,
         },
       },
-      take: 10,
     }),
   ]);
 

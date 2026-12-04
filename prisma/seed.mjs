@@ -105,7 +105,7 @@ async function main() {
 
   await prisma.user.upsert({
     where: { phone: "+919800000001" },
-    update: { passwordHash: defaultSeedPasswordHash },
+    update: {},
     create: {
       phone: "+919800000001",
       email: "superadmin@supergas.in",
@@ -118,7 +118,7 @@ async function main() {
 
   const depotAdmin = await prisma.user.upsert({
     where: { phone: "+919800000002" },
-    update: { passwordHash: defaultSeedPasswordHash },
+    update: {},
     create: {
       phone: "+919800000002",
       email: "admin.raman@supergas.in",
@@ -131,7 +131,7 @@ async function main() {
 
   const driverUser = await prisma.user.upsert({
     where: { phone: "+919787654321" },
-    update: { passwordHash: defaultSeedPasswordHash },
+    update: {},
     create: {
       phone: "+919787654321",
       email: "sureshbabu@gmail.com",
@@ -284,13 +284,13 @@ async function main() {
 
   const prod47 = await prisma.cylinderProduct.upsert({
     where: { code: "47.5KG_IND" },
-    update: { unitPrice: 4250 },
+    update: { unitPrice: 4200 },
     create: {
       code: "47.5KG_IND",
       label: "47.5kg Industrial",
       weightKg: 47.5,
       tareWeightKg: 36.0,
-      unitPrice: 4250.0,
+      unitPrice: 4200.0,
       isActive: true,
     },
   });
@@ -310,13 +310,13 @@ async function main() {
 
   await prisma.cylinderProduct.upsert({
     where: { code: "14.2KG_DOM" },
-    update: { unitPrice: 950 },
+    update: { unitPrice: 850 },
     create: {
       code: "14.2KG_DOM",
       label: "14.2kg Domestic",
       weightKg: 14.2,
       tareWeightKg: 15.0,
-      unitPrice: 950.0,
+      unitPrice: 850.0,
       isActive: true,
     },
   });
@@ -929,7 +929,7 @@ async function main() {
 
   const tvlUser = await prisma.user.upsert({
     where: { phone: "+919842100011" },
-    update: { passwordHash: defaultSeedPasswordHash },
+    update: {},
     create: {
       phone: "+919842100011",
       email: "karthik.tvl@supergas.in",
@@ -942,7 +942,7 @@ async function main() {
 
   const tksUser = await prisma.user.upsert({
     where: { phone: "+919842100022" },
-    update: { passwordHash: defaultSeedPasswordHash },
+    update: {},
     create: {
       phone: "+919842100022",
       email: "muthu.tks@supergas.in",

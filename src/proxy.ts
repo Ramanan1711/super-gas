@@ -114,6 +114,6 @@ export const config = {
      * - static files (.png, .jpg, .svg, .ico, etc.)
      * - uploads
      */
-    '/((?!api/(?!admin)|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|uploads|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!api/(?!admin)|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|uploads).*)',
   ],
 };
