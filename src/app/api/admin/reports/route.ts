@@ -193,6 +193,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     expenseClaims,
     paymentTransactions,
     completedTaskItems,
+    deliveryTasks,
   ] = await Promise.all([
     prisma.customer.findMany({
       where: customerBranchWhere,
@@ -271,10 +272,23 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         product: { select: { code: true, label: true } },
       },
     }).catch(() => []),
+    prisma.deliveryTask.findMany({
+      where: {
+        ...(dateFilter ? { createdAt: dateFilter } : {}),
+        ...(customerBranchWhere ? { customer: customerBranchWhere } : {}),
+      },
+      include: {
+        customer: { select: { id: true, name: true, customerCode: true } },
+        items: { include: { product: { select: { label: true, code: true } } } },
+        invoice: { include: { payments: { select: { paymentMethod: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+    }).catch(() => []),
   ]);
 
   type CustomerRow = (typeof customers)[number];
   type DeliveryRow = (typeof deliveries)[number];
+  type DeliveryTaskRow = (typeof deliveryTasks)[number];
   type InvoiceRow = (typeof invoices)[number];
   type ExpenseRow = (typeof expenseClaims)[number];
   type InventoryRow = (typeof depotInventory)[number];
@@ -285,10 +299,19 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   // TAB 1: OVERALL BRANCH REPORT AGGREGATIONS
   // ==========================================
   const totalCustomers = customers.length;
-  const completedDeliveries = deliveries.filter((d: DeliveryRow) => d.status === 'DELIVERED').length;
-  const pendingDeliveries = deliveries.filter((d: DeliveryRow) => d.status === 'PENDING').length;
-  const cancelledDeliveries = deliveries.filter((d: DeliveryRow) => d.status === 'CANCELLED').length;
-  const totalDeliveries = deliveries.length;
+  const completedDeliveries =
+    deliveryTasks.length > 0
+      ? deliveryTasks.filter((t: DeliveryTaskRow) => t.status === 'COMPLETED').length
+      : deliveries.filter((d: DeliveryRow) => d.status === 'DELIVERED').length;
+  const pendingDeliveries =
+    deliveryTasks.length > 0
+      ? deliveryTasks.filter((t: DeliveryTaskRow) => t.status === 'PENDING').length
+      : deliveries.filter((d: DeliveryRow) => d.status === 'PENDING').length;
+  const cancelledDeliveries =
+    deliveryTasks.length > 0
+      ? deliveryTasks.filter((t: DeliveryTaskRow) => t.status === 'CANCELLED' || t.status === 'RESCHEDULED').length
+      : deliveries.filter((d: DeliveryRow) => d.status === 'CANCELLED').length;
+  const totalDeliveries = deliveryTasks.length > 0 ? deliveryTasks.length : deliveries.length;
 
   let totalInvoicedAmount = 0;
   let totalPaidAmount = 0;
@@ -692,23 +715,37 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       });
     });
 
-    deliveries.forEach((d: DeliveryRow) => {
-      const hour = new Date(d.createdAt).getHours();
-      const slot =
-        trendDays.find((_, idx) => {
-          const nextHour = hours[idx + 1] || 24;
-          return hour >= hours[idx] && hour < nextHour;
-        }) || trendDays[trendDays.length - 1];
+    if (deliveryTasks.length > 0) {
+      deliveryTasks.forEach((t: DeliveryTaskRow) => {
+        const hour = new Date(t.createdAt).getHours();
+        const slot =
+          trendDays.find((_, idx) => {
+            const nextHour = hours[idx + 1] || 24;
+            return hour >= hours[idx] && hour < nextHour;
+          }) || trendDays[trendDays.length - 1];
+        slot.deliveries += 1;
+        if (t.status === 'COMPLETED') slot.completed += 1;
+        slot.emptyCollected += (t.items || []).reduce((s, it) => s + (it.emptyCollected || 0), 0);
+      });
+    } else {
+      deliveries.forEach((d: DeliveryRow) => {
+        const hour = new Date(d.createdAt).getHours();
+        const slot =
+          trendDays.find((_, idx) => {
+            const nextHour = hours[idx + 1] || 24;
+            return hour >= hours[idx] && hour < nextHour;
+          }) || trendDays[trendDays.length - 1];
 
-      const amt = Number(d.amount);
-      slot.deliveries += 1;
-      if (d.status === 'DELIVERED') slot.completed += 1;
-      slot.emptyCollected += d.emptyCollected || 0;
-      if (invoices.length === 0) {
-        slot.invoiced += amt;
-        if (d.paymentStatus === 'PAID') slot.collected += amt;
-      }
-    });
+        const amt = Number(d.amount);
+        slot.deliveries += 1;
+        if (d.status === 'DELIVERED') slot.completed += 1;
+        slot.emptyCollected += d.emptyCollected || 0;
+        if (invoices.length === 0) {
+          slot.invoiced += amt;
+          if (d.paymentStatus === 'PAID') slot.collected += amt;
+        }
+      });
+    }
 
     invoices.forEach((inv: InvoiceRow) => {
       const hour = new Date(inv.createdAt).getHours();
@@ -737,20 +774,32 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       });
     }
 
-    deliveries.forEach((d: DeliveryRow) => {
-      const key = new Date(d.createdAt).toISOString().slice(0, 10);
-      const slot = trendDays.find((t) => t.key === key);
-      if (slot) {
-        const amt = Number(d.amount);
-        slot.deliveries += 1;
-        if (d.status === 'DELIVERED') slot.completed += 1;
-        slot.emptyCollected += d.emptyCollected || 0;
-        if (invoices.length === 0) {
-          slot.invoiced += amt;
-          if (d.paymentStatus === 'PAID') slot.collected += amt;
+    if (deliveryTasks.length > 0) {
+      deliveryTasks.forEach((t: DeliveryTaskRow) => {
+        const key = new Date(t.createdAt).toISOString().slice(0, 10);
+        const slot = trendDays.find((td) => td.key === key);
+        if (slot) {
+          slot.deliveries += 1;
+          if (t.status === 'COMPLETED') slot.completed += 1;
+          slot.emptyCollected += (t.items || []).reduce((s, it) => s + (it.emptyCollected || 0), 0);
         }
-      }
-    });
+      });
+    } else {
+      deliveries.forEach((d: DeliveryRow) => {
+        const key = new Date(d.createdAt).toISOString().slice(0, 10);
+        const slot = trendDays.find((t) => t.key === key);
+        if (slot) {
+          const amt = Number(d.amount);
+          slot.deliveries += 1;
+          if (d.status === 'DELIVERED') slot.completed += 1;
+          slot.emptyCollected += d.emptyCollected || 0;
+          if (invoices.length === 0) {
+            slot.invoiced += amt;
+            if (d.paymentStatus === 'PAID') slot.collected += amt;
+          }
+        }
+      });
+    }
 
     invoices.forEach((inv: InvoiceRow) => {
       const key = new Date(inv.createdAt).toISOString().slice(0, 10);
@@ -885,19 +934,36 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         totalEmptyCollected,
       },
       cylinderSpecDeliveryMap,
-      recentDeliveries: deliveries.slice(0, 500).map((d: DeliveryRow) => ({
-        id: d.id,
-        date: new Date(d.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
-        customerName: d.customer?.name || 'Customer',
-        customerCode: d.customer?.customerCode || 'CUS-001',
-        cylinderType: d.cylinderType,
-        quantity: d.quantity,
-        emptyCollected: d.emptyCollected || 0,
-        amount: Number(d.amount),
-        paymentMethod: d.paymentMethod,
-        paymentStatus: d.paymentStatus,
-        status: d.status,
-      })),
+      recentDeliveries:
+        deliveryTasks.length > 0
+          ? deliveryTasks.slice(0, 500).map((t: DeliveryTaskRow) => ({
+              id: t.id,
+              date: new Date(t.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+              customerName: t.customer?.name || 'Customer',
+              customerCode: t.customer?.customerCode || 'CUS-001',
+              cylinderType:
+                t.items?.map((it) => `${it.filledDelivered}x ${it.product?.label || it.product?.code || 'Cylinder'}`).join(', ') ||
+                'LPG Cylinder',
+              quantity: (t.items || []).reduce((s, it) => s + (it.filledDelivered || 0), 0),
+              emptyCollected: (t.items || []).reduce((s, it) => s + (it.emptyCollected || 0), 0),
+              amount: Number(t.invoice?.totalAmount ?? (t.items || []).reduce((s, it) => s + Number(it.totalPrice || 0), 0)),
+              paymentMethod: t.invoice?.payments?.[0]?.paymentMethod || 'CASH',
+              paymentStatus: t.invoice?.paymentStatus || (t.status === 'COMPLETED' ? 'PAID' : 'PENDING'),
+              status: t.status === 'COMPLETED' ? 'DELIVERED' : t.status,
+            }))
+          : deliveries.slice(0, 500).map((d: DeliveryRow) => ({
+              id: d.id,
+              date: new Date(d.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+              customerName: d.customer?.name || 'Customer',
+              customerCode: d.customer?.customerCode || 'CUS-001',
+              cylinderType: d.cylinderType,
+              quantity: d.quantity,
+              emptyCollected: d.emptyCollected || 0,
+              amount: Number(d.amount),
+              paymentMethod: d.paymentMethod,
+              paymentStatus: d.paymentStatus,
+              status: d.status,
+            })),
     },
     invoiceReports: {
       metrics: {

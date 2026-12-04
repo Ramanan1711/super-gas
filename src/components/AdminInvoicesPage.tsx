@@ -272,6 +272,53 @@ export default function AdminInvoicesPage({
 
   const [partnerOptions, setPartnerOptions] = useState<Array<{ code: string; name: string }>>([]);
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mapSettlementToCashRecord = (s: any): CashReconciliationRecord => ({
+    id: s.id,
+    reconciliationId: `CASH-${s.id.slice(-6).toUpperCase()}`,
+    collectionDate: s.date,
+    partnerName: s.partnerName || 'Delivery Partner',
+    partnerCode: s.partnerCode || '—',
+    partnerInitials: (s.partnerName || 'DP').slice(0, 2).toUpperCase(),
+    partnerAvatarBg: 'bg-slate-100',
+    partnerAvatarText: 'text-slate-700',
+    cashReported: s.expectedAmount ?? s.cashExpected ?? 0,
+    cashReceived: s.handedOverAmount ?? s.cashHandedOver ?? 0,
+    difference:
+      (s.handedOverAmount ?? s.cashHandedOver ?? 0) - (s.expectedAmount ?? s.cashExpected ?? 0),
+    status:
+      s.rawStatus === 'VERIFIED' || s.status === 'Verified'
+        ? ('Verified' as const)
+        : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
+          ? ('Discrepancy Found' as const)
+          : ('Pending Verification' as const),
+    settlementRef: `#SET-${s.id.slice(-6).toUpperCase()}`,
+    vehicle: s.vehicleReg || 'Assigned Vehicle',
+    route: 'Madurai Route Beat',
+    timestamp: s.date,
+    depot: 'HQ Central Vault',
+    invoicesBatchText: `${s.deliveriesCount || 1} Deliveries`,
+    breakdown: [],
+    totalReportedCash: s.expectedAmount ?? s.cashExpected ?? 0,
+    cashCounted: s.handedOverAmount ?? s.cashHandedOver ?? 0,
+    shortfall:
+      (s.expectedAmount ?? s.cashExpected ?? 0) - (s.handedOverAmount ?? s.cashHandedOver ?? 0),
+    discrepancyNotes: 'Handover record from live delivery cycle.',
+    cashierName: 'Admin S. Raman (Staff ID #8841)',
+    investigationSteps: [
+      {
+        title: 'Field Cash Dropped',
+        subtitle: `${s.date} • Gate Handover Point`,
+      },
+    ],
+    statusBadgeText:
+      s.rawStatus === 'VERIFIED' || s.status === 'Verified'
+        ? 'Audit Clearance Passed'
+        : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
+          ? 'Discrepancy Flagged'
+          : 'Pending Verification',
+  });
+
   const reloadInvoicesData = async () => {
     try {
       const branchQuery =
@@ -289,49 +336,11 @@ export default function AdminInvoicesPage({
       ]);
       const settleJson = await settleRes.json().catch(() => null);
       if (settleJson?.success && Array.isArray(settleJson.data?.settlements)) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const mapped: CashReconciliationRecord[] = settleJson.data.settlements.map((s: any) => ({
-          id: s.id,
-          reconciliationId: `REC-${s.id.slice(-6).toUpperCase()}`,
-          date: s.date,
-          partnerName: s.partnerName || 'Assigned Driver',
-          partnerCode: s.partnerCode || 'DP-003',
-          cashExpected: s.expectedAmount ?? s.cashExpected ?? 0,
-          cashReported: s.handedOverAmount ?? s.cashHandedOver ?? 0,
-          cashReceived: s.handedOverAmount ?? s.cashHandedOver ?? 0,
-          difference: (s.handedOverAmount ?? s.cashHandedOver ?? 0) - (s.expectedAmount ?? s.cashExpected ?? 0),
-          status:
-            s.rawStatus === 'VERIFIED' || s.status === 'Verified'
-              ? ('Verified' as const)
-              : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
-                ? ('Discrepancy Found' as const)
-                : ('Pending Verification' as const),
-          settlementRef: `#SET-${s.id.slice(-6).toUpperCase()}`,
-          vehicle: s.vehicleReg || 'Assigned Vehicle',
-          route: 'Madurai Route Beat',
-          timestamp: s.date,
-          depot: 'HQ Central Vault',
-          invoicesBatchText: `${s.deliveriesCount || 1} Deliveries`,
-          breakdown: [],
-          totalReportedCash: s.expectedAmount ?? s.cashExpected ?? 0,
-          cashCounted: s.handedOverAmount ?? s.cashHandedOver ?? 0,
-          shortfall: (s.expectedAmount ?? s.cashExpected ?? 0) - (s.handedOverAmount ?? s.cashHandedOver ?? 0),
-          discrepancyNotes: 'Handover record from live delivery cycle.',
-          cashierName: 'Admin S. Raman (Staff ID #8841)',
-          investigationSteps: [
-            {
-              title: 'Field Cash Dropped',
-              subtitle: `${s.date} • Gate Handover Point`,
-            },
-          ],
-          statusBadgeText:
-            s.rawStatus === 'VERIFIED' || s.status === 'Verified'
-              ? 'Audit Clearance Passed'
-              : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
-                ? 'Discrepancy Flagged'
-                : 'Pending Verification',
-        }));
+        const mapped = settleJson.data.settlements.map(mapSettlementToCashRecord);
         setCashReconciliationsList(mapped);
+        setInspectedCashRecord((prev) =>
+          prev ? mapped.find((m: CashReconciliationRecord) => m.id === prev.id) || mapped[0] || null : mapped[0] || null
+        );
       }
       const driversJson = await driversRes.json().catch(() => null);
       if (driversJson?.success && Array.isArray(driversJson.data?.partners)) {
@@ -453,50 +462,7 @@ export default function AdminInvoicesPage({
           ? json.data
           : [];
         if (json?.success) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const mapped: CashReconciliationRecord[] = rawList.map((s: any) => ({
-            id: s.id,
-            reconciliationId: `CASH-${s.id.slice(-6).toUpperCase()}`,
-            collectionDate: s.date,
-            partnerName: s.partnerName || 'Delivery Partner',
-            partnerCode: s.partnerCode || '—',
-            partnerInitials: (s.partnerName || 'DP').slice(0, 2).toUpperCase(),
-            partnerAvatarBg: 'bg-slate-100',
-            partnerAvatarText: 'text-slate-700',
-            cashReported: s.expectedAmount ?? s.cashExpected ?? 0,
-            cashReceived: s.handedOverAmount ?? s.cashHandedOver ?? 0,
-            difference: (s.handedOverAmount ?? s.cashHandedOver ?? 0) - (s.expectedAmount ?? s.cashExpected ?? 0),
-            status:
-              s.rawStatus === 'VERIFIED' || s.status === 'Verified'
-                ? ('Verified' as const)
-                : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
-                  ? ('Discrepancy Found' as const)
-                  : ('Pending Verification' as const),
-            settlementRef: `#SET-${s.id.slice(-6).toUpperCase()}`,
-            vehicle: s.vehicleReg || 'Assigned Vehicle',
-            route: 'Madurai Route Beat',
-            timestamp: s.date,
-            depot: 'HQ Central Vault',
-            invoicesBatchText: `${s.deliveriesCount || 1} Deliveries`,
-            breakdown: [],
-            totalReportedCash: s.expectedAmount ?? s.cashExpected ?? 0,
-            cashCounted: s.handedOverAmount ?? s.cashHandedOver ?? 0,
-            shortfall: (s.expectedAmount ?? s.cashExpected ?? 0) - (s.handedOverAmount ?? s.cashHandedOver ?? 0),
-            discrepancyNotes: 'Handover record from live delivery cycle.',
-            cashierName: 'Admin S. Raman (Staff ID #8841)',
-            investigationSteps: [
-              {
-                title: 'Field Cash Dropped',
-                subtitle: `${s.date} • Gate Handover Point`,
-              },
-            ],
-            statusBadgeText:
-              s.rawStatus === 'VERIFIED' || s.status === 'Verified'
-                ? 'Audit Clearance Passed'
-                : s.rawStatus === 'DIFFERENCE_FOUND' || s.status === 'Discrepancy Found'
-                  ? 'Discrepancy Flagged'
-                  : 'Pending Verification',
-          }));
+          const mapped: CashReconciliationRecord[] = rawList.map(mapSettlementToCashRecord);
           setCashReconciliationsList(mapped);
           setInspectedCashRecord(mapped.length > 0 ? mapped[0] : null);
         }

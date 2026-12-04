@@ -134,37 +134,53 @@ export default function CustomersTabScreen({
   }, [allCustomers, searchQuery]);
 
   // Handle Delivery action
-  const handleDeliveryClick = (cust: CustomerItem) => {
+  const handleDeliveryClick = async (cust: CustomerItem) => {
     if (cust.matchedDelivery) {
       onStartDelivery(cust.matchedDelivery);
-    } else {
-      const fallbackDelivery: Delivery = {
-        id: cust.id,
-        customerId: cust.id,
-        customer: {
-          id: cust.id,
-          name: cust.name,
-          phone: cust.phone,
-          address: cust.address,
-          type: cust.type,
-          customerType: cust.customerType,
-          customerCode: cust.code,
-          currentBalance: cust.currentBalance ?? 0,
-        },
-        status: 'PENDING',
-        cylinderType: cust.cylinderType,
-        quantity: cust.quantity,
-        emptyCollected: 0,
-        amount: cust.amount,
-        paymentMethod: 'CASH',
-        paymentStatus: 'PENDING',
-        notes: null,
-        deliveredAt: null,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      onStartDelivery(fallbackDelivery);
+      return;
     }
+
+    let resolvedBalance = cust.currentBalance ?? 0;
+    if (resolvedBalance <= 0) {
+      try {
+        const res = await fetch(`/api/deliveries/history?customerId=${encodeURIComponent(cust.id)}`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.success && json?.data?.customerOutstandingBalance !== undefined) {
+            resolvedBalance = Math.max(0, Number(json.data.customerOutstandingBalance || 0));
+          }
+        }
+      } catch {
+        // ignore lookup failure and use fallback balance
+      }
+    }
+
+    const fallbackDelivery: Delivery = {
+      id: cust.id,
+      customerId: cust.id,
+      customer: {
+        id: cust.id,
+        name: cust.name,
+        phone: cust.phone,
+        address: cust.address,
+        type: cust.type,
+        customerType: cust.customerType,
+        customerCode: cust.code,
+        currentBalance: resolvedBalance,
+      },
+      status: 'PENDING',
+      cylinderType: cust.cylinderType,
+      quantity: cust.quantity,
+      emptyCollected: 0,
+      amount: cust.amount,
+      paymentMethod: 'CASH',
+      paymentStatus: 'PENDING',
+      notes: null,
+      deliveredAt: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    onStartDelivery(fallbackDelivery);
   };
 
   if (selectedCustomerForDetail) {

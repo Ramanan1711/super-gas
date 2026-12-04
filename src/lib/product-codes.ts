@@ -1,6 +1,7 @@
 export interface DeliveryPricingConfig {
   cylinder19kgCommercial: number;
   cylinder47kgIndustrial: number;
+  cylinder25kgCommercial?: number;
   cylinder14kgDomestic: number;
   cylinder5kgMiniCommercial: number;
   commercialGstPercent: number;
@@ -10,6 +11,7 @@ export interface DeliveryPricingConfig {
 export const DEFAULT_DELIVERY_PRICING: DeliveryPricingConfig = {
   cylinder19kgCommercial: 1850.0,
   cylinder47kgIndustrial: 4200.0,
+  cylinder25kgCommercial: 2450.0,
   cylinder14kgDomestic: 850.0,
   cylinder5kgMiniCommercial: 620.0,
   commercialGstPercent: 18,
@@ -54,6 +56,7 @@ export function getCategoryUnitPrice(
 ): number {
   const lower = cylinderType.toLowerCase();
   if (lower.includes('47')) return pricing.cylinder47kgIndustrial;
+  if (lower.includes('25')) return pricing.cylinder25kgCommercial ?? 2450.0;
   if (lower.includes('19')) return pricing.cylinder19kgCommercial;
   if (lower.includes('5kg') || lower.includes('5 kg') || lower.startsWith('5') || lower.includes('mini')) {
     return pricing.cylinder5kgMiniCommercial;
