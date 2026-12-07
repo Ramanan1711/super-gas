@@ -15,9 +15,17 @@ import {
 import type { Delivery } from './DeliveryScreen';
 import {
   DEFAULT_DELIVERY_PRICING,
+  getCanonicalProductCode,
   getCategoryUnitPrice,
   type DeliveryPricingConfig,
 } from '@/lib/product-codes';
+
+interface VehicleStockEntry {
+  label: string;
+  productCode?: string;
+  filled: number;
+  empty: number;
+}
 
 interface CustomerDeliveryScreenProps {
   selectedDelivery: Delivery;
@@ -30,6 +38,7 @@ interface CustomerDeliveryScreenProps {
   emptyCollectedCounts: Record<string, number>;
   onUpdateEmptyCount: (category: string, delta: number) => void;
   pricing?: DeliveryPricingConfig;
+  vehicleStocks?: VehicleStockEntry[];
   onBack: () => void;
   onContinue: () => void;
   onReschedule?: (reason: string) => Promise<void> | void;
@@ -47,6 +56,7 @@ export default function CustomerDeliveryScreen({
   emptyCollectedCounts,
   onUpdateEmptyCount,
   pricing = DEFAULT_DELIVERY_PRICING,
+  vehicleStocks = [],
   onBack,
   onContinue,
   onReschedule,
@@ -67,6 +77,15 @@ export default function CustomerDeliveryScreen({
   const pendingEmptyCount =
     selectedDelivery.customer.pendingEmptyHolding ??
     (isDomestic ? 0 : (selectedDelivery.emptyCollected ?? 0));
+
+  const getAvailableFilled = (category: string): number | null => {
+    if (!vehicleStocks || vehicleStocks.length === 0) return null;
+    const canon = getCanonicalProductCode(category);
+    const match = vehicleStocks.find(
+      (s) => getCanonicalProductCode(s.productCode || s.label) === canon
+    );
+    return match ? match.filled : 0;
+  };
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
@@ -178,6 +197,10 @@ export default function CustomerDeliveryScreen({
                 };
                 const category = item.name;
                 const isChecked = selectedCategories.includes(category);
+                const availFilled = getAvailableFilled(category);
+                const currentQty = categoryQuantities[category] ?? 1;
+                const isOutOfStock = availFilled !== null && availFilled <= 0;
+                const isAtMaxStock = availFilled !== null && currentQty >= availFilled;
                 return (
                   <div
                     key={category}
@@ -186,8 +209,11 @@ export default function CustomerDeliveryScreen({
                     {/* Checkbox & Category Label */}
                     <button
                       type="button"
+                      disabled={isOutOfStock && !isChecked}
                       onClick={() => onToggleCategory(category)}
-                      className="flex items-center gap-3.5 text-left cursor-pointer group select-none"
+                      className={`flex items-center gap-3.5 text-left group select-none ${
+                        isOutOfStock && !isChecked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                      }`}
                     >
                       <div
                         className={`w-5 h-5 rounded-[4px] border-2 flex items-center justify-center transition-colors ${
@@ -198,13 +224,24 @@ export default function CustomerDeliveryScreen({
                       >
                         {isChecked && <Check className="w-3.5 h-3.5 stroke-[3] text-white" />}
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm sm:text-[15px] font-bold text-slate-900 tracking-wide">
                           {category}
                         </span>
                         <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
                           {item.price}
                         </span>
+                        {availFilled !== null && (
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              availFilled > 0
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80'
+                                : 'bg-rose-50 text-rose-600 border border-rose-200/80'
+                            }`}
+                          >
+                            {availFilled} in van
+                          </span>
+                        )}
                       </div>
                     </button>
 
@@ -226,18 +263,19 @@ export default function CustomerDeliveryScreen({
 
                         {/* Quantity Number */}
                         <span className="font-extrabold text-slate-900 text-sm sm:text-base min-w-[22px] text-center">
-                          {categoryQuantities[category] ?? 1}
+                          {currentQty}
                         </span>
 
                         {/* Increment (+) Button */}
                         <button
                           type="button"
+                          disabled={isAtMaxStock}
                           aria-label={`Increase ${category} quantity`}
                           onClick={(e) => {
                             e.stopPropagation();
                             onUpdateCategoryQuantity(category, 1);
                           }}
-                          className="w-7 h-7 rounded-lg bg-[#E81B24] hover:bg-red-700 active:scale-95 shadow-xs flex items-center justify-center text-white transition cursor-pointer"
+                          className="w-7 h-7 rounded-lg bg-[#E81B24] hover:bg-red-700 disabled:bg-slate-300 disabled:cursor-not-allowed active:scale-95 shadow-xs flex items-center justify-center text-white transition cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5 stroke-[3]" />
                         </button>

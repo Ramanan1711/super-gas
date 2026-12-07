@@ -131,7 +131,7 @@ export default function DeliveryScreen({
   // Cylinder custody stock on van (matching live DB)
   const [filledStock, setFilledStock] = useState(0);
   const [emptyStock, setEmptyStock] = useState(0);
-  const [vehicleStocks, setVehicleStocks] = useState<Array<{ label: string; filled: number; empty: number }>>([]);
+  const [vehicleStocks, setVehicleStocks] = useState<Array<{ label: string; productCode?: string; filled: number; empty: number }>>([]);
   const [showCylinderDetails, setShowCylinderDetails] = useState(false);
   const [fleetControls, setFleetControls] = useState({
     emptyCylinderAuditRequired: true,
@@ -173,6 +173,7 @@ export default function DeliveryScreen({
               setVehicleStocks(
                 invData.data.stocks.map((s: { label?: string; productCode?: string; filled?: number; empty?: number }) => ({
                   label: s.label || s.productCode || 'LPG Cylinder',
+                  productCode: s.productCode,
                   filled: Number(s.filled || 0),
                   empty: Number(s.empty || 0),
                 }))
@@ -230,12 +231,23 @@ export default function DeliveryScreen({
     }
   };
 
-  // Update category quantity
+  // Update category quantity (clamped to available vehicle filled stock when loaded)
   const updateCategoryQuantity = (category: string, delta: number) => {
-    setCategoryQuantities((prev) => ({
-      ...prev,
-      [category]: Math.max(1, (prev[category] ?? 1) + delta),
-    }));
+    const canon = getCanonicalProductCode(category);
+    const stockMatch =
+      vehicleStocks.length > 0
+        ? vehicleStocks.find((s) => getCanonicalProductCode(s.productCode || s.label) === canon)
+        : undefined;
+    const maxAllowed =
+      vehicleStocks.length > 0 ? Math.max(0, stockMatch?.filled ?? 0) : Infinity;
+
+    setCategoryQuantities((prev) => {
+      const next = Math.max(1, (prev[category] ?? 1) + delta);
+      if (delta > 0 && Number.isFinite(maxAllowed) && next > maxAllowed) {
+        return { ...prev, [category]: Math.max(1, maxAllowed) };
+      }
+      return { ...prev, [category]: next };
+    });
   };
 
   // Update empty cylinder count
@@ -565,6 +577,7 @@ export default function DeliveryScreen({
             emptyCollectedCounts={emptyCollectedCounts}
             onUpdateEmptyCount={updateEmptyCount}
             pricing={commercialPricing}
+            vehicleStocks={vehicleStocks}
             onBack={() => {
               if (step === 'EMPTY_COLLECTION') {
                 setStep('CATEGORY');
