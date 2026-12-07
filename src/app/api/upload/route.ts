@@ -88,9 +88,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   // 3. Determine file extension and sanitize
   const originalName = file.name || `upload${allowedExtension}`;
   const extFromName = path.extname(originalName).toLowerCase();
-  const finalExt = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'].includes(extFromName)
-    ? extFromName
-    : allowedExtension;
+  const finalExt =
+    mimeType === 'image/jpeg' && extFromName === '.jpeg' ? '.jpeg' : allowedExtension;
 
   // 4. Generate unique, collision-proof filename
   const timestamp = Date.now();

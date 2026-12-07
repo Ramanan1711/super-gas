@@ -35,7 +35,9 @@ export default function PaymentScreen({
   getInitials,
 }: PaymentScreenProps) {
   const customerIndex = deliveries.findIndex((d) => d.id === selectedDelivery.id);
-  const customerCode = `CUS-${String(customerIndex >= 0 ? customerIndex + 124 : 124).padStart(5, '0')}`;
+  const customerCode =
+    selectedDelivery.customer.customerCode ||
+    `CUS-${String(customerIndex >= 0 ? customerIndex + 124 : 124).padStart(5, '0')}`;
 
   // Current invoice number
   const now = new Date();

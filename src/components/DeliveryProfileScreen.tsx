@@ -217,15 +217,16 @@ export default function DeliveryProfileScreen({ onBack }: DeliveryProfileScreenP
   const saveProfileToServer = async () => {
     setIsSaving(true);
     try {
-      const fullAddress = `${addressLine1}, ${addressLine2}`.replace(/,\s*,/g, ',').trim();
+      const fullAddress = [addressLine1.trim(), addressLine2.trim()].filter(Boolean).join(', ');
+      const cleanBloodGroup = bloodGroup.trim();
       const res = await fetch('/api/drivers/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: primaryPhone.trim(),
           altPhone: altPhone.trim() || null,
-          address: fullAddress,
-          bloodGroup: bloodGroup.trim(),
+          ...(fullAddress.length >= 5 ? { address: fullAddress } : {}),
+          ...(cleanBloodGroup && cleanBloodGroup !== '—' ? { bloodGroup: cleanBloodGroup } : {}),
         }),
       });
 

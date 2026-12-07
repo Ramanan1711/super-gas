@@ -78,6 +78,7 @@ export default function AdminSettlementsPage() {
   const [branchFilter, setBranchFilter] = useState('All Branches');
   const [statusFilter, setStatusFilter] = useState('Status: All');
   const [currentPage, setCurrentPage] = useState(1);
+  const [datePeriodFilter, setDatePeriodFilter] = useState<'ALL' | 'TODAY'>('ALL');
 
   // Chart Controls
   const [timeRange, setTimeRange] = useState<'7D' | '30D' | '3M' | '6M'>('30D');
@@ -95,7 +96,22 @@ export default function AdminSettlementsPage() {
 
   // Filtered records
   const filteredRecords = useMemo(() => {
+    const todayLabel = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
     return ledgerRecords.filter((rec) => {
+      if (datePeriodFilter === 'TODAY') {
+        const dt = rec.dateTime || '';
+        const matchesToday =
+          dt.includes(todayLabel) ||
+          dt.includes(todayIso) ||
+          dt.toLowerCase().includes('today') ||
+          dt.toLowerCase().includes('just now');
+        if (!matchesToday) return false;
+      }
       // Header Search filter
       if (headerSearch.trim()) {
         const q = headerSearch.toLowerCase();
@@ -144,7 +160,7 @@ export default function AdminSettlementsPage() {
 
       return true;
     });
-  }, [ledgerRecords, headerSearch, tableSearch, typeFilter, categoryFilter, branchFilter, statusFilter]);
+  }, [ledgerRecords, datePeriodFilter, headerSearch, tableSearch, typeFilter, categoryFilter, branchFilter, statusFilter]);
 
   const handleResetFilters = () => {
     setHeaderSearch('');
@@ -338,8 +354,8 @@ export default function AdminSettlementsPage() {
       if (rec.auditStatus === 'Pending Audit') {
         pendingCount++;
         pendingAmount += rec.amount;
-        if (rec.classification === 'Expense' && !isDailySettlement) pendingOpexCount++;
-        else pendingCapexCount++;
+        if (rec.classification === 'Investment') pendingCapexCount++;
+        else pendingOpexCount++;
       }
     });
 
@@ -633,12 +649,21 @@ export default function AdminSettlementsPage() {
               {/* Date Button */}
               <button
                 type="button"
-                onClick={() => triggerToast('Statement Period: Today')}
-                className="bg-white border border-slate-200/90 hover:bg-slate-50 text-slate-700 font-semibold text-xs px-3.5 py-2 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
+                onClick={() => {
+                  const next = datePeriodFilter === 'ALL' ? 'TODAY' : 'ALL';
+                  setDatePeriodFilter(next);
+                  setCurrentPage(1);
+                  triggerToast(next === 'TODAY' ? 'Filtered to Today' : 'Showing All Dates');
+                }}
+                className={`border font-semibold text-xs px-3.5 py-2 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer ${
+                  datePeriodFilter === 'TODAY'
+                    ? 'bg-red-50 border-red-200 text-[#BC0118]'
+                    : 'bg-white border-slate-200/90 hover:bg-slate-50 text-slate-700'
+                }`}
               >
-                <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                <span>Today</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <Calendar className="w-3.5 h-3.5" />
+                <span>{datePeriodFilter === 'TODAY' ? 'Today (Active)' : 'All Dates'}</span>
+                <ChevronDown className="w-3.5 h-3.5 opacity-60" />
               </button>
 
               {/* Status Select */}

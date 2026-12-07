@@ -467,10 +467,23 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalFilledDelivered = 0;
   let totalEmptyCollected = 0;
   const cylinderSpecDeliveryMap: Record<string, number> = {
+    '5kg': 0,
     '14.2kg': 0,
     '19kg': 0,
+    '25kg': 0,
     '32.5kg': 0,
     '47.5kg': 0,
+  };
+
+  const resolveSpecKey = (raw: string): keyof typeof cylinderSpecDeliveryMap => {
+    const lower = raw.toLowerCase();
+    if (lower.includes('25')) return '25kg';
+    if (lower.includes('14')) return '14.2kg';
+    if (lower.includes('19')) return '19kg';
+    if (lower.includes('32')) return '32.5kg';
+    if (lower.includes('47')) return '47.5kg';
+    if (lower.includes('5')) return '5kg';
+    return '19kg';
   };
 
   if (completedTaskItems.length > 0) {
@@ -480,12 +493,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       totalFilledDelivered += q;
       totalEmptyCollected += e;
 
-      const typeKey = `${item.product?.code || ''} ${item.product?.label || ''}`.toLowerCase();
-      if (typeKey.includes('14')) cylinderSpecDeliveryMap['14.2kg'] += q;
-      else if (typeKey.includes('19')) cylinderSpecDeliveryMap['19kg'] += q;
-      else if (typeKey.includes('32')) cylinderSpecDeliveryMap['32.5kg'] += q;
-      else if (typeKey.includes('47')) cylinderSpecDeliveryMap['47.5kg'] += q;
-      else cylinderSpecDeliveryMap['19kg'] += q;
+      const spec = resolveSpecKey(`${item.product?.code || ''} ${item.product?.label || ''}`);
+      cylinderSpecDeliveryMap[spec] += q;
     });
   } else if (deliveryProductAgg.length > 0) {
     deliveryProductAgg.forEach((agg: { cylinderType: string; _sum: { quantity?: number | null; emptyCollected?: number | null } }) => {
@@ -494,12 +503,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       totalFilledDelivered += q;
       totalEmptyCollected += e;
 
-      const typeKey = agg.cylinderType.toLowerCase();
-      if (typeKey.includes('14')) cylinderSpecDeliveryMap['14.2kg'] += q;
-      else if (typeKey.includes('19')) cylinderSpecDeliveryMap['19kg'] += q;
-      else if (typeKey.includes('32')) cylinderSpecDeliveryMap['32.5kg'] += q;
-      else if (typeKey.includes('47')) cylinderSpecDeliveryMap['47.5kg'] += q;
-      else cylinderSpecDeliveryMap['19kg'] += q;
+      const spec = resolveSpecKey(agg.cylinderType);
+      cylinderSpecDeliveryMap[spec] += q;
     });
   } else {
     deliveries.forEach((d: DeliveryRow) => {
@@ -507,12 +512,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         totalFilledDelivered += d.quantity;
         totalEmptyCollected += d.emptyCollected || 0;
 
-        const typeKey = d.cylinderType.toLowerCase();
-        if (typeKey.includes('14')) cylinderSpecDeliveryMap['14.2kg'] += d.quantity;
-        else if (typeKey.includes('19')) cylinderSpecDeliveryMap['19kg'] += d.quantity;
-        else if (typeKey.includes('32')) cylinderSpecDeliveryMap['32.5kg'] += d.quantity;
-        else if (typeKey.includes('47')) cylinderSpecDeliveryMap['47.5kg'] += d.quantity;
-        else cylinderSpecDeliveryMap['19kg'] += d.quantity;
+        const spec = resolveSpecKey(d.cylinderType);
+        cylinderSpecDeliveryMap[spec] += d.quantity;
       }
     });
   }
@@ -585,8 +586,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   let totalDepotDamaged = 0;
 
   const inventoryBySpec: Record<string, { label: string; filled: number; empty: number; damaged: number; reorderLevel: number }> = {
+    '5kg': { label: '5 KG Mini / Domestic', filled: 0, empty: 0, damaged: 0, reorderLevel: 40 },
     '14.2kg': { label: '14.2 KG Domestic', filled: 0, empty: 0, damaged: 0, reorderLevel: 100 },
     '19kg': { label: '19 KG Commercial', filled: 0, empty: 0, damaged: 0, reorderLevel: 80 },
+    '25kg': { label: '25 KG Commercial', filled: 0, empty: 0, damaged: 0, reorderLevel: 30 },
     '32.5kg': { label: '32.5 KG Industrial', filled: 0, empty: 0, damaged: 0, reorderLevel: 25 },
     '47.5kg': { label: '47.5 KG Heavy Duty', filled: 0, empty: 0, damaged: 0, reorderLevel: 15 },
   };
@@ -596,24 +599,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     totalDepotEmpty += inv.emptyCount;
     totalDepotDamaged += inv.damagedCount;
 
-    const code = (inv.product?.code || '').toLowerCase();
-    if (code.includes('14')) {
-      inventoryBySpec['14.2kg'].filled += inv.filledCount;
-      inventoryBySpec['14.2kg'].empty += inv.emptyCount;
-      inventoryBySpec['14.2kg'].damaged += inv.damagedCount;
-    } else if (code.includes('19')) {
-      inventoryBySpec['19kg'].filled += inv.filledCount;
-      inventoryBySpec['19kg'].empty += inv.emptyCount;
-      inventoryBySpec['19kg'].damaged += inv.damagedCount;
-    } else if (code.includes('32')) {
-      inventoryBySpec['32.5kg'].filled += inv.filledCount;
-      inventoryBySpec['32.5kg'].empty += inv.emptyCount;
-      inventoryBySpec['32.5kg'].damaged += inv.damagedCount;
-    } else if (code.includes('47')) {
-      inventoryBySpec['47.5kg'].filled += inv.filledCount;
-      inventoryBySpec['47.5kg'].empty += inv.emptyCount;
-      inventoryBySpec['47.5kg'].damaged += inv.damagedCount;
-    }
+    const spec = resolveSpecKey(`${inv.product?.code || ''} ${inv.product?.label || ''}`);
+    inventoryBySpec[spec].filled += inv.filledCount;
+    inventoryBySpec[spec].empty += inv.emptyCount;
+    inventoryBySpec[spec].damaged += inv.damagedCount;
   });
 
   // ==========================================
@@ -965,7 +954,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       metrics: {
         totalCustomers,
         totalSecurityDeposits,
-        totalReceivables: realReceivables,
+        totalReceivables: totalCustomerReceivables,
         commercialCount: customers.filter((c: CustomerRow) => (c.type || c.customerType || '').toLowerCase().includes('com')).length,
         domesticCount: customers.filter((c: CustomerRow) => (c.type || c.customerType || '').toLowerCase().includes('dom')).length,
       },

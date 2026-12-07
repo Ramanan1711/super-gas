@@ -17,7 +17,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     whereClause.customerId = customerId;
   } else if (filter && filter !== 'All') {
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+    const startOfToday = new Date(new Date(istDateStr).getTime() - 5.5 * 60 * 60 * 1000);
     if (filter === 'Today') {
       whereClause.deliveredAt = { gte: startOfToday };
     } else if (filter === 'Yesterday') {

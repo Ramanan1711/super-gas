@@ -507,12 +507,28 @@ export default function ExpenseDetailsScreen({
             </div>
             <div className="w-full h-56 bg-slate-100 rounded-xl flex items-center justify-center border border-slate-200 overflow-hidden">
               {expense.receiptUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={expense.receiptUrl}
-                  alt={expense.fileName || 'Expense Receipt'}
-                  className="w-full h-full object-contain"
-                />
+                expense.receiptUrl.startsWith('data:application/pdf') ||
+                expense.receiptUrl.toLowerCase().includes('.pdf') ? (
+                  <div className="text-center p-4 space-y-2">
+                    <Receipt className="w-12 h-12 text-rose-600 mx-auto" />
+                    <p className="text-xs font-bold text-slate-800">{expense.fileName || 'PDF Receipt'}</p>
+                    <a
+                      href={expense.receiptUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
+                    >
+                      Open PDF Receipt
+                    </a>
+                  </div>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={expense.receiptUrl}
+                    alt={expense.fileName || 'Expense Receipt'}
+                    className="w-full h-full object-contain"
+                  />
+                )
               ) : (
                 <div className="text-center p-4">
                   <Receipt className="w-12 h-12 text-slate-400 mx-auto mb-2" />

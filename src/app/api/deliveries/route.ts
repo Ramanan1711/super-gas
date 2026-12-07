@@ -52,8 +52,8 @@ export async function GET(req: NextRequest) {
       nextDay.setDate(nextDay.getDate() + 1);
       taskWhere.createdAt = { gte: d, lt: nextDay };
     } else if (!statusParam) {
-      const startOfToday = new Date();
-      startOfToday.setHours(0, 0, 0, 0);
+      const istDateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      const startOfToday = new Date(new Date(istDateStr).getTime() - 5.5 * 60 * 60 * 1000);
       taskWhere.OR = [
         { status: 'PENDING' },
         { createdAt: { gte: startOfToday } },
@@ -195,8 +195,8 @@ export async function GET(req: NextRequest) {
         .reduce((sum, d) => sum + (d.emptyCollected || 0), 0);
 
       const scopePartnerId = tasks[0]?.trip?.partnerId;
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
+      const istTodayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      const todayStart = new Date(new Date(istTodayStr).getTime() - 5.5 * 60 * 60 * 1000);
       const todayPayments = scopePartnerId
         ? await prisma.paymentTransaction.findMany({
             where: {

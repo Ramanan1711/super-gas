@@ -41,6 +41,7 @@ interface CustomerRecord {
   badgeType?: 'B2B' | 'COMMERCIAL';
   phone: string;
   address: string;
+  notes?: string;
   deliveryPartner: {
     name: string;
     code: string;
@@ -117,6 +118,7 @@ function mapDbCustomerToRecord(dbCust: any): CustomerRecord {
     balanceSubtext: isSettled ? 'Settled' : '1 invoice due',
     isSettled,
     isOverdue: balance > 0,
+    notes: dbCust.notes || '',
     statusDot: String(dbCust.notes || '').includes('[INACTIVE]') ? 'grey' : 'green',
   };
 }
@@ -460,12 +462,20 @@ export default function AdminCustomersPage() {
     if (!target) return;
     const nextStatus: 'green' | 'grey' = target.statusDot === 'green' ? 'grey' : 'green';
 
+    const cleanNotes = (target.notes || '').replace(/\s*\[INACTIVE\]\s*/g, '').trim();
+    const nextNotes =
+      nextStatus === 'grey'
+        ? cleanNotes
+          ? `${cleanNotes} [INACTIVE]`
+          : '[INACTIVE]'
+        : cleanNotes;
+
     try {
       const res = await fetch(`/api/customers/${customerId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          notes: nextStatus === 'grey' ? '[INACTIVE]' : '',
+          notes: nextNotes,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -474,7 +484,7 @@ export default function AdminCustomersPage() {
       }
 
       setCustomerList((prev) =>
-        prev.map((c) => (c.id === customerId ? { ...c, statusDot: nextStatus } : c))
+        prev.map((c) => (c.id === customerId ? { ...c, statusDot: nextStatus, notes: nextNotes } : c))
       );
       setActionToast(
         nextStatus === 'grey'

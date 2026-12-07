@@ -386,6 +386,8 @@ export default function DeliveryExpensesScreen() {
           reviewTimestamp: (selectedClaimForDetail as ExpenseClaim & { reviewTimestamp?: string }).reviewTimestamp,
           adminRemarks: selectedClaimForDetail.adminRemarks,
           disbursedAmount: selectedClaimForDetail.disbursedAmount,
+          disbursementMode: selectedClaimForDetail.paymentStatus,
+          paymentTimestamp: (selectedClaimForDetail as ExpenseClaim & { reviewTimestamp?: string }).reviewTimestamp,
           referenceUtr: selectedClaimForDetail.referenceNumber,
           receiptUrl: selectedClaimForDetail.receiptUrl,
           fileName: selectedClaimForDetail.receiptUrl
@@ -892,13 +894,17 @@ export default function DeliveryExpensesScreen() {
                 {receiptPreview ? (
                   /* Uploaded State (State 2 in design): Square thumbnail with remove x button */
                   <div className="relative inline-block mt-0.5">
-                    <div className="w-16 h-16 rounded-md bg-slate-300 overflow-hidden flex items-center justify-center border border-slate-300 shadow-2xs">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={receiptPreview}
-                        alt="Receipt preview"
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="w-16 h-16 rounded-md bg-slate-200 overflow-hidden flex items-center justify-center border border-slate-300 shadow-2xs">
+                      {receiptPreview.startsWith('data:application/pdf') || selectedFile?.type === 'application/pdf' ? (
+                        <span className="text-[11px] font-black text-rose-700">PDF</span>
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={receiptPreview}
+                          alt="Receipt preview"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                     </div>
                     <button
                       type="button"

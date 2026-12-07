@@ -260,7 +260,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   const totalRevenue = Number(invoiceAgg._sum.totalAmount ?? invoiceAgg._sum.paidAmount ?? 0);
   const todayInvoicesCount = invoiceAgg._count.id ?? 0;
-  const todayCollection = Number(todaySettlement._sum.cashHandedOver ?? 0);
+  const todayCollection =
+    Number(todaySettlement._sum.cashHandedOver ?? 0) + Number(digitalPaymentsAgg._sum.amount ?? 0);
   const activeVehicles = totalVehicles;
 
   // Build live chart series for Today (6 x 4h slots), 7 Days, and 30 Days (5 x 6-day buckets)

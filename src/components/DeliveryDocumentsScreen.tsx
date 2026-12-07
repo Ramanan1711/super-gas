@@ -1068,16 +1068,43 @@ export default function DeliveryDocumentsScreen({ onBack }: DeliveryDocumentsScr
               </button>
             </div>
 
-            <div className="bg-[#F0F3FF] rounded-2xl p-4 text-center space-y-2">
-              <ShieldCheck className="w-12 h-12 text-emerald-600 mx-auto" />
-              <p className="text-xs font-bold text-slate-900">{selectedDocPreview.refNumber}</p>
-              <p className="text-[11px] text-slate-500">{selectedDocPreview.issuedBy}</p>
-              <div className="pt-2 border-t border-slate-200/60">
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
-                  {selectedDocPreview.validity}
-                </span>
+            {selectedDocPreview.fileUrl ? (
+              selectedDocPreview.fileUrl.toLowerCase().includes('.pdf') ||
+              selectedDocPreview.fileUrl.startsWith('data:application/pdf') ? (
+                <div className="bg-[#F0F3FF] rounded-2xl p-4 text-center space-y-2">
+                  <ShieldCheck className="w-10 h-10 text-emerald-600 mx-auto" />
+                  <p className="text-xs font-bold text-slate-900">{selectedDocPreview.refNumber}</p>
+                  <a
+                    href={selectedDocPreview.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold"
+                  >
+                    Open PDF Document
+                  </a>
+                </div>
+              ) : (
+                <div className="w-full h-48 bg-slate-100 rounded-2xl overflow-hidden border border-slate-200 flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={selectedDocPreview.fileUrl}
+                    alt={selectedDocPreview.title}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              )
+            ) : (
+              <div className="bg-[#F0F3FF] rounded-2xl p-4 text-center space-y-2">
+                <ShieldCheck className="w-12 h-12 text-emerald-600 mx-auto" />
+                <p className="text-xs font-bold text-slate-900">{selectedDocPreview.refNumber}</p>
+                <p className="text-[11px] text-slate-500">{selectedDocPreview.issuedBy}</p>
+                <div className="pt-2 border-t border-slate-200/60">
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
+                    {selectedDocPreview.validity}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               type="button"

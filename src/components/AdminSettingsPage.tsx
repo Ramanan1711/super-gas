@@ -241,12 +241,23 @@ export default function AdminSettingsPage() {
       const canUsers = hasPageAccess(viewerRole, viewerAllowedPages, 'settings.users');
       const canAgency = hasPageAccess(viewerRole, viewerAllowedPages, 'settings.agency');
 
-      const [usersRes, settingsRes] = await Promise.all([
+      const [usersRes, settingsRes, branchesRes] = await Promise.all([
         canUsers ? fetch('/api/admin/users') : Promise.resolve(null),
         canAgency || viewerRole === 'SUPER_ADMIN'
           ? fetch('/api/admin/settings')
           : Promise.resolve(null),
+        canAgency || canUsers || viewerRole === 'SUPER_ADMIN'
+          ? fetch('/api/admin/branches')
+          : Promise.resolve(null),
       ]);
+
+      if (!isCancelled?.() && branchesRes?.ok) {
+        const bJson = await branchesRes.json();
+        if (bJson.success && Array.isArray(bJson.data?.branches)) {
+          setDepotsList(bJson.data.branches);
+          setSelectedDepotId((prev) => prev || bJson.data.branches[0]?.id || '');
+        }
+      }
 
       if (!isCancelled?.() && usersRes?.ok) {
         const json = await usersRes.json();
@@ -2023,7 +2034,14 @@ export default function AdminSettingsPage() {
                         <label className="text-slate-600 font-bold block mb-1">Assigned Depot</label>
                         <select
                           value={selectedDepotId}
-                          onChange={(e) => setSelectedDepotId(e.target.value)}
+                          onChange={(e) => {
+                            const nextDepot = e.target.value;
+                            setSelectedDepotId(nextDepot);
+                            const matchingVeh = vehiclesList.find(
+                              (v) => !nextDepot || !v.depotId || v.depotId === nextDepot
+                            );
+                            setSelectedVehicleId(matchingVeh?.id || '');
+                          }}
                           className="w-full bg-white border border-blue-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800"
                         >
                           {depotsList.map((depot) => (
