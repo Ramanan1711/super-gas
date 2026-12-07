@@ -134,7 +134,6 @@ export default function AdminDeliveryPartnersPage({
   const [onboardGrantAppAccess, setOnboardGrantAppAccess] = useState(true);
   const [onboardSendOtpSms, setOnboardSendOtpSms] = useState(true);
   const [onboardIndemnityBond, setOnboardIndemnityBond] = useState(true);
-  const [onboardCashLimit, setOnboardCashLimit] = useState('50,000');
 
   const dobInputRef = useRef<HTMLInputElement>(null);
   const effectiveDateInputRef = useRef<HTMLInputElement>(null);
@@ -154,8 +153,7 @@ export default function AdminDeliveryPartnersPage({
       onboardEffectiveDate.trim().length > 0 &&
       onboardPlateNumber.trim().length > 0 &&
       Number(onboardCustodyLimit) > 0;
-    const hasCompliance =
-      onboardIndemnityBond && onboardCashLimit.replace(/\D/g, '').length > 0;
+    const hasCompliance = onboardIndemnityBond;
 
     return [
       {
@@ -179,7 +177,7 @@ export default function AdminDeliveryPartnersPage({
       {
         id: 'compliance',
         title: '4. App Access & Security Bond',
-        subtitle: 'Indemnity bond on file & daily cash holding limit',
+        subtitle: 'Indemnity bond on file & terminal access',
         ready: hasCompliance,
       },
     ];
@@ -194,7 +192,6 @@ export default function AdminDeliveryPartnersPage({
     onboardPlateNumber,
     onboardCustodyLimit,
     onboardIndemnityBond,
-    onboardCashLimit,
   ]);
 
   const completedClearanceSteps = clearanceSteps.filter((s) => s.ready).length;
@@ -326,7 +323,6 @@ export default function AdminDeliveryPartnersPage({
         if (d.onboardPlateNumber) setOnboardPlateNumber(d.onboardPlateNumber);
         if (d.onboardCustodyLimit) setOnboardCustodyLimit(d.onboardCustodyLimit);
         if (d.onboardHandoverDock) setOnboardHandoverDock(d.onboardHandoverDock);
-        if (d.onboardCashLimit) setOnboardCashLimit(d.onboardCashLimit);
       } catch {
         // ignore invalid draft JSON
       }
@@ -480,7 +476,6 @@ export default function AdminDeliveryPartnersPage({
           handoverDock: onboardHandoverDock || undefined,
           grantAppAccess: onboardGrantAppAccess,
           indemnityBond: onboardIndemnityBond,
-          cashLimit: onboardCashLimit || undefined,
           photoUrl: onboardPhotoUrl || undefined,
           ...(selectedBranch !== 'ALL' ? { branch: selectedBranch } : {}),
         }),
@@ -1378,32 +1373,6 @@ export default function AdminDeliveryPartnersPage({
                         </div>
                       </div>
 
-                      {/* Cash limit */}
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="text-xs font-bold text-slate-900">
-                            Daily Cash Holding &amp; Collection Limit *
-                          </label>
-                          <span className="text-[11px] text-slate-400 font-medium">
-                            Mandatory runaway depot cash ringfence threshold if exceeded
-                          </span>
-                        </div>
-                        <div className="relative flex items-center">
-                          <span className="absolute left-4 text-xs font-bold text-slate-600">
-                            ₹ (INR)
-                          </span>
-                          <input
-                            type="text"
-                            value={onboardCashLimit}
-                            onChange={(e) => setOnboardCashLimit(e.target.value)}
-                            placeholder="50,000"
-                            className="w-full bg-[#F1F4FA] rounded-2xl pl-16 pr-5 py-3.5 text-sm sm:text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500/20"
-                          />
-                        </div>
-                        <span className="text-[11px] text-slate-400 font-medium block mt-1">
-                          Driver terminal locks customer cash payment acceptance once balance reaches ₹50,000 until counter cash/UPI settlement.
-                        </span>
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -1455,7 +1424,6 @@ export default function AdminDeliveryPartnersPage({
                             onboardPlateNumber,
                             onboardCustodyLimit,
                             onboardHandoverDock,
-                            onboardCashLimit,
                           })
                         );
                       } catch {

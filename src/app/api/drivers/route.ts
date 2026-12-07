@@ -523,7 +523,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         partnerId: newPartner.id,
         type: 'INDEMNITY_BOND',
         title: 'Partner Indemnity Bond',
-        docNumber: body.cashLimit ? `LIMIT-${String(body.cashLimit).trim()}` : 'SIGNED',
+        docNumber: 'SIGNED',
         status: 'PENDING_VERIFICATION',
         remarks: body.handoverDock ? `Handover Dock: ${String(body.handoverDock).trim()}` : null,
       });
