@@ -36,7 +36,12 @@ export default function AdminAuthGuard() {
           const requiredKey = getPageKeyForPath(pathname || '/admin');
           if (!hasPageAccess(role, allowedPages, requiredKey)) {
             const fallback = getFirstAllowedAdminPath(role, allowedPages);
-            router.replace(fallback || '/?access_denied=admin');
+            if (fallback) {
+              router.replace(fallback);
+            } else {
+              await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+              router.replace('/login?reason=session_expired&access_denied=admin');
+            }
           }
         }
       })

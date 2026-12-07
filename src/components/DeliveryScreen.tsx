@@ -425,12 +425,56 @@ export default function DeliveryScreen({
           (d) => d.id === selectedDelivery.id && d.status === 'PENDING'
         );
         const createdTaskId = resultJson?.data?.task?.id || selectedDelivery.id;
+        const targetCustomerId = selectedDelivery.customerId;
+        const priorCustBalance = Number(
+          (selectedDelivery.customer as { currentBalance?: number }).currentBalance || 0
+        );
+        const nextCustomerBalance = Math.max(
+          0,
+          Math.round((priorCustBalance + completedPatch.amount - finalAmount) * 100) / 100
+        );
         setDeliveries((prev) => {
-          const exists = prev.some((d) => d.id === selectedDelivery.id);
-          if (exists) {
-            return prev.map((d) => (d.id === selectedDelivery.id ? { ...d, ...completedPatch } : d));
+          let fifoBudget = finalAmount;
+          const updated = prev.map((d) => {
+            if (d.id === selectedDelivery.id) {
+              return {
+                ...d,
+                ...completedPatch,
+                customer: { ...d.customer, currentBalance: nextCustomerBalance },
+              };
+            }
+            if (d.customerId === targetCustomerId) {
+              const updatedCustomer = { ...d.customer, currentBalance: nextCustomerBalance };
+              if (d.status === 'DELIVERED' && d.paymentStatus !== 'PAID' && fifoBudget > 0) {
+                const alreadyPaid = Number((d as Delivery & { paidAmount?: number }).paidAmount || 0);
+                const due = Math.max(0, Number(d.amount || 0) - alreadyPaid);
+                const applied = Math.min(fifoBudget, due);
+                fifoBudget = Math.round((fifoBudget - applied) * 100) / 100;
+                const newPaid = alreadyPaid + applied;
+                const newStatus = newPaid >= Number(d.amount || 0) ? 'PAID' : 'PARTIAL';
+                return {
+                  ...d,
+                  paidAmount: newPaid,
+                  paymentStatus: newStatus,
+                  customer: updatedCustomer,
+                };
+              }
+              return { ...d, customer: updatedCustomer };
+            }
+            return d;
+          });
+          if (updated.some((d) => d.id === selectedDelivery.id)) {
+            return updated;
           }
-          return [{ ...selectedDelivery, ...completedPatch, id: createdTaskId }, ...prev];
+          return [
+            {
+              ...selectedDelivery,
+              ...completedPatch,
+              id: createdTaskId,
+              customer: { ...selectedDelivery.customer, currentBalance: nextCustomerBalance },
+            },
+            ...updated,
+          ];
         });
         setSelectedDelivery((prev) => (prev ? { ...prev, ...completedPatch, id: createdTaskId } : null));
 

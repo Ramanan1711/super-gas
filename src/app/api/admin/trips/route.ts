@@ -319,6 +319,10 @@ export const PATCH = withApiHandler(async (req: NextRequest) => {
 
   const existing = await prisma.deliveryTrip.findUnique({
     where: { id: body.tripId },
+    include: {
+      partner: { select: { depotId: true } },
+      vehicle: { select: { depotId: true } },
+    },
   });
   if (!existing) {
     return notFoundResponse('DeliveryTrip');
@@ -433,8 +437,15 @@ export const PATCH = withApiHandler(async (req: NextRequest) => {
         },
         include: { items: true },
       });
-      const depotId = loadLogs[0]?.depotId;
-      if (depotId) {
+      const depotId = loadLogs[0]?.depotId || existing.vehicle?.depotId || existing.partner?.depotId;
+      const otherVehicleTrips = await tx.deliveryTrip.count({
+        where: {
+          vehicleId: existing.vehicleId,
+          id: { not: existing.id },
+          status: 'IN_PROGRESS',
+        },
+      });
+      if (depotId && otherVehicleTrips === 0) {
         const vehicleStocks = await tx.vehicleInventory.findMany({
           where: { vehicleId: existing.vehicleId, filledCount: { gt: 0 } },
         });

@@ -266,6 +266,7 @@ export async function GET(req: NextRequest) {
 
     // 2. For delivery partners or driver-scoped queries, do not leak global legacy deliveries
     if (auth.user.role === 'DELIVERY_PARTNER' || driverCode) {
+      const settings = await getAgencySettings();
       return NextResponse.json({
         stats: {
           totalDeliveries: 0,
@@ -278,6 +279,19 @@ export async function GET(req: NextRequest) {
           onlineCollected: 0,
         },
         deliveries: [],
+        fleetControls: {
+          emptyCylinderAuditRequired: settings.fleetControls.emptyCylinderAuditRequired,
+          mandatorySignaturePod: settings.fleetControls.mandatorySignaturePod,
+        },
+        commercialPricing: {
+          cylinder19kgCommercial: settings.commercialPricing.cylinder19kgCommercial,
+          cylinder25kgCommercial: settings.commercialPricing.cylinder25kgCommercial ?? 2450.0,
+          cylinder47kgIndustrial: settings.commercialPricing.cylinder47kgIndustrial,
+          cylinder14kgDomestic: settings.commercialPricing.cylinder14kgDomestic,
+          cylinder5kgMiniCommercial: settings.commercialPricing.cylinder5kgMiniCommercial,
+          commercialGstPercent: settings.commercialPricing.commercialGstPercent,
+          domesticGstPercent: settings.commercialPricing.domesticGstPercent,
+        },
       });
     }
 

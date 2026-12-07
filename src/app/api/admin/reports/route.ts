@@ -194,6 +194,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     paymentTransactions,
     completedTaskItems,
     deliveryTasks,
+    vehicleInventory,
+    allCompletedTaskItems,
   ] = await Promise.all([
     prisma.customer.findMany({
       where: customerBranchWhere,
@@ -284,6 +286,23 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       },
       orderBy: { createdAt: 'desc' },
     }).catch(() => []),
+    prisma.vehicleInventory.findMany({
+      where: selectedDepot ? { vehicle: { depotId: selectedDepot.id } } : undefined,
+      select: { filledCount: true, emptyCount: true, damagedCount: true },
+    }).catch(() => []),
+    prisma.deliveryItem.findMany({
+      where: {
+        task: {
+          status: 'COMPLETED',
+          ...(customerBranchWhere ? { customer: customerBranchWhere } : {}),
+        },
+      },
+      select: {
+        filledDelivered: true,
+        emptyCollected: true,
+        task: { select: { customerId: true } },
+      },
+    }).catch(() => []),
   ]);
 
   type CustomerRow = (typeof customers)[number];
@@ -367,6 +386,23 @@ export const GET = withApiHandler(async (req: NextRequest) => {
   // ==========================================
   // TAB 2: CUSTOMER REPORTS BREAKDOWN
   // ==========================================
+  const taskHoldingByCustomer = new Map<string, number>();
+  for (const item of allCompletedTaskItems) {
+    const cid = item.task.customerId;
+    taskHoldingByCustomer.set(
+      cid,
+      (taskHoldingByCustomer.get(cid) || 0) + (item.filledDelivered - item.emptyCollected)
+    );
+  }
+  let totalCustomerHolding = 0;
+  for (const net of taskHoldingByCustomer.values()) {
+    totalCustomerHolding += Math.max(0, net);
+  }
+  const totalVehicleCylinders = vehicleInventory.reduce(
+    (sum, v) => sum + (v.filledCount || 0) + (v.emptyCount || 0) + (v.damagedCount || 0),
+    0
+  );
+
   let totalSecurityDeposits = 0;
   let totalCustomerReceivables = 0;
 
@@ -384,9 +420,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
     const balance = Math.max(0, Number(c.currentBalance || 0));
 
-    const holdingCylinders = custDeliveries
+    const legacyHolding = custDeliveries
       .filter((d: { status: string }) => d.status === 'DELIVERED')
       .reduce((sum: number, d: { quantity: number; emptyCollected: number | null }) => sum + Math.max(0, d.quantity - (d.emptyCollected || 0)), 0);
+    const holdingCylinders =
+      allCompletedTaskItems.length > 0
+        ? Math.max(0, taskHoldingByCustomer.get(c.id) ?? 0)
+        : legacyHolding;
 
     const deposit = Number(c.securityDeposit || 0) || holdingCylinders * 2500;
     const creditLim = Number(c.creditLimit || 0) || 25000;
@@ -1007,7 +1047,12 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         totalDepotFilled,
         totalDepotEmpty,
         totalDepotDamaged,
-        totalCylindersInCirculation: totalDepotFilled + totalDepotEmpty + totalDepotDamaged + totalFilledDelivered,
+        totalCylindersInCirculation:
+          totalDepotFilled +
+          totalDepotEmpty +
+          totalDepotDamaged +
+          totalVehicleCylinders +
+          totalCustomerHolding,
       },
       inventoryBySpec,
       depots: depotInventory.map((inv: InventoryRow) => ({

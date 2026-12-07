@@ -199,7 +199,7 @@ export class OperationalActivityService {
 
       // 1. Specific domain pagination with database-level skip/take
       if (filter === 'delivery') {
-        const where = {
+        const legacyWhere = {
           ...customerBranchFilter,
           ...(dateFilter ? { createdAt: dateFilter } : {}),
           ...(search
@@ -213,19 +213,65 @@ export class OperationalActivityService {
               }
             : {}),
         };
+        const taskWhere = {
+          ...customerBranchFilter,
+          ...(dateFilter ? { createdAt: dateFilter } : {}),
+          ...(search
+            ? {
+                OR: [
+                  { customer: { name: { contains: search, mode: 'insensitive' as const } } },
+                  { customer: { customerCode: { contains: search, mode: 'insensitive' as const } } },
+                  { id: { contains: search, mode: 'insensitive' as const } },
+                ],
+              }
+            : {}),
+        };
 
-        const [deliveries, totalCount] = await Promise.all([
+        const [tasks, taskCount, deliveries, legacyCount] = await Promise.all([
+          prisma.deliveryTask.findMany({
+            where: taskWhere,
+            include: {
+              customer: true,
+              items: { include: { product: { select: { label: true, code: true } } } },
+              invoice: { include: { payments: { select: { paymentMethod: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: offset + limit,
+          }),
+          prisma.deliveryTask.count({ where: taskWhere }),
           prisma.delivery.findMany({
-            where,
+            where: legacyWhere,
             include: { customer: true },
             orderBy: { createdAt: 'desc' },
-            skip: offset,
-            take: limit,
+            take: offset + limit,
           }),
-          prisma.delivery.count({ where }),
+          prisma.delivery.count({ where: legacyWhere }),
         ]);
 
-        const items: OperationalActivityItem[] = (deliveries as DeliveryItemType[]).map((d: DeliveryItemType) => ({
+        const taskItems: OperationalActivityItem[] = tasks.map((t) => {
+          const itemSummary =
+            t.items.map((it) => `${it.filledDelivered}x ${it.product?.label || it.product?.code || 'Cylinder'}`).join(', ') ||
+            'LPG Cylinder';
+          const amt = Number(
+            t.invoice?.totalAmount ?? t.items.reduce((s, it) => s + Number(it.totalPrice || 0), 0)
+          );
+          const payMethod = t.invoice?.payments?.[0]?.paymentMethod || 'CASH';
+          return {
+            id: t.id,
+            dateTime: formatActivityDateTime(new Date(t.createdAt)),
+            activityType: 'delivery',
+            activityLabel: 'Cylinder Delivery',
+            referenceId: t.invoice?.invoiceNumber || `DEL-${t.id.slice(-6).toUpperCase()}`,
+            entityName: `${t.customer?.name || 'Customer'} (${t.customer?.customerCode || 'CUS-001'})`,
+            entitySubtitle: `Payment: ${payMethod} • Refill: ${itemSummary}`,
+            amountVolume: `${itemSummary} (₹${amt.toLocaleString('en-IN')})`,
+            status: t.status === 'COMPLETED' ? 'Completed' : t.status,
+            statusType: t.status === 'COMPLETED' ? 'completed' : 'partial',
+            createdAt: t.createdAt.toISOString(),
+          };
+        });
+
+        const legacyItems: OperationalActivityItem[] = (deliveries as DeliveryItemType[]).map((d: DeliveryItemType) => ({
           id: d.id,
           dateTime: formatActivityDateTime(new Date(d.createdAt)),
           activityType: 'delivery',
@@ -239,8 +285,13 @@ export class OperationalActivityService {
           createdAt: d.createdAt.toISOString(),
         }));
 
+        const merged = [...taskItems, ...legacyItems]
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(offset, offset + limit);
+        const totalCount = taskCount + legacyCount;
+
         return {
-          items,
+          items: merged,
           totalCount,
           page,
           limit,
@@ -537,7 +588,22 @@ export class OperationalActivityService {
           : {}),
       };
 
+      const unifiedTaskWhere = {
+        ...customerBranchFilter,
+        ...(dateFilter ? { createdAt: dateFilter } : {}),
+        ...(search
+          ? {
+              OR: [
+                { customer: { name: { contains: search, mode: 'insensitive' as const } } },
+                { customer: { customerCode: { contains: search, mode: 'insensitive' as const } } },
+              ],
+            }
+          : {}),
+      };
+
       const [
+        tasks,
+        taskCount,
         deliveries,
         deliveryCount,
         invoices,
@@ -549,6 +615,19 @@ export class OperationalActivityService {
         handovers,
         handoverCount,
       ] = await Promise.all([
+        prisma.deliveryTask.findMany({
+          where: unifiedTaskWhere,
+          include: {
+            customer: true,
+            items: { include: { product: { select: { label: true, code: true } } } },
+            invoice: { include: { payments: { select: { paymentMethod: true } } } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: fetchDepth,
+        }),
+        prisma.deliveryTask.count({
+          where: unifiedTaskWhere,
+        }),
         prisma.delivery.findMany({
           where: unifiedDeliveryWhere,
           include: { customer: true },
@@ -601,6 +680,28 @@ export class OperationalActivityService {
       ]);
 
       const unified: OperationalActivityItem[] = [
+        ...tasks.map((t) => {
+          const itemSummary =
+            t.items.map((it) => `${it.filledDelivered}x ${it.product?.label || it.product?.code || 'Cylinder'}`).join(', ') ||
+            'LPG Cylinder';
+          const amt = Number(
+            t.invoice?.totalAmount ?? t.items.reduce((s, it) => s + Number(it.totalPrice || 0), 0)
+          );
+          const payMethod = t.invoice?.payments?.[0]?.paymentMethod || 'CASH';
+          return {
+            id: t.id,
+            dateTime: formatActivityDateTime(new Date(t.createdAt)),
+            activityType: 'delivery' as const,
+            activityLabel: 'Cylinder Delivery',
+            referenceId: t.invoice?.invoiceNumber || `DEL-${t.id.slice(-6).toUpperCase()}`,
+            entityName: `${t.customer?.name || 'Customer'} (${t.customer?.customerCode || 'CUS-001'})`,
+            entitySubtitle: `Payment: ${payMethod} • Refill: ${itemSummary}`,
+            amountVolume: `${itemSummary} (₹${amt.toLocaleString('en-IN')})`,
+            status: t.status === 'COMPLETED' ? 'Completed' : t.status,
+            statusType: t.status === 'COMPLETED' ? ('completed' as const) : ('partial' as const),
+            createdAt: t.createdAt.toISOString(),
+          };
+        }),
         ...(deliveries as DeliveryItemType[]).map((d: DeliveryItemType) => ({
           id: d.id,
           dateTime: formatActivityDateTime(new Date(d.createdAt)),
@@ -692,7 +793,7 @@ export class OperationalActivityService {
       unified.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
       const totalCount =
-        deliveryCount + invoiceCount + ledgerCount + expenseCount + handoverCount;
+        taskCount + deliveryCount + invoiceCount + ledgerCount + expenseCount + handoverCount;
 
       // Slice the requested window
       const paginatedItems = unified.slice(offset, offset + limit);

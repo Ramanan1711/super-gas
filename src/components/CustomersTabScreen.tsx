@@ -82,8 +82,9 @@ export default function CustomersTabScreen({
     const list: CustomerItem[] = apiCustomers.map((cust) => {
       const match = deliveries.find(
         (d) =>
-          d.customerId === cust.id ||
-          d.customer.name.toLowerCase() === cust.name.toLowerCase()
+          d.status === 'PENDING' &&
+          (d.customerId === cust.id ||
+            d.customer.name.toLowerCase() === cust.name.toLowerCase())
       );
       return match
         ? {

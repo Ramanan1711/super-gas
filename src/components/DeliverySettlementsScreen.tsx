@@ -393,17 +393,23 @@ export default function DeliverySettlementsScreen({ onBack }: DeliverySettlement
               </span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 ${
-                  todayStatus === 'Verified' || remainingBalance <= 0
+                  todayStatus === 'Verified'
                     ? 'bg-[#DCFCE7] text-[#15803D]'
-                    : 'bg-[#FFE4E6] text-[#E11D48]'
+                    : todayStatus === 'Pending Verification'
+                      ? 'bg-[#E0E7FF] text-[#4338CA]'
+                      : 'bg-[#FFE4E6] text-[#E11D48]'
                 }`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
-                    todayStatus === 'Verified' || remainingBalance <= 0 ? 'bg-[#15803D]' : 'bg-[#E11D48]'
+                    todayStatus === 'Verified'
+                      ? 'bg-[#15803D]'
+                      : todayStatus === 'Pending Verification'
+                        ? 'bg-[#4338CA]'
+                        : 'bg-[#E11D48]'
                   }`}
                 />
-                {remainingBalance <= 0 && todayStatus === 'Pending Verification' ? 'Verified' : todayStatus}
+                {todayStatus}
               </span>
             </div>
             <p className="text-3xl font-black text-[#BC0118] tracking-tight">

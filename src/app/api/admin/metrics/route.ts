@@ -35,7 +35,9 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     : undefined;
 
   const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const istTodayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
+  const istTodayDate = new Date(istTodayStr);
+  const todayStart = new Date(istTodayDate.getTime() - 5.5 * 60 * 60 * 1000);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
 
@@ -100,7 +102,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }),
     prisma.dailySettlement.aggregate({
       where: {
-        businessDate: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+        businessDate: { gte: istTodayDate },
         ...(partnerWhere ? { partner: partnerWhere } : {}),
       },
       _sum: {
@@ -288,21 +290,24 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     return { label: slot.label, filled, empty };
   });
 
+  const toIstDateKey = (dt: Date) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(dt);
+
   const buildDaySeries = (days: number) => {
     const map = new Map<string, { label: string; filled: number; empty: number; expected: number; actual: number }>();
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(todayStart.getTime() - i * 86400000);
+      const d = new Date(istTodayDate.getTime() - i * 86400000);
       const key = d.toISOString().slice(0, 10);
       const label =
         days <= 7
-          ? d.toLocaleDateString('en-US', { weekday: 'short' })
-          : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+          ? d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
+          : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
       map.set(key, { label, filled: 0, empty: 0, expected: 0, actual: 0 });
     }
 
     for (const t of recentTasks) {
       if (!t.deliveredAt) continue;
-      const key = t.deliveredAt.toISOString().slice(0, 10);
+      const key = toIstDateKey(t.deliveredAt);
       const bucket = map.get(key);
       if (!bucket) continue;
       for (const item of t.items) {
