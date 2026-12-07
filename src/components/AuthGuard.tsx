@@ -12,7 +12,8 @@ export default function AuthGuard() {
       .then(async (res) => {
         if (ignore) return;
         if (!res.ok) {
-          router.replace('/login');
+          await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+          router.replace('/login?reason=session_expired');
           return;
         }
         const json = await res.json().catch(() => null);

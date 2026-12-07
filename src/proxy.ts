@@ -17,6 +17,11 @@ export async function proxy(request: NextRequest) {
 
   // 1. If accessing Login page
   if (pathname === '/login') {
+    if (request.nextUrl.searchParams.get('reason') === 'session_expired') {
+      const response = NextResponse.next();
+      if (token) response.cookies.delete('auth_token');
+      return response;
+    }
     if (isAuthenticated) {
       if (verifiedRole === 'DELIVERY_PARTNER') {
         return NextResponse.redirect(new URL('/', request.url));

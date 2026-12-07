@@ -839,6 +839,7 @@ export default function AdminInvoicesPage({
     e.preventDefault();
     try {
       setIsSubmittingModal(true);
+      const parsedRate = newRate.trim() !== '' ? parseFloat(newRate) : undefined;
       const res = await fetch('/api/admin/invoices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -847,7 +848,7 @@ export default function AdminInvoicesPage({
           customerId: newCustomer,
           cylinderType: newCylinderType,
           quantity: parseInt(newQuantity, 10) || 1,
-          rate: parseFloat(newRate) || 0,
+          ...(parsedRate !== undefined && Number.isFinite(parsedRate) ? { rate: parsedRate } : {}),
         }),
       });
       const data = await res.json();
