@@ -65,6 +65,7 @@ export interface ExpenseRecord {
   amount: number;
   isRedAmount?: boolean;
   expenseDate: string;
+  rawDate?: string;
   source: 'App Submission' | 'Admin Recorded';
   approvalStatus: 'Approved' | 'Pending Approval' | 'Rejected (Policy)' | 'Under Review';
   paymentStatus: 'Reimbursed (Bank)' | 'Paid (Cash)' | 'Reimbursed (UPI)' | 'Disallowed' | 'Unpaid' | 'Paid';
@@ -104,6 +105,10 @@ export default function AdminExpensesPage() {
   const [approvalStatusFilter, setApprovalStatusFilter] = useState('All Approval Status');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('All Payment Status');
   const [currentPage, setCurrentPage] = useState(1);
+  const [dateRangePreset, setDateRangePreset] = useState<'overall' | 'today' | '7d' | 'last_month' | 'custom'>('today');
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
+  const [showDateDropdown, setShowDateDropdown] = useState(false);
   const [selectedClaimIds, setSelectedClaimIds] = useState<string[]>([]);
   const [isBulkApproving, setIsBulkApproving] = useState(false);
 
@@ -137,17 +142,79 @@ export default function AdminExpensesPage() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Real-time KPI summaries computed from database records (scoped to today)
+  const toIstYmd = (d: Date) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+
+  const matchesDateRange = React.useCallback(
+    (rec: ExpenseRecord) => {
+      if (dateRangePreset === 'overall') return true;
+      const recYmd = rec.rawDate
+        ? rec.rawDate.slice(0, 10)
+        : (() => {
+            const parsed = new Date(rec.expenseDate);
+            return !isNaN(parsed.getTime()) ? toIstYmd(parsed) : '';
+          })();
+      if (!recYmd) return rec.expenseDate === todayDateStr;
+
+      const now = new Date();
+      const todayYmd = toIstYmd(now);
+
+      if (dateRangePreset === 'today') {
+        return recYmd === todayYmd;
+      }
+      if (dateRangePreset === '7d') {
+        const sevenAgo = new Date(now.getTime() - 6 * 86400000);
+        return recYmd >= toIstYmd(sevenAgo) && recYmd <= todayYmd;
+      }
+      if (dateRangePreset === 'last_month') {
+        const firstOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        const lastOfPrevMonth = new Date(firstOfThisMonth.getTime() - 86400000);
+        const firstOfPrevMonth = new Date(lastOfPrevMonth.getFullYear(), lastOfPrevMonth.getMonth(), 1);
+        return recYmd >= toIstYmd(firstOfPrevMonth) && recYmd <= toIstYmd(lastOfPrevMonth);
+      }
+      if (dateRangePreset === 'custom') {
+        if (customStartDate && recYmd < customStartDate) return false;
+        if (customEndDate && recYmd > customEndDate) return false;
+        return true;
+      }
+      return true;
+    },
+    [dateRangePreset, customStartDate, customEndDate, todayDateStr]
+  );
+
+  const dateRangeLabel = useMemo(() => {
+    if (dateRangePreset === 'overall') return 'Overall (All Time)';
+    if (dateRangePreset === 'today') return `Today (${todayDateStr})`;
+    if (dateRangePreset === '7d') return 'Last 7 Days';
+    if (dateRangePreset === 'last_month') return 'Last Month';
+    if (customStartDate && customEndDate) return `${customStartDate} → ${customEndDate}`;
+    if (customStartDate) return `From ${customStartDate}`;
+    if (customEndDate) return `Until ${customEndDate}`;
+    return 'Custom Range';
+  }, [dateRangePreset, todayDateStr, customStartDate, customEndDate]);
+
+  const kpiPeriodTag =
+    dateRangePreset === 'overall'
+      ? 'OVERALL'
+      : dateRangePreset === 'today'
+        ? 'TODAY'
+        : dateRangePreset === '7d'
+          ? 'LAST 7 DAYS'
+          : dateRangePreset === 'last_month'
+            ? 'LAST MONTH'
+            : 'CUSTOM RANGE';
+
+  // Real-time KPI summaries computed from database records (scoped to selected date range)
   const partnerExpensesApprovedToday = useMemo(() => {
     return expenseRecords
       .filter(
         (r) =>
           r.type === 'delivery' &&
           r.approvalStatus === 'Approved' &&
-          r.expenseDate === todayDateStr
+          matchesDateRange(r)
       )
       .reduce((sum, r) => sum + r.amount, 0);
-  }, [expenseRecords, todayDateStr]);
+  }, [expenseRecords, matchesDateRange]);
 
   const approvedDriversCount = useMemo(() => {
     const driverCodes = new Set(
@@ -156,22 +223,22 @@ export default function AdminExpensesPage() {
           (r) =>
             r.type === 'delivery' &&
             r.approvalStatus === 'Approved' &&
-            r.expenseDate === todayDateStr
+            matchesDateRange(r)
         )
         .map((r) => r.partnerCode)
     );
     return driverCodes.size;
-  }, [expenseRecords, todayDateStr]);
+  }, [expenseRecords, matchesDateRange]);
 
   const agencyExpensesToday = useMemo(() => {
     return expenseRecords
-      .filter((r) => r.type === 'agency' && r.expenseDate === todayDateStr)
+      .filter((r) => r.type === 'agency' && matchesDateRange(r))
       .reduce((sum, r) => sum + r.amount, 0);
-  }, [expenseRecords, todayDateStr]);
+  }, [expenseRecords, matchesDateRange]);
 
   const agencyExpensesCount = useMemo(() => {
-    return expenseRecords.filter((r) => r.type === 'agency' && r.expenseDate === todayDateStr).length;
-  }, [expenseRecords, todayDateStr]);
+    return expenseRecords.filter((r) => r.type === 'agency' && matchesDateRange(r)).length;
+  }, [expenseRecords, matchesDateRange]);
 
   const totalPendingAmount = useMemo(() => {
     return pendingClaims.reduce((acc, c) => acc + c.amount, 0);
@@ -186,6 +253,9 @@ export default function AdminExpensesPage() {
     return expenseRecords.filter((rec) => {
       // Subtab filter
       if (rec.type !== activeSubTab) return false;
+
+      // Date range filter
+      if (!matchesDateRange(rec)) return false;
 
       // Table search
       if (tableSearch.trim()) {
@@ -220,7 +290,7 @@ export default function AdminExpensesPage() {
 
       return true;
     });
-  }, [expenseRecords, activeSubTab, tableSearch, partnerFilter, categoryFilter, approvalStatusFilter, paymentStatusFilter]);
+  }, [expenseRecords, activeSubTab, matchesDateRange, tableSearch, partnerFilter, categoryFilter, approvalStatusFilter, paymentStatusFilter]);
 
   const [partnerOptions, setPartnerOptions] = useState<Array<{ code: string; name: string }>>([]);
 
@@ -349,6 +419,9 @@ export default function AdminExpensesPage() {
               amount: c.amount,
               isRedAmount: c.status === 'REJECTED',
               expenseDate: new Date(c.claimDate || c.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+              rawDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+                new Date(c.claimDate || c.createdAt)
+              ),
               source:
                 typeof c.adminRemark === 'string' && c.adminRemark.includes('Admin')
                   ? 'Admin Recorded'
@@ -666,6 +739,9 @@ export default function AdminExpensesPage() {
         description: saved?.description || descriptionText,
         amount: saved?.amount ?? amt,
         expenseDate: addExpenseDate || todayDateStr,
+        rawDate: customExpenseDate
+          ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(customExpenseDate))
+          : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
         source: 'Admin Recorded',
         approvalStatus: saved?.status === 'APPROVED' ? 'Approved' : 'Pending Approval',
         paymentStatus:
@@ -839,15 +915,91 @@ export default function AdminExpensesPage() {
                   <span>Export CSV / PDF</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => triggerToast(`Selected date: Today (${todayDateStr})`)}
-                  className="bg-white border border-slate-200/90 hover:bg-slate-50 text-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
-                >
-                  <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Today ({todayDateStr})</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowDateDropdown((prev) => !prev)}
+                    className="bg-white border border-slate-200/90 hover:bg-slate-50 text-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                    <span>{dateRangeLabel}</span>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  </button>
+
+                  {showDateDropdown && (
+                    <div className="absolute right-0 top-full mt-2 w-72 bg-white border border-slate-200 rounded-2xl shadow-xl z-40 p-2 space-y-1 text-xs">
+                      {(
+                        [
+                          { id: 'overall', label: 'Overall (All Time)' },
+                          { id: 'today', label: `Today (${todayDateStr})` },
+                          { id: '7d', label: 'Last 7 Days' },
+                          { id: 'last_month', label: 'Last Month' },
+                          { id: 'custom', label: 'Custom Date Range' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setDateRangePreset(opt.id);
+                            setCurrentPage(1);
+                            if (opt.id !== 'custom') {
+                              setShowDateDropdown(false);
+                            }
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition cursor-pointer ${
+                            dateRangePreset === opt.id
+                              ? 'bg-red-50 text-[#BC0118] font-bold'
+                              : 'text-slate-700 hover:bg-slate-50 font-semibold'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {dateRangePreset === opt.id && <Check className="w-3.5 h-3.5 text-[#BC0118]" />}
+                        </button>
+                      ))}
+
+                      {dateRangePreset === 'custom' && (
+                        <div className="pt-2 mt-1 border-t border-slate-100 px-2 pb-1 space-y-2">
+                          <div>
+                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
+                              Start Date
+                            </label>
+                            <input
+                              type="date"
+                              value={customStartDate}
+                              onChange={(e) => {
+                                setCustomStartDate(e.target.value);
+                                setCurrentPage(1);
+                              }}
+                              className="w-full bg-[#F8FAFC] border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
+                              End Date
+                            </label>
+                            <input
+                              type="date"
+                              value={customEndDate}
+                              onChange={(e) => {
+                                setCustomEndDate(e.target.value);
+                                setCurrentPage(1);
+                              }}
+                              className="w-full bg-[#F8FAFC] border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setShowDateDropdown(false)}
+                            className="w-full py-1.5 rounded-lg bg-[#BC0118] text-white font-bold text-xs cursor-pointer"
+                          >
+                            Apply Range
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 {can('expenses.review') && (
                   <button
@@ -869,7 +1021,7 @@ export default function AdminExpensesPage() {
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] sm:text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
-                  DELIVERY PARTNER EXPENSES TODAY
+                  DELIVERY PARTNER EXPENSES ({kpiPeriodTag})
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                   <Truck className="w-4 h-4" />
@@ -882,7 +1034,9 @@ export default function AdminExpensesPage() {
                 <div className="flex items-center justify-between mt-2 pt-1 text-xs">
                   <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    <span>Approved across {approvedDriversCount} active driver{approvedDriversCount === 1 ? '' : 's'} today</span>
+                    <span>
+                      Approved across {approvedDriversCount} active driver{approvedDriversCount === 1 ? '' : 's'} ({dateRangeLabel.toLowerCase()})
+                    </span>
                   </div>
                   <span className="text-[10px] text-slate-400 font-medium">
                     Strictly isolates pending &amp; rejected claims
@@ -895,7 +1049,7 @@ export default function AdminExpensesPage() {
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] sm:text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">
-                  AGENCY EXPENSES TODAY
+                  AGENCY EXPENSES ({kpiPeriodTag})
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
                   <Building2 className="w-4 h-4" />
@@ -908,7 +1062,11 @@ export default function AdminExpensesPage() {
                 <div className="flex items-center justify-between mt-2 pt-1 text-xs">
                   <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                     <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                    <span>{agencyExpensesCount > 0 ? `${agencyExpensesCount} operational costs recorded today` : 'No operational agency costs recorded today'}</span>
+                    <span>
+                      {agencyExpensesCount > 0
+                        ? `${agencyExpensesCount} operational costs recorded (${dateRangeLabel.toLowerCase()})`
+                        : `No operational agency costs recorded (${dateRangeLabel.toLowerCase()})`}
+                    </span>
                   </div>
                   <span className="text-[10px] text-slate-400 font-medium">
                     Hub power, cylinder valve maintenance &amp; safety ops
